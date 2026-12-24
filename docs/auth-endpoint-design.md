@@ -349,14 +349,14 @@ sequenceDiagram
 
 出典:
 
-- Cloudflare Workers 上限: https://developers.cloudflare.com/workers/platform/limits/
-- Cloudflare Durable Objects 料金: https://developers.cloudflare.com/durable-objects/platform/pricing
-- Cloudflare Workers KV 料金: https://developers.cloudflare.com/kv/platform/pricing
-- Vercel 料金: https://vercel.com/pricing
-- Netlify 料金: https://www.netlify.com/pricing/
-- Netlify クレジットの仕組み: https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/how-credits-work/
+- Cloudflare Workers 上限: <https://developers.cloudflare.com/workers/platform/limits/>
+- Cloudflare Durable Objects 料金: <https://developers.cloudflare.com/durable-objects/platform/pricing>
+- Cloudflare Workers KV 料金: <https://developers.cloudflare.com/kv/platform/pricing>
+- Vercel 料金: <https://vercel.com/pricing>
+- Netlify 料金: <https://www.netlify.com/pricing/>
+- Netlify クレジットの仕組み: <https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/how-credits-work/>
 - Pusher Channels 料金（Sandbox 無料、同時接続100、200,000メッセージ/日）:
-  https://pusher.com/channels/use-cases/collaboration-and-activity-feeds/
+  <https://pusher.com/channels/use-cases/collaboration-and-activity-feeds/>
 
 ### 推奨: Cloudflare Workers + Durable Objects
 
@@ -393,8 +393,8 @@ sequenceDiagram
 window.GHOST_BAND_CONFIG = {
   pusherKey: '<公開可能なapp key>',
   pusherCluster: 'ap3',
-  authEndpoint: 'https://<エンドポイントのURL>',
-  participantPageUrl: 'https://<参加者ページのURL>',
+  authEndpoint: '<https://<エンドポイントのURL>',>
+  participantPageUrl: '<https://<参加者ページのURL>',>
 };
 ```
 
@@ -509,7 +509,6 @@ window.GHOST_BAND_CONFIG = {
 6. 自前デプロイの扱い: 他の利用者が自分のエンドポイントを立てられるよう
    デプロイ手順を公開するか、作者運用の1つだけにするか。
 7. 参加者ページ旧 URL の扱い: 案内ページに置き換えるか、削除するか。
-
 
 ## 11. 実装メモ（2026-12-25、エンドポイント実装）
 

@@ -1,5 +1,7 @@
 # Changelog
 
+<!-- markdownlint-disable MD024 -->
+
 All notable changes to Ghost-Band are documented here.
 このプロジェクトの notable な変更はここに記録します。
 
@@ -42,7 +44,6 @@ All notable changes to Ghost-Band are documented here.
   参加失敗は理由を区別しない表示にし、エンドポイントに届かない
   場合は手渡し方式へ誘導する。参加者ページ単一HTMLにもsecretは
   入らなくなり、そのまま公開できる形になった。
-
 
 ### English
 

@@ -49,7 +49,11 @@ def tracked_files() -> list[str]:
 def main() -> int:
     problems = []
     for path in tracked_files():
-        if path in {"pusher-config.js", "participant-standalone.html"}:
+        if path in {
+            "pusher-config.js",
+            "participant-standalone.html",
+            "auth-worker/.dev.vars",
+        }:
             problems.append(f"{path}: must stay git-ignored, never tracked")
             continue
         try:

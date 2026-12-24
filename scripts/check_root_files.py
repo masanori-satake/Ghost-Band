@@ -23,6 +23,7 @@ ALLOWED_ROOT_ITEMS = {
     "LICENSE",
     "README.md",
     "docs",
+    "auth-worker",  # 認証エンドポイント (Cloudflare Workers)
     "package-lock.json",
     "package.json",
     "scripts",

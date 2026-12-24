@@ -1,0 +1,10 @@
+{
+  "name": "ghost-band-auth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/service.test.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  }
+}

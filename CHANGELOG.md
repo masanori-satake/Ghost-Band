@@ -3,6 +3,28 @@
 All notable changes to Ghost-Band are documented here.
 このプロジェクトの notable な変更はここに記録します。
 
+## [Unreleased]
+
+### English
+
+- Added the authentication endpoint (`auth-worker/`, Cloudflare
+  Workers + Durable Objects) that will hold the Pusher secret
+  server-side: meeting registration, join-code verification with
+  brute-force lockout, Pusher channel auth signing, reissue and
+  close. Design notes moved to `docs/auth-endpoint-design.md`.
+  The extension and participant page are unchanged in this step;
+  client migration and deployment come next. No version bump.
+
+### 日本語
+
+- Pusher secret をサーバー側へ寄せるための認証エンドポイント
+  （`auth-worker/`、Cloudflare Workers + Durable Objects）を追加した。
+  会議登録、総当たりロック付きの参加コード検証、Pusher チャネル
+  認証署名の発行、再発行、受付終了を担う。設計書は
+  `docs/auth-endpoint-design.md` へ移した。拡張と参加者ページは
+  この段階では変更なしで、クライアント切替とデプロイは次に行う。
+  版上げは無い。
+
 ## [0.5.10] - 2026-12-25
 
 ### English

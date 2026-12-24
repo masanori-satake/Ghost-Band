@@ -1,0 +1,94 @@
+# Ghost-Band 認証エンドポイント
+
+Pusher の secret をブラウザ側に置かないための、認証だけを行う
+小さなエンドポイント。Cloudflare Workers + Durable Objects で動く。
+設計の正本は [../docs/auth-endpoint-design.md](../docs/auth-endpoint-design.md)。
+
+仕事は4つだけ。
+
+- 会議（受付）の登録と参加コード発行
+- 参加コードの検証（総当たり対策の試行制限付き）
+- Pusher プライベートチャネルの認証署名発行
+- コード再発行と受付終了
+
+画面・注釈・WebRTC の中身はここを通らない。
+
+## API
+
+| 操作 | エンドポイント | 認証 |
+| --- | --- | --- |
+| 会議の登録 | `POST /v1/meetings` | なし（レート制限のみ） |
+| コード再発行 | `POST /v1/meetings/{meetingId}/reissue` | ホストトークン |
+| 受付終了 | `POST /v1/meetings/{meetingId}/close` | ホストトークン |
+| 参加コードの検証 | `POST /v1/join` | コード |
+| Pusher チャネル認証 | `POST /v1/pusher/auth` | ホスト／参加者トークン |
+
+上限値（同時会議50件、参加者32人/コード、失敗試行のロック等）は
+`src/limits.js` に集約してある。
+
+## テスト
+
+外部依存なしで Node の標準テストが回る。
+
+```bash
+cd auth-worker
+npm test
+```
+
+## デプロイ手順
+
+Cloudflare アカウントの用意と secret 登録は運用者の手番。
+secret 実値をリポジトリやチャットへ書かないこと。
+
+1. [Cloudflare](https://dash.cloudflare.com/sign-up) でアカウントを作る
+   （既存アカウントでもよい）。無料プランで足りる。
+2. アカウントのサブドメインを決める。Worker の URL は
+   `https://ghost-band-auth.<アカウントのサブドメイン>.workers.dev`
+   になる。サブドメインは後から変えにくいので、製品名か
+   自分の名前が分かるものにする。初回デプロイ時に
+   ダッシュボードの Workers & Pages から設定できる。
+3. ローカルに [wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/)
+   を入れ、`wrangler login` でブラウザ認証する。
+4. secret を3つ登録する。値はプロンプトへ貼る形で、
+   コマンドライン引数には書かない。
+
+   ```bash
+   cd auth-worker
+   wrangler secret put PUSHER_KEY
+   wrangler secret put PUSHER_SECRET
+   wrangler secret put CODE_PEPPER
+   ```
+
+   `PUSHER_KEY` と `PUSHER_SECRET` は Pusher ダッシュボードの
+   アプリ設定にある値。`CODE_PEPPER` は secret とは別に
+   新しく作るランダムな文字列（パスワードマネージャー等で生成）。
+5. `wrangler deploy` で公開する。表示された `workers.dev` の URL を控える。
+6. 動作確認: 会議登録が返ることを確かめる。
+
+   ```bash
+   curl -s -X POST https://ghost-band-auth.<サブドメイン>.workers.dev/v1/meetings
+   ```
+
+   `meetingId`、`code`、`hostToken`、`channel`、`expiresAt` が
+   返れば疎通している。この確認で作った会議は10分で失効する。
+7. クライアント側の設定へエンドポイント URL を入れる作業は、
+   クライアント切替の段階で別途行う（現行クライアントは未対応）。
+
+## ローカル開発
+
+```bash
+cd auth-worker
+cp .dev.vars.example .dev.vars
+# .dev.vars の値をテスト用ダミーへ書き換える
+wrangler dev
+```
+
+`.dev.vars` は gitignore 対象で、secret 検査スクリプトも
+追跡を禁止している。
+
+## ログとプライバシー
+
+残すのは時刻・操作種別・結果・会議IDハッシュ先頭・
+日替わり salt の IP ハッシュ先頭だけ。参加コード平文、
+トークン、会議の中身は保存もログもしない。
+コード平文は検証の瞬間だけ通過する点は設計書 §5.3 のとおり。

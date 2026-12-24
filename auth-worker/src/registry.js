@@ -1,0 +1,217 @@
+// 登録用 Durable Object の中核ロジック。
+// コード索引（有効コード → 会議ID）、全体の同時会議数、
+// IP単位の試行・作成カウンタ、トークン索引を1か所で直列に扱う。
+// 状態はプレーンなオブジェクトで、DO 側が storage へ保存する。
+// テストではこのクラスを直接使う。
+import { LIMITS } from "./limits.js";
+
+export function emptyRegistryState() {
+  return {
+    // meetingId -> { codeIndexHash, slotExpiresAt }
+    // slot はコード有効期間だけ同時会議数の枠を占める。
+    meetings: {},
+    // codeIndexHash -> meetingId（同時に有効なコードは一意）
+    codeIndex: {},
+    // tokenHash -> { meetingId, role, expiresAt }
+    tokens: {},
+    // ipKey -> { failures: [], lockUntil, lockLevel, lastLockAt,
+    //            creations: [], joinSuccesses: [], updatedAt }
+    ips: {},
+  };
+}
+
+export class RegistryCore {
+  constructor(state, limits = LIMITS) {
+    this.state = state ?? emptyRegistryState();
+    this.limits = limits;
+  }
+
+  // 期限切れの枠・索引・トークン・IP記録を掃除する。
+  prune(now) {
+    const { meetings, codeIndex, tokens, ips } = this.state;
+    for (const [meetingId, entry] of Object.entries(meetings)) {
+      if (entry.slotExpiresAt <= now) {
+        if (codeIndex[entry.codeIndexHash] === meetingId) {
+          delete codeIndex[entry.codeIndexHash];
+        }
+        delete meetings[meetingId];
+      }
+    }
+    for (const [hash, token] of Object.entries(tokens)) {
+      if (token.expiresAt <= now) delete tokens[hash];
+    }
+    for (const [ipKey, record] of Object.entries(ips)) {
+      if (
+        now - record.updatedAt > this.limits.ipRecordRetentionMs &&
+        record.lockUntil <= now
+      ) {
+        delete ips[ipKey];
+      }
+    }
+  }
+
+  ipRecord(ipKey, now) {
+    let record = this.state.ips[ipKey];
+    if (!record) {
+      record = {
+        failures: [],
+        lockUntil: 0,
+        lockLevel: 0,
+        lastLockAt: 0,
+        creations: [],
+        joinSuccesses: [],
+        updatedAt: now,
+      };
+      this.state.ips[ipKey] = record;
+    }
+    record.updatedAt = now;
+    return record;
+  }
+
+  // 会議登録の枠取り。コード衝突・上限超過をここで判定する。
+  // 戻り値: { ok: true } | { ok: false, reason, retryAfterMs? }
+  claimMeeting({ ipKey, meetingId, codeIndexHash, slotExpiresAt, hostTokenHash, hostExpiresAt, now }) {
+    this.prune(now);
+    const record = this.ipRecord(ipKey, now);
+    const hourAgo = now - 60 * 60 * 1000;
+    const dayAgo = now - 24 * 60 * 60 * 1000;
+    record.creations = record.creations.filter((at) => at > dayAgo);
+    const lastHour = record.creations.filter((at) => at > hourAgo);
+    if (lastHour.length >= this.limits.creationsPerIpPerHour) {
+      return { ok: false, reason: "rate_limited", retryAfterMs: lastHour[0] + 60 * 60 * 1000 - now };
+    }
+    if (record.creations.length >= this.limits.creationsPerIpPerDay) {
+      return { ok: false, reason: "rate_limited", retryAfterMs: record.creations[0] + 24 * 60 * 60 * 1000 - now };
+    }
+    if (this.state.codeIndex[codeIndexHash]) {
+      return { ok: false, reason: "code_taken" };
+    }
+    if (Object.keys(this.state.meetings).length >= this.limits.maxActiveMeetings) {
+      return { ok: false, reason: "capacity" };
+    }
+    record.creations.push(now);
+    this.state.meetings[meetingId] = { codeIndexHash, slotExpiresAt };
+    this.state.codeIndex[codeIndexHash] = meetingId;
+    this.state.tokens[hostTokenHash] = {
+      meetingId,
+      role: "host",
+      expiresAt: hostExpiresAt,
+    };
+    return { ok: true };
+  }
+
+  // 会議DO初期化に失敗した場合の巻き戻し。
+  releaseMeeting({ meetingId, hostTokenHash }) {
+    const entry = this.state.meetings[meetingId];
+    if (entry) {
+      if (this.state.codeIndex[entry.codeIndexHash] === meetingId) {
+        delete this.state.codeIndex[entry.codeIndexHash];
+      }
+      delete this.state.meetings[meetingId];
+    }
+    if (hostTokenHash) delete this.state.tokens[hostTokenHash];
+  }
+
+  // コード再発行時の索引付け替え。枠が期限切れで消えていた場合は
+  // 同時会議数の上限を再判定して枠を取り直す。
+  claimReissue({ meetingId, newCodeIndexHash, slotExpiresAt, now }) {
+    this.prune(now);
+    const holder = this.state.codeIndex[newCodeIndexHash];
+    if (holder && holder !== meetingId) {
+      return { ok: false, reason: "code_taken" };
+    }
+    const current = this.state.meetings[meetingId];
+    if (!current && Object.keys(this.state.meetings).length >= this.limits.maxActiveMeetings) {
+      return { ok: false, reason: "capacity" };
+    }
+    if (current && this.state.codeIndex[current.codeIndexHash] === meetingId) {
+      delete this.state.codeIndex[current.codeIndexHash];
+    }
+    this.state.meetings[meetingId] = { codeIndexHash: newCodeIndexHash, slotExpiresAt };
+    this.state.codeIndex[newCodeIndexHash] = meetingId;
+    return { ok: true };
+  }
+
+  // 受付終了。枠・索引・その会議のトークンをすべて落とす（冪等）。
+  closeMeeting({ meetingId }) {
+    const entry = this.state.meetings[meetingId];
+    if (entry) {
+      if (this.state.codeIndex[entry.codeIndexHash] === meetingId) {
+        delete this.state.codeIndex[entry.codeIndexHash];
+      }
+      delete this.state.meetings[meetingId];
+    }
+    for (const [hash, token] of Object.entries(this.state.tokens)) {
+      if (token.meetingId === meetingId) delete this.state.tokens[hash];
+    }
+    return { ok: true };
+  }
+
+  lookupCode({ codeIndexHash, now }) {
+    this.prune(now);
+    return { meetingId: this.state.codeIndex[codeIndexHash] ?? null };
+  }
+
+  // 参加検証の前段ゲート。ロック中と成功回数上限だけ 429 にする。
+  joinGate({ ipKey, now }) {
+    this.prune(now);
+    const record = this.ipRecord(ipKey, now);
+    if (record.lockUntil > now) {
+      return { ok: false, reason: "locked", retryAfterMs: record.lockUntil - now };
+    }
+    const hourAgo = now - 60 * 60 * 1000;
+    record.joinSuccesses = record.joinSuccesses.filter((at) => at > hourAgo);
+    if (record.joinSuccesses.length >= this.limits.joinSuccessPerIpPerHour) {
+      return {
+        ok: false,
+        reason: "rate_limited",
+        retryAfterMs: record.joinSuccesses[0] + 60 * 60 * 1000 - now,
+      };
+    }
+    return { ok: true };
+  }
+
+  // 失敗を数える。10分間に5回でロックし、繰り返すたび倍化（上限24時間）。
+  recordJoinFailure({ ipKey, now }) {
+    const record = this.ipRecord(ipKey, now);
+    if (record.lockUntil > now) {
+      return { locked: true, retryAfterMs: record.lockUntil - now };
+    }
+    const windowStart = now - this.limits.joinFailureWindowMs;
+    record.failures = record.failures.filter((at) => at > windowStart);
+    record.failures.push(now);
+    if (record.failures.length < this.limits.joinFailuresPerIpWindow) {
+      return { locked: false };
+    }
+    // 24時間ロックが無ければ倍化レベルを戻す。
+    if (now - record.lastLockAt > 24 * 60 * 60 * 1000) record.lockLevel = 0;
+    const lockMs = Math.min(
+      this.limits.lockBaseMs * 2 ** record.lockLevel,
+      this.limits.lockMaxMs,
+    );
+    record.lockLevel += 1;
+    record.lastLockAt = now;
+    record.lockUntil = now + lockMs;
+    record.failures = [];
+    return { locked: true, retryAfterMs: lockMs };
+  }
+
+  recordJoinSuccess({ ipKey, now }) {
+    const record = this.ipRecord(ipKey, now);
+    record.joinSuccesses.push(now);
+    record.failures = [];
+    return { ok: true };
+  }
+
+  registerParticipantToken({ tokenHash, meetingId, expiresAt }) {
+    this.state.tokens[tokenHash] = { meetingId, role: "participant", expiresAt };
+    return { ok: true };
+  }
+
+  lookupToken({ tokenHash, now }) {
+    this.prune(now);
+    const token = this.state.tokens[tokenHash];
+    if (!token) return { token: null };
+    return { token: { meetingId: token.meetingId, role: token.role, expiresAt: token.expiresAt } };
+  }
+}

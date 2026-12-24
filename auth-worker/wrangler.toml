@@ -1,0 +1,28 @@
+# Ghost-Band 認証エンドポイント（Cloudflare Workers + Durable Objects）
+# 設計書: ../docs/auth-endpoint-design.md
+# デプロイ手順: README.md
+#
+# secret 実値はここへ書かない。wrangler secret put で登録する:
+#   PUSHER_KEY     Pusher app key（公開可能だが設定として secret 側に置く）
+#   PUSHER_SECRET  Pusher secret
+#   CODE_PEPPER    参加コード検証ハッシュ用の pepper（secret とは別の値）
+name = "ghost-band-auth"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+# workers.dev サブドメインで公開する（独自ドメインは当面使わない決定）。
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "RegistryDO"
+
+[[durable_objects.bindings]]
+name = "MEETING"
+class_name = "MeetingDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RegistryDO", "MeetingDO"]
+
+[observability]
+enabled = true

@@ -11,6 +11,9 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
   読み込める形を保つ。`projects/app` 構成へ寄せない。
 - 仕組み資料は `docs/mechanism.md`、試作期の開発記録は
   `docs/development-notes.md`。
+- 認証エンドポイントは `auth-worker/`（Cloudflare Workers +
+  Durable Objects、設計書は `docs/auth-endpoint-design.md`）。
+  クライアント切替は未実施で、現行クライアントは暫定形のまま。
 - 参加者ページの公開URLは
   <https://masanori-satake.github.io/meeting-pointer/>
   （別リポジトリで公開中。このリポジトリのPagesへ移すかは未決）。
@@ -22,6 +25,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
   `pusher-config.example.js`（プレースホルダ）のみ。
 - secret実値をコミット・出力・記録しない。
   `scripts/check_no_secret.py` が混入を検査する。
+  `auth-worker/.dev.vars` も追跡禁止（見本は `.dev.vars.example`）。
 
 ## 版と確認
 

@@ -1,5 +1,5 @@
 # dependencies
-/node_modules
+node_modules/
 
 # build outputs
 /dist
@@ -26,3 +26,7 @@ Thumbs.db
 # pusher-config.example.js). The generated participant page embeds it.
 /pusher-config.js
 /participant-standalone.html
+
+# Cloudflare Workers local secrets and state (auth-worker)
+auth-worker/.dev.vars
+auth-worker/.wrangler/

@@ -1,0 +1,6 @@
+# ローカル開発用。コピーして .dev.vars にし、テスト用の値を入れる。
+# .dev.vars は gitignore 対象。本物の secret を入れてもコミットされないが、
+# ローカル検証にはダミー値を使うこと。
+PUSHER_KEY=REPLACE_WITH_TEST_KEY
+PUSHER_SECRET=REPLACE_WITH_TEST_SECRET
+CODE_PEPPER=REPLACE_WITH_TEST_PEPPER

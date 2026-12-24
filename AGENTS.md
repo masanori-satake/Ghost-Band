@@ -13,16 +13,18 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
   `docs/development-notes.md`。
 - 認証エンドポイントは `auth-worker/`（Cloudflare Workers +
   Durable Objects、設計書は `docs/auth-endpoint-design.md`）。
-  クライアント切替は未実施で、現行クライアントは暫定形のまま。
+  クライアント切替済み（0.6.0）: secretはエンドポイント側だけにあり、
+  クライアントは公開設定 `ghost-band-config.js` のみを持つ。
 - 参加者ページの公開URLは
   <https://masanori-satake.github.io/meeting-pointer/>
   （別リポジトリで公開中。このリポジトリのPagesへ移すかは未決）。
 
 ## secret
 
-- `pusher-config.js`（secret実値入り）と生成物
-  `participant-standalone.html` はgitignore対象。追跡するのは
-  `pusher-config.example.js`（プレースホルダ）のみ。
+- クライアントにsecretは無い。公開設定は `ghost-band-config.js`
+  （app key・cluster・エンドポイントURL・参加者ページURL）で、
+  追跡してよい。旧 `pusher-config.js` と生成物
+  `participant-standalone.html` はgitignore対象のまま。
 - secret実値をコミット・出力・記録しない。
   `scripts/check_no_secret.py` が混入を検査する。
   `auth-worker/.dev.vars` も追跡禁止（見本は `.dev.vars.example`）。

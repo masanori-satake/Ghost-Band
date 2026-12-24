@@ -29,8 +29,8 @@
 <section id="pusher-section">
   <h2>2. 招待</h2>
   <p id="pusher-config-warning" class="pusher-config-warning" hidden role="alert">
-    Pusher設定が未完了です。専用Pusherアプリのsecretを
-    <code>pusher-config.js</code> へ入れるまで、受付は開始できません。
+    接続設定が未完了です。<code>ghost-band-config.js</code> の
+    公開設定（app key・cluster・認証サーバーURL）を確認してください。
   </p>
   <p id="pusher-status">受付は閉じています</p>
   <p id="join-code-display" hidden>参加コード: <strong id="join-code"></strong>
@@ -186,7 +186,7 @@
 <div id="peer-list"></div>
 <script src="material-icons.js"></script>
 <script src="webrtc.js"></script>
-<script src="pusher-config.js"></script>
+<script src="ghost-band-config.js"></script>
 <script src="pusher-signaling.js"></script>
 <script src="archive.js"></script>
 <script src="host.js"></script>

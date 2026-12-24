@@ -7,12 +7,9 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
-// pusher-config.js is git-ignored (it holds the local secret); fall back
-// to the tracked example so a fresh clone can still build (placeholder
-// secret, Pusher joining stays disabled until configured).
-const readConfig = () => fs.existsSync(path.join(root, 'pusher-config.js'))
-  ? read('pusher-config.js')
-  : read('pusher-config.example.js');
+// ghost-band-config.js holds only public settings (app key, cluster,
+// auth endpoint URL); the secret lives in the auth endpoint, so the
+// generated file can be handed out and published as-is.
 
 let html = read('participant.html');
 html = html.replace(
@@ -24,8 +21,8 @@ for (const name of ['material-icons.js', 'participant-identity.js', 'shapes.js',
     () => '<script>\n' + read(name) + '\n</script>');
 }
 html = html.replace(
-  '<script src="pusher-config.js"></script>',
-  () => '<script>\n' + readConfig() + '\n</script>');
+  '<script src="ghost-band-config.js"></script>',
+  () => '<script>\n' + read('ghost-band-config.js') + '\n</script>');
 if (/<script src="/.test(html) || html.includes('href="participant')) {
   throw new Error('standalone build still references external files');
 }

@@ -207,18 +207,20 @@ check('owner label is not clamped to canvas top when scrolled out', () => {
   assert.ok(!rects.some((r) => r[1] === 0 && r[3] === 16),
     'no label pinned at top: ' + JSON.stringify(rects));
 });
-check('standalone download gets host settings, placeholder stays otherwise', () => {
+check('standalone download gets public settings, no secret involved', () => {
   globalThis.window = globalThis;
   require('../pusher-signaling.js');
   const sig = globalThis.MPPusherSignaling;
-  const html = '<script>window.MP_PUSHER_CONFIG = {\n' +
-    '  "secret": "REPLACE_WITH_MEETING_POINTER_SECRET"\n};</script>';
-  const filled = sig.injectConfigIntoStandalone(html,
-    { appId: '1', key: 'k', secret: 's3cr3t-value', cluster: 'ap3' });
-  assert.ok(filled.includes('"secret": "s3cr3t-value"'), filled);
-  assert.ok(!filled.includes('REPLACE_WITH'), filled);
-  const untouched = sig.injectConfigIntoStandalone(html,
-    { appId: '1', key: 'k', secret: 'REPLACE_WITH_X', cluster: 'ap3' });
+  const html = '<script>window.GHOST_BAND_CONFIG = {\n' +
+    '  "pusherKey": "old-key"\n};</script>';
+  const filled = sig.injectConfigIntoStandalone(html, {
+    pusherKey: 'new-key', pusherCluster: 'ap3',
+    authEndpoint: 'https://auth.example.test',
+    participantPageUrl: 'https://example.test/',
+  });
+  assert.ok(filled.includes('"pusherKey": "new-key"'), filled);
+  assert.ok(!filled.includes('secret'), filled);
+  const untouched = sig.injectConfigIntoStandalone(html, {});
   assert.strictEqual(untouched, html);
   assert.ok(!sig.CONFIG_INCOMPLETE_MESSAGE.includes('secret'));
   assert.ok(!sig.CONFIG_INCOMPLETE_MESSAGE.includes('Pusher'));

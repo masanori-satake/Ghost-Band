@@ -401,6 +401,7 @@
   let lastPresenceEvents = [];
   let joinedVia = null; // 'pusher' | 'manual' | null
   let joinedCode = null; // code this participant joined with (Pusher)
+  let inviteMeetingId = null; // meetingId from the invite link, if any
   let joinAcceptance = { open: false, code: null, expiresAt: null };
   let participants = []; // roster synced from the host
   let sessionStartedAt = null; // first sync time, for exports
@@ -774,8 +775,10 @@
         // dead code around.
         try {
           const url = new URL(location.href);
-          if (url.searchParams.has('code')) {
+          if (url.searchParams.has('code') ||
+              url.searchParams.has('meeting')) {
             url.searchParams.delete('code');
+            url.searchParams.delete('meeting');
             history.replaceState(null, '', url.toString());
           }
         } catch (e) { /* non-URL page; nothing to clean */ }
@@ -949,8 +952,14 @@
       const rescue = document.getElementById('pusher-config-rescue-link');
       if (rescue) {
         const code = joinCodeValue();
-        rescue.href = 'https://masanori-satake.github.io/meeting-pointer/' +
-          (/^\d{6}$/.test(code) ? '?code=' + code : '');
+        const pageUrl = (window.GHOST_BAND_CONFIG &&
+          window.GHOST_BAND_CONFIG.participantPageUrl) ||
+          'https://masanori-satake.github.io/meeting-pointer/';
+        rescue.href = pageUrl + (/^\d{6}$/.test(code)
+          ? '?' + (inviteMeetingId
+            ? 'meeting=' + encodeURIComponent(inviteMeetingId) + '&'
+            : '') + 'code=' + code
+          : '');
       }
     }
     if (!pusherConfigComplete) {
@@ -998,6 +1007,22 @@
   // nothing. Translate the known shapes into a next action.
   function friendlyJoinError(e) {
     const message = String(e && e.message || e || '');
+    if (e && e.code === 'join_failed') {
+      // Deliberately indistinguishable: wrong code, expired,
+      // locked, or no such meeting all read the same.
+      return '参加できませんでした。コードが合っているか、' +
+        '期限が切れていないか確認して、もう一度入力してください。' +
+        '繰り返す場合は、ホストに新しい招待リンクをもらってください。';
+    }
+    if (e && e.code === 'rate_limited') {
+      return '参加の試行回数が上限に達しました。しばらく待ってから' +
+        'もう一度試すか、ホストに伝えてください。';
+    }
+    if (e && e.code === 'endpoint_unreachable') {
+      return '認証サーバーに届かないため、参加コードで参加できません' +
+        'でした。ネットワークを確認して、もう一度試してください。' +
+        '繰り返す場合は、下の「手渡し（予備）」を使ってください。';
+    }
     if (/failed to fetch|networkerror|load failed/i.test(message)) {
       return 'ホストへ接続情報を送れませんでした。' +
         'ネットワーク接続を確認して、もう一度コードを入力してください。' +
@@ -1076,8 +1101,16 @@
     const attemptId = pusherAttemptId;
     let acknowledged = false;
     try {
+      // Verify the code at the auth endpoint first; it returns the
+      // meeting, channel, and a short-lived participant token.
+      const joined = await window.MPPusherSignaling.joinMeeting(
+        code, inviteMeetingId);
+      if (pusherAttemptId !== attemptId) return;
       pusherClient = await window.MPPusherSignaling.createClient({
+        meetingId: joined.meetingId,
+        channel: joined.channel,
         code,
+        token: joined.participantToken,
         selfId: identity.ownerId,
         onStatus: (detail) => {
           const type = detail && detail.type;
@@ -1094,10 +1127,9 @@
           if (dataChannel && dataChannel.readyState === 'open') return;
           if (type === 'auth-error' || type === 'subscription-error') {
             pusherJoinStatus.textContent =
-              'Pusherの認証に失敗しました。参加者ページとホスト側の' +
-              'Pusher設定が食い違っている可能性があります。' +
-              'ページを再読み込みし、ホストから新しい招待リンクを' +
-              'もらって開き直してください。繰り返す場合は、下の' +
+              '認証に失敗しました。ページを再読み込みし、ホストから' +
+              '新しい招待リンクをもらって開き直してください。' +
+              '繰り返す場合は、下の「手渡し（予備）」を使うか、' +
               '診断表示をホストに伝えてください。';
             setConnectStatus('未接続');
             closePusherClient();
@@ -1280,6 +1312,10 @@
       });
     } catch (e) {
       pusherJoinStatus.textContent = friendlyJoinError(e);
+      if (e && e.code === 'endpoint_unreachable') {
+        const manual = document.getElementById('manual-connect-panel');
+        if (manual) manual.open = true;
+      }
       setConnectStatus('未接続');
       setPusherJoinBusy(false);
       resetJoinCodeEntry();
@@ -3638,7 +3674,9 @@
   (function joinFromQueryCode() {
     let code = '';
     try {
-      code = new URLSearchParams(location.search).get('code') || '';
+      const params = new URLSearchParams(location.search);
+      code = params.get('code') || '';
+      inviteMeetingId = params.get('meeting') || null;
     } catch (e) { /* no query */ }
     code = code.replace(/\D/g, '');
     if (!code) return;

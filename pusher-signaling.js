@@ -10,19 +10,22 @@
 // until the host explicitly shows the join code, and the participant
 // connects only after typing the code and pressing join.
 //
-// Signaling payloads are encrypted with a key derived from the 6-digit
-// code (PBKDF2-HMAC-SHA256, 100k iterations -> AES-GCM 256), the same
-// scheme QuickLog-Solo uses for its settings handover. The channel name
-// is a hash of the code, so the code itself is not the channel name.
+// The Pusher secret never reaches the browser: the auth endpoint
+// (auth-worker/) registers meetings, verifies join codes, and signs
+// private-channel subscriptions. Clients carry only the public app
+// key, cluster, and endpoint URL (ghost-band-config.js).
+// Signaling payloads are encrypted with a key derived from
+// meetingId + ':' + code (PBKDF2-HMAC-SHA256, 100k iterations ->
+// AES-GCM 256). The channel name derives from the unguessable
+// meetingId, not from the 6-digit code.
 (function () {
   'use strict';
 
   const EVENT_NAME = 'client-mp-signal';
   const CODE_TTL_MS = 10 * 60 * 1000; // join code lifetime: 10 minutes
-  const MAX_JOIN_ATTEMPTS = 10; // distinct join requests per code
+  const MAX_JOIN_ATTEMPTS = 32; // distinct join requests per code
   const MAX_MESSAGE_AGE_MS = 10 * 60 * 1000;
   const MAX_FUTURE_SKEW_MS = 60 * 1000;
-  const SECRET_PLACEHOLDER = 'REPLACE_WITH_MEETING_POINTER_SECRET';
   // Pusher rejects client-event data over 10240 bytes with a
   // non-fatal pusher:error (verified against the real service
   // 2026-12-22). Our envelopes are a few hundred bytes, so this is
@@ -36,51 +39,159 @@
     'ホストから送られた招待リンクを開き直してください。' +
     'それでも同じ表示の場合は、ホストに伝えてください。';
 
-  // Non-secret fingerprint of the Pusher settings, for the on-screen
-  // diagnostic: app id, the head of the (public) key, cluster, and
-  // the head of the channel hash. If the host extension and the
-  // participant page point at different Pusher apps (for example an
-  // old extension build still carrying another app's settings),
-  // both sides can show "subscribed" and "sent" while nothing is
-  // ever delivered; comparing these fingerprints on the two
-  // screens tells that apart from a delivery problem. The secret
-  // itself is never included.
-  function configFingerprint(config, channel) {
-    const cfg = config || (typeof window !== 'undefined'
-      ? window.MP_PUSHER_CONFIG : null) || {};
-    const channelHead = channel
-      ? String(channel).replace(/^private-meeting-pointer-/, '').slice(0, 8)
-      : '?';
-    return 'app=' + (cfg.appId || '?') +
-      ' key=' + String(cfg.key || '?').slice(0, 6) + '…' +
-      ' cluster=' + (cfg.cluster || '?') +
-      ' ch=' + channelHead;
+  function getConfig(config) {
+    return config || (typeof window !== 'undefined'
+      ? window.GHOST_BAND_CONFIG : null) || {};
   }
 
-  // The bundled standalone file carries placeholder settings; when the
+  // Non-secret fingerprint of the public settings, for the on-screen
+  // diagnostic: head of the (public) key, cluster, auth endpoint host,
+  // and the head of the meetingId. Comparing these on the two screens
+  // tells a settings mismatch apart from a delivery problem.
+  function configFingerprint(config, channel) {
+    const cfg = getConfig(config);
+    const meetingHead = channel
+      ? String(channel).replace(/^private-ghost-band-/, '').slice(0, 8)
+      : '?';
+    let endpointHost = '?';
+    try { endpointHost = new URL(cfg.authEndpoint).host; } catch (e) {}
+    return 'key=' + String(cfg.pusherKey || '?').slice(0, 6) + '…' +
+      ' cluster=' + (cfg.pusherCluster || '?') +
+      ' auth=' + endpointHost +
+      ' meeting=' + meetingHead;
+  }
+
+  // The bundled standalone file carries the public settings; when the
   // host downloads it for a participant, swap in the host's current
-  // settings so the handed-over file can actually join. Returns the
-  // html unchanged when the settings are incomplete.
+  // public settings. No secret is involved. Returns the html
+  // unchanged when the settings are incomplete.
   function injectConfigIntoStandalone(html, config) {
-    const cfg = config || (typeof window !== 'undefined'
-      ? window.MP_PUSHER_CONFIG : null);
+    const cfg = getConfig(config);
     if (!isConfigComplete(cfg)) return html;
-    const block = 'window.MP_PUSHER_CONFIG = ' +
+    const block = 'window.GHOST_BAND_CONFIG = ' +
       JSON.stringify({
-        appId: cfg.appId, key: cfg.key,
-        secret: cfg.secret, cluster: cfg.cluster,
+        pusherKey: cfg.pusherKey, pusherCluster: cfg.pusherCluster,
+        authEndpoint: cfg.authEndpoint,
+        participantPageUrl: cfg.participantPageUrl,
       }, null, 2) + ';';
     return String(html).replace(
-      /window\.MP_PUSHER_CONFIG = \{[^}]*\};/, () => block);
+      /window\.GHOST_BAND_CONFIG = \{[^}]*\};/, () => block);
   }
 
   function isConfigComplete(config) {
-    const cfg = config || (typeof window !== 'undefined'
-      ? window.MP_PUSHER_CONFIG : null);
-    return !!(cfg && cfg.appId && cfg.key && cfg.cluster &&
-      typeof cfg.secret === 'string' && cfg.secret &&
-      cfg.secret !== SECRET_PLACEHOLDER &&
-      !/^REPLACE_WITH_/i.test(cfg.secret));
+    const cfg = getConfig(config);
+    if (!cfg.pusherKey || !cfg.pusherCluster || !cfg.authEndpoint) {
+      return false;
+    }
+    try {
+      const url = new URL(cfg.authEndpoint);
+      return url.protocol === 'https:' ||
+        url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    } catch (e) { return false; }
+  }
+
+  // --- auth endpoint API ---------------------------------------------------
+  // Meeting registration, code reissue/close, join verification, and
+  // Pusher channel authorization. Errors carry a stable `code`:
+  // 'join_failed' (reason deliberately indistinguishable),
+  // 'rate_limited' (with retryAfter seconds), 'endpoint_unreachable'
+  // (network failure / timeout), or 'auth_failed'.
+  function isMockMode() {
+    return typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).get('pusherMock') === '1';
+  }
+  function authError(code, message, status, retryAfter) {
+    const error = new Error(message);
+    error.code = code;
+    if (status != null) error.status = status;
+    if (retryAfter != null) error.retryAfter = retryAfter;
+    return error;
+  }
+  async function authRequest(path, options) {
+    const opts = options || {};
+    const cfg = getConfig(opts.config);
+    if (!isConfigComplete(cfg)) {
+      throw authError('config_incomplete', CONFIG_INCOMPLETE_MESSAGE);
+    }
+    const fetchImpl = opts.fetchImpl ||
+      (typeof fetch !== 'undefined' ? fetch : null);
+    if (!fetchImpl) {
+      throw authError('endpoint_unreachable', '認証サーバーに届きません');
+    }
+    const headers = { 'content-type': 'application/json' };
+    if (opts.token) headers.authorization = 'Bearer ' + opts.token;
+    let response;
+    try {
+      response = await fetchImpl(
+        String(cfg.authEndpoint).replace(/\/$/, '') + path, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(opts.body || {}),
+        });
+    } catch (e) {
+      throw authError('endpoint_unreachable',
+        '認証サーバーに届きませんでした');
+    }
+    let data = null;
+    try { data = await response.json(); } catch (e) {}
+    if (response.ok) return data || {};
+    const retryAfter = Number(
+      response.headers && response.headers.get
+        ? response.headers.get('retry-after') : null) || null;
+    if (response.status === 429) {
+      throw authError('rate_limited', '試行回数が上限に達しました',
+        response.status, retryAfter);
+    }
+    if (data && data.error === 'join_failed') {
+      throw authError('join_failed', '参加できませんでした',
+        response.status);
+    }
+    throw authError('auth_failed', '認証に失敗しました', response.status);
+  }
+  function mockMeeting(code, meetingId) {
+    const id = meetingId || ('mock-code-' + code);
+    return {
+      meetingId: id, code, hostToken: 'mock-host-token',
+      participantToken: 'mock-participant-token',
+      channel: 'private-ghost-band-' + id,
+      expiresAt: new Date(Date.now() + CODE_TTL_MS).toISOString(),
+    };
+  }
+  async function createMeeting(options) {
+    if (isMockMode()) return mockMeeting(generateJoinCode());
+    return authRequest('/v1/meetings', options);
+  }
+  async function reissueMeetingCode(meetingId, hostToken, options) {
+    if (isMockMode()) {
+      const code = generateJoinCode();
+      return { code, expiresAt: mockMeeting(code, meetingId).expiresAt };
+    }
+    return authRequest(
+      '/v1/meetings/' + encodeURIComponent(meetingId) + '/reissue',
+      { ...(options || {}), token: hostToken });
+  }
+  async function closeMeeting(meetingId, hostToken, options) {
+    if (isMockMode()) return {};
+    return authRequest(
+      '/v1/meetings/' + encodeURIComponent(meetingId) + '/close',
+      { ...(options || {}), token: hostToken });
+  }
+  async function joinMeeting(code, meetingId, options) {
+    if (isMockMode()) return mockMeeting(code, meetingId);
+    const body = { code: String(code) };
+    if (meetingId) body.meetingId = meetingId;
+    return authRequest('/v1/join', { ...(options || {}), body });
+  }
+  async function authorizePusher(token, socketId, channel, options) {
+    if (isMockMode()) return 'mock:mock';
+    const data = await authRequest('/v1/pusher/auth', {
+      ...(options || {}), token,
+      body: { socket_id: socketId, channel_name: channel },
+    });
+    if (!data || !data.auth) {
+      throw authError('auth_failed', '認証に失敗しました');
+    }
+    return data.auth;
   }
 
   // --- small helpers ------------------------------------------------------
@@ -118,19 +229,15 @@
     return prefix + bytesToHex(arr);
   }
 
-  // Channel name derived from the code. Namespaced for Ghost-Band
-  // on its dedicated Pusher app.
-  async function channelForCode(code) {
-    const data = new TextEncoder().encode('meeting-pointer-join:' + code);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return 'private-meeting-pointer-' +
-      bytesToHex(new Uint8Array(digest)).slice(0, 32);
+  function channelForMeeting(meetingId) {
+    return 'private-ghost-band-' + meetingId;
   }
 
-  // --- encryption (code -> PBKDF2 -> AES-GCM) ------------------------------
-  async function keyFromCode(code, salt) {
+  // --- encryption (meetingId+code -> PBKDF2 -> AES-GCM) --------------------
+  async function keyFromCode(meetingId, code, salt) {
     const baseKey = await crypto.subtle.importKey(
-      'raw', new TextEncoder().encode(String(code)), 'PBKDF2', false,
+      'raw', new TextEncoder().encode(String(meetingId) + ':' + String(code)),
+      'PBKDF2', false,
       ['deriveKey']);
     return crypto.subtle.deriveKey(
       { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
@@ -138,10 +245,10 @@
       ['encrypt', 'decrypt']);
   }
 
-  async function encryptPayload(payload, code) {
+  async function encryptPayload(payload, meetingId, code) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const key = await keyFromCode(code, salt);
+    const key = await keyFromCode(meetingId, code, salt);
     const plain = new TextEncoder().encode(JSON.stringify({
       ...payload, createdAt: Date.now(),
     }));
@@ -155,14 +262,14 @@
     };
   }
 
-  async function decryptPayload(envelope, code) {
+  async function decryptPayload(envelope, meetingId, code) {
     if (!envelope || envelope.v !== 1 ||
         typeof envelope.salt !== 'string' ||
         typeof envelope.iv !== 'string' ||
         typeof envelope.data !== 'string') {
       throw new Error('invalid envelope');
     }
-    const key = await keyFromCode(code, base64ToBytes(envelope.salt));
+    const key = await keyFromCode(meetingId, code, base64ToBytes(envelope.salt));
     const plain = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: base64ToBytes(envelope.iv) },
       key, base64ToBytes(envelope.data));
@@ -278,15 +385,6 @@
     return toHex(h0) + toHex(h1) + toHex(h2) + toHex(h3);
   }
 
-  async function hmacSha256Hex(keyStr, messageStr) {
-    const key = await crypto.subtle.importKey(
-      'raw', new TextEncoder().encode(keyStr),
-      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    const sig = await crypto.subtle.sign(
-      'HMAC', key, new TextEncoder().encode(messageStr));
-    return bytesToHex(new Uint8Array(sig));
-  }
-
   // Status details handed to onStatus. `type` is one of:
   //   subscribed | auth-error | client-events-disabled |
   //   payload-too-large | pusher-error | subscription-error |
@@ -306,8 +404,8 @@
     let type = 'pusher-error';
     let fatal = false;
     if (/invalid signature/i.test(detail)) {
-      // Private-channel auth failed: the secret used to sign does
-      // not match this app key/cluster. Pusher keeps the socket
+      // Private-channel auth failed: the endpoint-issued signature
+      // does not match this app key/cluster. Pusher keeps the socket
       // open after this error, but the subscription never succeeds,
       // so for signaling it is fatal (verified 2026-12-22).
       type = 'auth-error';
@@ -325,11 +423,11 @@
     };
   }
 
-  function pusherTransport(config) {
+  function pusherTransport(config, authorize) {
     return {
       subscribe(channel, onEvent, onStatus) {
-        const wsUrl = 'wss://ws-' + config.cluster + '.pusher.com/app/' +
-          config.key + '?protocol=7&client=js&version=8.0.0';
+        const wsUrl = 'wss://ws-' + config.pusherCluster + '.pusher.com/app/' +
+          config.pusherKey + '?protocol=7&client=js&version=8.0.0';
         const socket = new WebSocket(wsUrl);
         let closed = false;
         let subscribed = false;
@@ -390,11 +488,22 @@
                 activityTimeoutMs = data.activity_timeout * 1000;
               }
             } catch (e) {}
-            // Private-channel auth, signed locally with the dedicated
-            // Ghost-Band app secret from pusher-config.js.
-            const auth = config.key + ':' + await hmacSha256Hex(
-              config.secret, socketId + ':' + channel);
+            // Private-channel auth: the signature comes from the
+            // auth endpoint, which alone holds the secret.
             stage = 'subscribing';
+            let auth;
+            try {
+              auth = await authorize(socketId, channel);
+            } catch (e) {
+              report({ type: 'auth-error', stage, fatal: true,
+                code: (e && e.status) || null,
+                message: sanitizePusherMessage(
+                  (e && e.code) || 'auth endpoint failed') });
+              rejectQueued(new Error('認証に失敗しました'));
+              try { socket.close(); } catch (err) {}
+              return;
+            }
+            if (closed) return;
             socket.send(JSON.stringify({
               event: 'pusher:subscribe', data: { channel, auth },
             }));
@@ -517,59 +626,76 @@
     };
   }
 
-  function defaultTransport() {
-    if (typeof location !== 'undefined' &&
-        new URLSearchParams(location.search).get('pusherMock') === '1') {
-      return broadcastMockTransport();
-    }
-    const config = window.MP_PUSHER_CONFIG;
+  function defaultTransport(options) {
+    if (isMockMode()) return broadcastMockTransport();
+    const config = getConfig();
     if (!isConfigComplete(config)) {
       throw new Error(CONFIG_INCOMPLETE_MESSAGE);
     }
-    return pusherTransport(config);
+    const token = options && options.token;
+    return pusherTransport(config,
+      (socketId, channel) => authorizePusher(token, socketId, channel));
   }
 
-  // One signaling client bound to a join code. `selfId` identifies this
-  // side so its own messages echoed by Pusher are ignored. Payloads carry
-  // {kind, from, to, ...}; addressing/filtering is the caller's job.
+  // One signaling client bound to a meeting. `code` is the current
+  // join code; after a reissue the host adds the new code with
+  // addCode() so signals encrypted under either code decrypt, while
+  // send() can pick a code per recipient (existing participants
+  // still hold the old code). `token` authorizes the Pusher
+  // subscription through the auth endpoint.
   async function createClient(options) {
-    const code = String(options.code || '');
-    if (!/^\d{6}$/.test(code)) throw new Error('参加コードは6桁の数字です');
+    const meetingId = String(options.meetingId || '');
+    if (!meetingId) throw new Error('会議IDがありません');
+    const codes = [];
+    const addCode = (code) => {
+      const value = String(code || '');
+      if (/^\d{6}$/.test(value) && !codes.includes(value)) {
+        codes.push(value);
+      }
+      return value;
+    };
+    let primaryCode = addCode(options.code);
+    if (!primaryCode) throw new Error('参加コードは6桁の数字です');
     const selfId = options.selfId || randomId('s-');
-    const transport = options.transport || defaultTransport();
-    const channel = await channelForCode(code);
+    const transport = options.transport || defaultTransport(options);
+    const channel = options.channel || channelForMeeting(meetingId);
     let closed = false;
     const unsubscribe = transport.subscribe(channel, async (envelope) => {
       if (closed) return;
-      // Count every signal that physically arrived on this channel,
-      // before decryption/filtering, so "nothing arrived at all"
-      // (different app/channel) is distinguishable from "arrived
-      // but could not be read".
       if (options.onRawEvent) options.onRawEvent();
-      let payload;
-      try {
-        payload = await decryptPayload(envelope, code);
-      } catch (e) {
-        // Wrong code or foreign traffic on a guessed channel: ignore.
-        // The host counts only successfully decrypted join requests.
-        if (options.onDecryptError) options.onDecryptError(e);
+      let payload = null;
+      let matchedCode = null;
+      let lastError = null;
+      for (const code of codes) {
+        try {
+          payload = await decryptPayload(envelope, meetingId, code);
+          matchedCode = code;
+          break;
+        } catch (e) { lastError = e; }
+      }
+      if (!payload) {
+        if (options.onDecryptError) options.onDecryptError(lastError);
         return;
       }
       if (payload.from === selfId) return;
-      options.onMessage(payload);
+      options.onMessage(payload, matchedCode);
     }, options.onStatus);
     return {
       selfId,
       channel,
-      async send(payload) {
+      meetingId,
+      addCode(code, makePrimary) {
+        const value = addCode(code);
+        if (makePrimary && value) primaryCode = value;
+        return value;
+      },
+      async send(payload, codeOverride) {
         if (closed) throw new Error('signaling client is closed');
         const envelope = await encryptPayload(
-          { ...payload, from: selfId }, code);
+          { ...payload, from: selfId }, meetingId,
+          codeOverride || primaryCode);
         const text = JSON.stringify(envelope);
         await transport.trigger(channel, text);
-        // Byte count for diagnostics: offer/answer envelopes are a
-        // few hundred bytes, far under the client-event limit, and
-        // showing the size rules payload-too-large in or out.
         return new TextEncoder().encode(text).length;
       },
       close() {
@@ -583,14 +709,19 @@
     CODE_TTL_MS,
     MAX_JOIN_ATTEMPTS,
     MAX_CLIENT_EVENT_BYTES,
-    SECRET_PLACEHOLDER,
     CONFIG_INCOMPLETE_MESSAGE,
     injectConfigIntoStandalone,
     isConfigComplete,
     configFingerprint,
     generateJoinCode,
     randomId,
-    channelForCode,
+    channelForMeeting,
+    createMeeting,
+    reissueMeetingCode,
+    closeMeeting,
+    joinMeeting,
+    authorizePusher,
+    isMockMode,
     encryptPayload,
     decryptPayload,
     createJoinGate,

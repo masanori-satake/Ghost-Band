@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Band 会議参加者ページ - 参加コード入力</title>
+<meta name="description" content="Ghost-Bandの会議参加者ページです。ホストから受け取った6桁の参加コードを入力すると、共有画面に参加できます。">
+<link rel="stylesheet" href="participant.css">
+</head>
+<body>
+<div id="name-gate" hidden role="dialog" aria-modal="true" aria-labelledby="name-gate-title">
+  <form id="name-gate-card">
+    <h1 id="name-gate-title">参加する名前を決めてください</h1>
+    <p id="name-gate-help"></p>
+    <label for="name-gate-input">あなたの名前</label>
+    <div id="name-gate-row">
+      <span id="name-gate-swatch" title="あなたの色"></span>
+      <input id="name-gate-input" type="text" maxlength="24" autocomplete="name"
+        placeholder="名前を入力してください">
+    </div>
+    <p id="name-gate-error" role="alert" hidden></p>
+    <button id="name-gate-button" type="submit" data-icon="login" title="この名前で会議に入ります">この名前で入る</button>
+  </form>
+</div>
+<header id="toolbar">
+  <div class="group identity">
+    <span id="color-swatch" title="あなたの色"></span>
+    <input id="name-input" type="text" maxlength="24" aria-label="あなたの名前">
+  </div>
+  <div class="group tools tool-group" role="toolbar" aria-label="描く">
+    <button data-tool="laser" class="tool icon-only active" data-icon="laser" title="ポインター（ドラッグで軌跡を描きます）" aria-label="ポインター（ドラッグで軌跡を描きます）">ポインター</button>
+    <button data-tool="rect" class="tool icon-only" data-icon="rect" title="四角（ドラッグで描きます）" aria-label="四角（ドラッグで描きます）">四角</button>
+    <button data-tool="ellipse" class="tool icon-only" data-icon="ellipse" title="丸（ドラッグで描きます）" aria-label="丸（ドラッグで描きます）">丸</button>
+    <button data-tool="marker" class="tool icon-only" data-icon="marker" title="マーカー（ドラッグで帯を描きます）" aria-label="マーカー（ドラッグで帯を描きます）">マーカー</button>
+    <button data-tool="star" class="tool icon-only" data-icon="star" title="星印（クリックまたはドラッグで置きます）" aria-label="星印（クリックまたはドラッグで置きます）">星</button>
+    <button data-tool="triangle" class="tool icon-only" data-icon="triangle" title="三角印（クリックまたはドラッグで置きます）" aria-label="三角印（クリックまたはドラッグで置きます）">三角</button>
+    <button data-tool="sticky" class="tool icon-only" data-icon="sticky" title="付箋（クリックで置いて、そのまま入力できます）" aria-label="付箋（クリックで置いて、そのまま入力できます）">付箋</button>
+    <label class="color-label" title="注釈の色">色
+      <input id="color-input" type="color" value="#e53935">
+    </label>
+  </div>
+  <div class="group tool-group" role="group" aria-label="選ぶ・直す">
+    <button data-tool="select" class="tool icon-only" data-icon="select" title="選択（自分の注釈を選んで、隣の削除・解決済みで操作します）" aria-label="選択">選択</button>
+    <button id="delete-button" class="danger-outlined icon-only" aria-label="削除" data-icon="delete"
+      title="削除するには、選択ツールで自分の注釈を選んでください" disabled>削除</button>
+    <button id="resolve-button" class="tonal icon-only" aria-label="解決済みにする" data-icon="accept"
+      title="解決済みにするには、選択ツールで自分の注釈を選んでください" disabled>解決済みにする</button>
+  </div>
+  <div class="group selection-guide">
+    <span id="selection-status" role="status" aria-live="polite"></span>
+  </div>
+  <div class="group zoom-controls tool-group" role="group" aria-label="画面の表示倍率">
+    <button id="zoom-out-button" data-icon="zoomOut" title="縮小（100%まで）" aria-label="縮小">−</button>
+    <button id="zoom-reset-button" data-icon="zoomReset" title="100%に戻す">100%</button>
+    <button id="zoom-in-button" data-icon="zoomIn" title="拡大（300%まで）" aria-label="拡大">＋</button>
+  </div>
+  <div class="group tool-group" role="group" aria-label="保存・依頼">
+    <button id="viewer-toggle-button" class="active icon-only" aria-label="見ている人を表示／非表示" data-icon="group" title="この画面を見ている人の名前チップを表示／非表示">見ている人</button>
+    <button id="agent-request-button" class="tonal icon-only" aria-label="エージェントに依頼" data-icon="agent" title="エージェントとのチャットに貼る依頼文の雛形をコピー">エージェントに依頼</button>
+    <button id="export-pdf-button" class="outlined" data-icon="download" title="全ページの画面と注釈一覧を記録として開き、印刷ダイアログからPDFに保存します">PDF保存</button>
+    <button id="export-png-button" class="outlined" data-icon="image" title="今見ているページの画面と注釈を合成したPNGを保存します（LoopやTeamsへ貼る用）">PNG保存</button>
+    <button id="export-markdown-button" class="outlined" data-icon="sticky" title="注釈を文章としてMarkdownで保存します（議事メモへ貼る用）">Markdown保存</button>
+  </div>
+  <div class="group status">
+    <span id="status-text">接続中…</span>
+    <button id="disconnect-button" class="danger-outlined destructive icon-only exit-button" aria-label="退出する"
+      data-icon="disconnect"
+      title="会議から退出します（注釈は残り、PDF・PNG・Markdown保存はできます）"
+      disabled>退出する</button>
+  </div>
+</header>
+<details id="connect-panel" open>
+  <summary title="別PCから参加するときの接続">接続: <span id="connect-status">未接続</span></summary>
+  <div class="connect-body">
+    <details id="join-help-panel">
+      <summary title="参加コードについて">ⓘ 参加コード</summary>
+      <p>空白やハイフンが混ざったコード（例: 123 456、123-456）を
+      貼り付けても大丈夫です。
+      コードを知っていること自体が参加の資格で、ホストの承認なしに
+      自動で接続されます。途中参加でも、
+      現在の共有ページ・注釈・参加者の一覧が見えるようになります。
+      コードを入力するまでは、どこにも接続しません。
+      画面と注釈は、ホストと直接やり取りします。</p>
+    </details>
+    <p id="pusher-config-warning" class="pusher-config-warning" hidden role="alert">
+      この参加ページでは参加できません。
+      <a id="pusher-config-rescue-link"
+        href="https://masanori-satake.github.io/meeting-pointer/"
+        target="_blank" rel="noopener">招待リンクのページを開く</a>
+    </p>
+    <label title="6桁揃うと自動で接続が始まります">参加コード（6桁）</label>
+    <div id="join-code-row">
+    <div id="join-code-inputs">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 1桁目" autocomplete="one-time-code" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 2桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 3桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 4桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 5桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 6桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <button id="join-pusher-button" class="filled" data-icon="join" title="入力した参加コードで会議に参加します">参加する</button>
+    </div>
+    <p id="join-code-hint" class="join-code-hint" role="alert" hidden></p>
+    <p id="pusher-join-status"></p>
+    <details id="pusher-diagnostic-panel">
+      <summary title="接続や画面取り込みの状態">ⓘ 困ったときの情報</summary>
+      <p id="pusher-diagnostic" class="pusher-diagnostic" hidden>
+        まだ情報はありません。</p>
+      <p id="capture-diagnostic" class="pusher-diagnostic"></p>
+    </details>
+    <details id="manual-connect-panel">
+      <summary title="招待リンクが使えないときの予備">ⓘ 手渡し（予備）</summary>
+      <p>「招待コードを作る」を押し、出てきた招待コードをホストへ送ってください。
+      ホストから返信コードが返ってきたら、下の欄に貼って
+      「返信コードを受け付けて接続する」を押してください。</p>
+      <button id="make-answer-button" class="tonal" data-icon="link" title="ホストへ送る招待コードを作ります">招待コードを作る</button>
+      <label>招待コード（ホストへ送る）
+        <textarea id="answer-code" rows="3" readonly></textarea>
+      </label>
+      <button id="copy-answer-button" class="outlined" data-icon="copy" title="招待コードをコピーします" disabled>招待コードをコピー</button>
+      <label>返信コード（ホストから受け取る）
+        <textarea id="invite-code" rows="3" placeholder="MP1. で始まるコードを貼ってください"></textarea>
+      </label>
+      <button id="accept-answer-button" class="filled" data-icon="link" title="ホストから受け取った返信コードで接続します">返信コードを受け付けて接続する</button>
+    </details>
+    <button id="rejoin-local-button" class="tonal" data-icon="join"
+      title="同じChromeで会議に再参加します" hidden>同じChromeで再参加する</button>
+  </div>
+</details>
+<div id="roster-bar">参加者: <span id="roster-list"></span></div>
+<div id="presence-notice" hidden role="status" aria-live="polite"></div>
+<div id="page-bar">
+  <div id="page-list" role="tablist" aria-label="共有中のタブ"></div>
+  <span id="follow-status" role="status" aria-live="polite"></span>
+  <button id="follow-button" class="active" data-icon="follow"
+    aria-describedby="follow-status"
+    title="ホストが表示しているタブに追従します">ホストに追従</button>
+</div>
+<div id="session-banner" hidden role="status" aria-live="polite">
+  <strong id="session-banner-title"></strong>
+  <span id="session-banner-detail"></span>
+</div>
+<div id="hidden-banner" hidden title="注釈は保持されています">注釈は非表示中</div>
+<div id="comments-banner" hidden>このページはコメントを受け付けていません（注釈はできません）</div>
+<div id="copy-toast" hidden role="status"></div>
+<main id="stage-shell">
+  <div id="stage-wrap">
+    <div id="stage">
+      <img id="screenshot" alt="共有中の画面">
+      <canvas id="overlay"></canvas>
+      <textarea id="sticky-editor" hidden aria-label="付箋のテキスト"
+        placeholder="付箋のテキストを入力（Ctrl+Enterで確定）"></textarea>
+      <div id="placeholder" title="共有が始まると、ここにホストの画面が表示されます">共有待ち</div>
+    </div>
+  </div>
+  <div id="viewer-panel" hidden>
+    <span id="viewer-panel-label">見ている人</span>
+    <span id="viewer-chips"></span>
+  </div>
+</main>
+<details id="hint"><summary title="使い方">ⓘ 使い方</summary><p> ツールを選んで画面の上をドラッグ／クリックしてください。
+付箋は配置後にそのまま入力でき、自分の付箋はダブルクリックで編集できます。
+<strong>移動・大きさ変更・削除:</strong>
+選択ツールで自分の注釈をクリックすると、破線の枠と四隅の四角が出ます。
+枠の中をドラッグすると移動し、四隅の四角をドラッグすると大きさが変わります。
+削除は、選択した状態で「削除」ボタンかDeleteキーを押してください。
+付箋は配置直後に選択状態になるので、そのまま削除もできます。
+他人の注釈は、クリックすると誰のものか表示されますが、
+移動・大きさ変更・削除はできません。
+画面は100%がホストの表示範囲の実寸で、300%まで拡大できます
+（Ctrl＋ホイール／ピンチ、倍率表示で100%に戻ります）。
+拡大中はスクロール、Alt＋ドラッグ、または中ボタンドラッグで移動できます。</p></details>
+<details class="info" id="icon-license"><summary title="ライセンス表示" aria-label="ライセンス表示">ⓘ</summary><p>ボタンアイコン: Material Symbols（Google、Apache License 2.0）</p></details>
+<script src="material-icons.js"></script>
+<script src="participant-identity.js"></script>
+<script src="shapes.js"></script>
+<script src="archive.js"></script>
+<script src="webrtc.js"></script>
+<script src="pusher-config.js"></script>
+<script src="pusher-signaling.js"></script>
+<script src="participant.js"></script>
+</body>
+</html>

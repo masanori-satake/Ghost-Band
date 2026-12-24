@@ -1,0 +1,72 @@
+{
+  "manifest_version": 3,
+  "name": "Ghost-Band Prototype",
+  "version": "0.5.10",
+  "description": "会議で指して、提案する Chrome版試作。共有中タブへ参加者の注釈を重ねて表示します。",
+  "permissions": [
+    "scripting",
+    "tabs",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_icon": {
+      "128": "icons/icon128.png",
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    },
+    "default_popup": "popup.html",
+    "default_title": "Ghost-Band"
+  },
+  "commands": {
+    "toggle-overlay": {
+      "description": "注釈レイヤーの表示/非表示を切り替える",
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      }
+    },
+    "toggle-sharing": {
+      "description": "このタブの共有開始／停止（PWAアプリウィンドウでも使えます）",
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      }
+    }
+  },
+  "icons": {
+    "128": "icons/icon128.png",
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png"
+  },
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "resources": [
+        "participant.html",
+        "host.html"
+      ]
+    }
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "material-icons.js",
+        "launcher.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

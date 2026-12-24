@@ -1,0 +1,1222 @@
+// Ghost-Band Prototype - host overlay content script.
+// Draws participant annotations on top of the shared tab.
+// Objects are anchored to the element under their center so they follow
+// scroll, resize and zoom.
+(function () {
+  'use strict';
+  if (window.__meetingPointerInjected) return;
+  window.__meetingPointerInjected = true;
+
+  const LASER_FADE_MS = 1200;
+
+  let canvas = null;
+  let ctx = null;
+  let indicator = null;
+  let indicatorLabel = null;
+  let stopButton = null;
+  let inviteButton = null;
+  let addPageButton = null;
+  let suspended = false; // on a page never explicitly shared
+  let invitePanel = null;
+  let inviteLinkInput = null;
+  let inviteStatus = null;
+  let inviteRequestTimer = null;
+  let stopArmed = false;
+  let stopArmTimer = null;
+  let sharedTabCount = 1;
+  let overlayVisible = true;
+  let showResolved = true;
+  let commentsEnabled = true;
+  let sharing = true;
+  // id -> {obj, anchorEl, relX, relY, relW, relH}
+  const anchored = new Map();
+  let laserTrails = []; // {color, name, points:[{x,y,t}] viewport px}
+  let rafId = null;
+  let rectSyncTimer = null;
+  // Viewer chips on the shared screen: name chips for the participants
+  // looking at this tab. A per-person viewport frame was dropped
+  // because participants can only see the host's current tab range, so
+  // a frame only meant something while they were zoomed in. The chips
+  // are small and translucent on the host screen. They intentionally
+  // stay visible during screenshot capture: hiding the top bars made
+  // them flicker about every 0.7 seconds on the host screen (real
+  // device, 2026-12-22). Participants may therefore see the host's
+  // viewer panel and sharing indicator baked into the still image;
+  // that is accepted to keep the host display steady. The annotation
+  // canvas also stays visible: the background worker subtracts a
+  // snapshot of it from the captured image instead of hiding it,
+  // because hiding it made the annotations themselves flicker.
+  let viewerPanel = null;
+  let viewerChips = null;
+  let viewerToggle = null;
+  let showViewers = true;
+  let viewingState = []; // [{ownerId, name, color, pageId, followMode}]
+  let currentPageId = null; // page in this tab
+  let viewportSendTimer = null;
+  let lastViewportSentAt = 0;
+  let lastViewportSignature = '';
+  // Screenshot capture never hides anything on the host screen.
+  // Hiding the annotation canvas for each capture made the
+  // annotations flicker (real-device video, 2026-12-22: the orange
+  // rectangles vanished for 1-19 frames at a time). Instead, the
+  // background worker asks for a snapshot of this canvas and
+  // subtracts it from the captured image, so participants, who
+  // redraw annotations themselves, do not see a second delayed
+  // copy baked into the still image. The dataset values let tests
+  // confirm snapshots are taken without any blanked frame.
+  let captureSnapshotCount = 0;
+  // CSS size of the captured image area, measured by the background
+  // worker from the actual JPEG dimensions / devicePixelRatio.
+  // Participant coordinates are fractions of the captured image, so
+  // converting them with innerWidth/innerHeight is only correct when
+  // the capture covers exactly that area. A classic scrollbar (in
+  // innerWidth but not in the captured content area, or vice versa)
+  // or bitmap rounding otherwise scales every annotation slightly
+  // away from where the participant pointed.
+  let captureCssSize = null;
+
+  function captureSize() {
+    return captureCssSize || {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    };
+  }
+
+  async function copyText(text) {
+    if (!text) return false;
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) { /* fall through to execCommand */ }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.documentElement.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // The link arrives asynchronously (acceptance may need opening),
+  // so the original click's clipboard permission may have lapsed.
+  // Always show the link with its own copy button as the fallback.
+  async function showInvitePanel(link, error) {
+    if (!invitePanel) return;
+    invitePanel.style.display = 'block';
+    if (!link) {
+      inviteStatus.textContent = error || '招待リンクを取得できませんでした。';
+      inviteLinkInput.value = '';
+      inviteLinkInput.style.display = 'none';
+      return;
+    }
+    inviteLinkInput.style.display = '';
+    inviteLinkInput.value = link;
+    const copied = await copyText(link);
+    inviteStatus.textContent = copied
+      ? '招待リンクをコピーしました。Teamsチャットなどに' +
+        '貼り付けてください（有効期限は10分です）。'
+      : '招待リンクです。「コピー」を押すか、選択して' +
+        'Ctrl+Cでコピーしてください（有効期限は10分です）。';
+    if (!copied) { inviteLinkInput.focus(); inviteLinkInput.select(); }
+  }
+
+  function sizeViewerToggleIcon() {
+    if (!viewerToggle) return;
+    const icon = viewerToggle.querySelector('.material-symbol');
+    if (icon) {
+      icon.style.width = '14px';
+      icon.style.height = '14px';
+      icon.style.flex = 'none';
+      icon.style.display = 'block';
+    }
+    const label = viewerToggle.querySelector('.button-label');
+    if (label) {
+      label.style.whiteSpace = 'nowrap';
+      label.style.wordBreak = 'keep-all';
+      label.style.lineHeight = '1';
+      label.style.margin = '0';
+      label.style.padding = '0';
+      label.style.flex = 'none';
+    }
+  }
+
+  const port = chrome.runtime.connect({ name: 'host' });
+
+  function ensureDom() {
+    if (canvas) return;
+    canvas = document.createElement('canvas');
+    canvas.id = 'meeting-pointer-overlay';
+    Object.assign(canvas.style, {
+      position: 'fixed',
+      left: '0',
+      top: '0',
+      width: '100vw',
+      height: '100vh',
+      pointerEvents: 'none',
+      zIndex: '2147483646',
+    });
+    document.documentElement.appendChild(canvas);
+    ctx = canvas.getContext('2d');
+
+    // Top-right sharing indicator. The label toggles comment
+    // acceptance; the separate stop button stops sharing this tab.
+    // Stopping is two-step (arm, then confirm) so a stray click on
+    // the label can never end sharing, and the button text says
+    // whether only this tab or the whole sharing stops.
+    indicator = document.createElement('div');
+    indicator.id = 'meeting-pointer-indicator';
+    Object.assign(indicator.style, {
+      position: 'fixed',
+      right: '10px',
+      top: '10px',
+      zIndex: '2147483647',
+      background: 'rgba(147,0,10,0.94)',
+      color: '#fff',
+      font: '600 12px/1.4 Roboto, "Noto Sans JP", sans-serif',
+      lineHeight: '1.4', whiteSpace: 'nowrap', margin: '0',
+      boxSizing: 'border-box', width: 'max-content',
+      maxWidth: 'calc(100vw - 20px)',
+      padding: '4px 6px 4px 10px',
+      borderRadius: '16px',
+      border: '1px solid rgba(255,255,255,0.22)',
+      pointerEvents: 'auto',
+      boxShadow: '0 1px 4px rgba(0,0,0,0.35)',
+      display: 'flex',
+      alignItems: 'center',
+      gap: '8px',
+    });
+    indicatorLabel = document.createElement('span');
+    indicatorLabel.id = 'meeting-pointer-indicator-label';
+    Object.assign(indicatorLabel.style, {
+      cursor: 'pointer', flex: 'none', whiteSpace: 'nowrap',
+      lineHeight: '1.4', margin: '0', padding: '0',
+    });
+    indicatorLabel.title = 'クリックで、このタブのコメント受付を切り替えます';
+    indicatorLabel.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (suspended) return;
+      try { port.postMessage({ type: 'toggle-comments' }); } catch (err) { /* gone */ }
+    });
+    stopButton = document.createElement('button');
+    stopButton.id = 'meeting-pointer-stop-button';
+    stopButton.type = 'button';
+    Object.assign(stopButton.style, {
+      font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
+      lineHeight: '1', flex: 'none', width: 'auto',
+      minWidth: 'max-content', height: '32px', margin: '0',
+      padding: '2px 9px', boxSizing: 'border-box',
+      borderRadius: '999px',
+      border: '1px solid rgba(255,255,255,0.85)',
+      background: 'rgba(255,255,255,0.16)',
+      color: '#fff',
+      cursor: 'pointer',
+      whiteSpace: 'nowrap',
+    });
+    stopButton.style.display = 'inline-flex';
+    stopButton.style.alignItems = 'center';
+    stopButton.style.gap = '4px';
+    stopButton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (!stopArmed) {
+        stopArmed = true;
+        updateIndicator();
+        clearTimeout(stopArmTimer);
+        stopArmTimer = setTimeout(() => {
+          stopArmed = false;
+          updateIndicator();
+        }, 3000);
+        return;
+      }
+      clearTimeout(stopArmTimer);
+      stopArmed = false;
+      try { port.postMessage({ type: 'stop-sharing-tab' }); } catch (err) { /* gone */ }
+    });
+    // Invite link from the shared screen itself: starting sharing
+    // in Loop (a PWA window) and then travelling to the Chrome
+    // window for 受付を開く → 招待リンクをコピー was the cumbersome
+    // part (real device 2026-12-23). This button asks the host
+    // page (via background) to open acceptance if needed and
+    // return the link; it is copied here, on the shared page.
+    inviteButton = document.createElement('button');
+    inviteButton.id = 'meeting-pointer-invite-button';
+    inviteButton.type = 'button';
+    inviteButton.textContent = '招待リンク';
+    inviteButton.title =
+      '参加受付を開いて、招待リンクをこの画面でコピーします';
+    Object.assign(inviteButton.style, {
+      font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
+      lineHeight: '1', flex: 'none', width: 'auto',
+      minWidth: 'max-content', height: '32px', margin: '0',
+      padding: '2px 9px', boxSizing: 'border-box',
+      borderRadius: '999px',
+      border: '1px solid rgba(255,255,255,0.85)',
+      background: 'rgba(255,255,255,0.16)',
+      color: '#fff', cursor: 'pointer', whiteSpace: 'nowrap',
+    });
+    inviteButton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      inviteButton.disabled = true;
+      inviteButton.textContent = '受付を開いています…';
+      clearTimeout(inviteRequestTimer);
+      inviteRequestTimer = setTimeout(() => {
+        inviteButton.disabled = false;
+        inviteButton.textContent = '招待リンク';
+        showInvitePanel(null,
+          '招待リンクを取得できませんでした。受付画面で' +
+          '「受付を開く」を押してから、もう一度お試しください。');
+      }, 25000);
+      try {
+        port.postMessage({ type: 'invite-link-request' });
+      } catch (err) { /* gone */ }
+    });
+    // On a page reached by navigating inside a shared tab (never
+    // explicitly shared) the bar stays, but as an unshared-page bar:
+    // annotations/viewers hide and this button explicitly adds the
+    // page. Without it the only choice was 共有を停止, so a second
+    // Loop page could not be added from the page itself
+    // (real device 2026-12-23).
+    addPageButton = document.createElement('button');
+    addPageButton.id = 'meeting-pointer-add-page-button';
+    addPageButton.type = 'button';
+    addPageButton.textContent = 'このページを共有に追加';
+    addPageButton.title =
+      'このページも共有します。参加者側のページ一覧に加わります';
+    Object.assign(addPageButton.style, {
+      font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
+      lineHeight: '1', flex: 'none', width: 'auto',
+      minWidth: 'max-content', height: '32px', margin: '0',
+      padding: '2px 9px', boxSizing: 'border-box',
+      borderRadius: '999px',
+      border: '1px solid rgba(255,255,255,0.85)',
+      background: 'rgba(255,255,255,0.92)',
+      color: '#4f378b', cursor: 'pointer', whiteSpace: 'nowrap',
+      display: 'none',
+    });
+    addPageButton.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      addPageButton.disabled = true;
+      addPageButton.textContent = '追加しています…';
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: 'toggle-sharing-current',
+        });
+        if (!res || !res.ok) {
+          addPageButton.disabled = false;
+          addPageButton.textContent = 'このページを共有に追加';
+          addPageButton.title = '共有に追加できませんでした: ' +
+            ((res && res.error) || '不明');
+        }
+        // On success the sync for this page clears the suspended
+        // state and the bar returns to the sharing form.
+      } catch (err) {
+        addPageButton.disabled = false;
+        addPageButton.textContent = 'このページを共有に追加';
+      }
+    });
+    indicator.append(indicatorLabel, inviteButton, addPageButton,
+      stopButton);
+    document.documentElement.appendChild(indicator);
+
+    invitePanel = document.createElement('div');
+    invitePanel.id = 'meeting-pointer-invite-panel';
+    Object.assign(invitePanel.style, {
+      position: 'fixed', right: '10px', top: '56px',
+      zIndex: '2147483647', width: 'min(420px, calc(100vw - 20px))',
+      boxSizing: 'border-box', margin: '0', padding: '10px 12px',
+      background: 'rgba(33,31,38,0.96)', color: '#e6e1e5',
+      font: '600 12px/1.5 Roboto, "Noto Sans JP", sans-serif',
+      borderRadius: '16px', border: '1px solid rgba(230,225,229,0.25)',
+      boxShadow: '0 2px 8px rgba(0,0,0,0.4)', display: 'none',
+    });
+    inviteStatus = document.createElement('div');
+    inviteStatus.id = 'meeting-pointer-invite-status';
+    inviteLinkInput = document.createElement('input');
+    inviteLinkInput.id = 'meeting-pointer-invite-link';
+    inviteLinkInput.type = 'text';
+    inviteLinkInput.readOnly = true;
+    Object.assign(inviteLinkInput.style, {
+      width: '100%', boxSizing: 'border-box', margin: '6px 0',
+      padding: '6px 8px', borderRadius: '8px',
+      border: '1px solid rgba(230,225,229,0.4)',
+      background: 'rgba(255,255,255,0.08)', color: '#fff',
+      font: '12px/1.4 monospace',
+    });
+    const inviteRow = document.createElement('div');
+    Object.assign(inviteRow.style, {
+      display: 'flex', gap: '8px', justifyContent: 'flex-end',
+    });
+    const inviteCopyButton = document.createElement('button');
+    inviteCopyButton.id = 'meeting-pointer-invite-copy';
+    inviteCopyButton.type = 'button';
+    inviteCopyButton.textContent = 'コピー';
+    const inviteCloseButton = document.createElement('button');
+    inviteCloseButton.id = 'meeting-pointer-invite-close';
+    inviteCloseButton.type = 'button';
+    inviteCloseButton.textContent = '閉じる';
+    for (const btn of [inviteCopyButton, inviteCloseButton]) {
+      Object.assign(btn.style, {
+        font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
+        height: '36px', padding: '2px 14px', margin: '0',
+        borderRadius: '999px', cursor: 'pointer', whiteSpace: 'nowrap',
+        border: '1px solid rgba(255,255,255,0.7)',
+        background: 'rgba(255,255,255,0.14)', color: '#fff',
+      });
+    }
+    inviteCopyButton.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const ok = await copyText(inviteLinkInput.value);
+      inviteStatus.textContent = ok
+        ? '招待リンクをコピーしました。Teamsチャットなどに' +
+          '貼り付けてください（有効期限は10分です）。'
+        : 'コピーできませんでした。リンクを選択したので' +
+          'Ctrl+Cでコピーしてください。';
+      if (!ok) { inviteLinkInput.focus(); inviteLinkInput.select(); }
+    });
+    inviteCloseButton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      invitePanel.style.display = 'none';
+    });
+    inviteRow.append(inviteCopyButton, inviteCloseButton);
+    invitePanel.append(inviteStatus, inviteLinkInput, inviteRow);
+    document.documentElement.appendChild(invitePanel);
+
+    viewerPanel = document.createElement('div');
+    viewerPanel.id = 'meeting-pointer-viewers';
+    // Host pages (Loop included) bring their own global span/button
+    // styles. Every layout-critical property is therefore set inline
+    // with nowrap / flex:none / explicit icon size; otherwise the
+    // label and empty text can overlap and 「隠す」 can wrap vertically
+    // (real device screenshot, 2026-12-22).
+    Object.assign(viewerPanel.style, {
+      position: 'fixed', left: '10px', top: '10px',
+      width: 'max-content', maxWidth: 'calc(100vw - 20px)',
+      boxSizing: 'border-box', margin: '0',
+      zIndex: '2147483647', background: 'rgba(33,31,38,0.88)',
+      color: '#e6e1e5',
+      font: '600 11px/1.4 Roboto, "Noto Sans JP", sans-serif',
+      padding: '5px 6px 5px 10px',
+      borderRadius: '16px', border: '1px solid rgba(230,225,229,0.18)',
+      pointerEvents: 'auto',
+      boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
+      display: 'flex', alignItems: 'center', gap: '6px',
+      flexWrap: 'wrap', lineHeight: '1.4', whiteSpace: 'nowrap',
+    });
+    const viewerLabel = document.createElement('span');
+    viewerLabel.textContent = '見ている人';
+    Object.assign(viewerLabel.style, {
+      flex: 'none', whiteSpace: 'nowrap', lineHeight: '1.4',
+      margin: '0', padding: '0', fontWeight: 'bold', opacity: '0.85',
+    });
+    viewerChips = document.createElement('span');
+    viewerChips.id = 'meeting-pointer-viewer-chips';
+    Object.assign(viewerChips.style, {
+      display: 'inline-flex', alignItems: 'center', gap: '4px',
+      flexWrap: 'wrap', flex: '0 1 auto', minWidth: '0',
+      margin: '0', padding: '0', lineHeight: '1.4',
+    });
+    viewerToggle = document.createElement('button');
+    viewerToggle.id = 'meeting-pointer-viewer-toggle';
+    viewerToggle.type = 'button';
+    if (window.MPIcons) {
+      window.MPIcons.setButton(viewerToggle, 'visibilityOff', '隠す');
+    } else {
+      viewerToggle.textContent = '隠す';
+    }
+    viewerToggle.title = '見ている人の名前チップを隠します';
+    Object.assign(viewerToggle.style, {
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      gap: '4px', flex: 'none', width: 'auto', minWidth: 'max-content',
+      height: '32px', minHeight: '32px', margin: '0',
+      font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
+      lineHeight: '1', whiteSpace: 'nowrap', wordBreak: 'keep-all',
+      padding: '0 8px', borderRadius: '999px',
+      border: '1px solid rgba(230,225,229,0.45)',
+      background: 'transparent', color: '#e6e1e5', cursor: 'pointer',
+      boxSizing: 'border-box', textTransform: 'none',
+    });
+    sizeViewerToggleIcon();
+    viewerToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showViewers = !showViewers;
+      if (window.MPIcons) {
+        window.MPIcons.setButton(viewerToggle,
+          showViewers ? 'visibilityOff' : 'visibility',
+          showViewers ? '隠す' : '表示');
+      } else {
+        viewerToggle.textContent = showViewers ? '隠す' : '表示';
+      }
+      sizeViewerToggleIcon();
+      viewerToggle.title = showViewers
+        ? '見ている人の名前チップを隠します'
+        : '見ている人の名前チップを表示します';
+      renderViewers();
+    });
+    viewerPanel.append(viewerLabel, viewerChips, viewerToggle);
+    document.documentElement.appendChild(viewerPanel);
+
+    updateIndicator();
+    resizeCanvas();
+    renderViewers();
+    scheduleViewportSend(true);
+  }
+
+  // Snapshot of the annotation layer for subtraction from the
+  // captured still image. Cropped to the captured area (which can
+  // be narrower than innerWidth by a classic scrollbar) so the
+  // background worker can align it pixel-for-pixel at the top-left.
+  function annotationSnapshotDataUrl() {
+    if (suspended) return null;
+    ensureDom();
+    draw();
+    const hasLaser = laserTrails.some((trail) => trail.points.length > 1);
+    if (!overlayVisible || (!anchored.size && !hasLaser)) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const size = captureSize();
+    const width = Math.max(1, Math.min(canvas.width,
+      Math.round(size.width * dpr)));
+    const height = Math.max(1, Math.min(canvas.height,
+      Math.round(size.height * dpr)));
+    let source = canvas;
+    if (width !== canvas.width || height !== canvas.height) {
+      source = document.createElement('canvas');
+      source.width = width;
+      source.height = height;
+      source.getContext('2d').drawImage(canvas, 0, 0);
+    }
+    return source.toDataURL('image/png');
+  }
+
+  // Only the host viewport size is reported, so participants can show
+  // the still image at 100% = this range's real CSS size.
+  function currentHostViewport() {
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      visualWidth: window.visualViewport
+        ? window.visualViewport.width : null,
+      visualHeight: window.visualViewport
+        ? window.visualViewport.height : null,
+      clientWidth: document.documentElement.clientWidth,
+      clientHeight: document.documentElement.clientHeight,
+    };
+  }
+
+  // Throttled to about 7/sec while scrolling, with a trailing send so
+  // the final resting position always arrives.
+  function scheduleViewportSend(immediate) {
+    const send = () => {
+      viewportSendTimer = null;
+      const viewport = currentHostViewport();
+      const signature = JSON.stringify(viewport);
+      if (!immediate && signature === lastViewportSignature) return;
+      lastViewportSignature = signature;
+      lastViewportSentAt = Date.now();
+      try {
+        port.postMessage({ type: 'host-viewport', viewport });
+      } catch (e) { /* gone */ }
+    };
+    const wait = immediate ? 0
+      : Math.max(0, 150 - (Date.now() - lastViewportSentAt));
+    if (wait === 0) {
+      if (viewportSendTimer != null) clearTimeout(viewportSendTimer);
+      send();
+    } else if (viewportSendTimer == null) {
+      viewportSendTimer = setTimeout(send, wait);
+    }
+  }
+
+  function viewerChip(entry, elsewhere) {
+    const chip = document.createElement('span');
+    chip.className = 'mp-viewer-chip';
+    chip.dataset.ownerId = entry.ownerId;
+    chip.dataset.name = entry.name;
+    chip.dataset.pageId = entry.pageId || '';
+    chip.dataset.elsewhere = elsewhere ? '1' : '';
+    Object.assign(chip.style, {
+      display: 'inline-flex', alignItems: 'center', gap: '4px',
+      flex: 'none', margin: '0', lineHeight: '1.4',
+      padding: '1px 8px 1px 5px', borderRadius: '999px',
+      background: elsewhere
+        ? 'rgba(230,225,229,0.08)' : 'rgba(230,225,229,0.16)',
+      color: elsewhere ? 'rgba(230,225,229,0.62)' : '#e6e1e5',
+      font: '600 11px Roboto, "Noto Sans JP", sans-serif', whiteSpace: 'nowrap',
+      maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis',
+    });
+    const dot = document.createElement('span');
+    Object.assign(dot.style, {
+      width: '8px', height: '8px', borderRadius: '50%', flex: 'none',
+      background: entry.color || '#e53935',
+      opacity: elsewhere ? '0.55' : '1',
+    });
+    const name = document.createElement('span');
+    name.textContent = elsewhere
+      ? entry.name + '（別タブ）' : entry.name;
+    Object.assign(name.style, {
+      overflow: 'hidden', textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap', lineHeight: '1.4', margin: '0', padding: '0',
+    });
+    chip.append(dot, name);
+    return chip;
+  }
+
+  function renderViewers() {
+    if (!viewerPanel || !viewerChips) return;
+    viewerChips.style.display = showViewers ? 'inline-flex' : 'none';
+    if (!showViewers) return;
+    viewerChips.textContent = '';
+    const here = [];
+    const elsewhere = [];
+    for (const entry of viewingState || []) {
+      if (currentPageId && entry.pageId === currentPageId) {
+        here.push(entry);
+      } else {
+        elsewhere.push(entry);
+      }
+    }
+    if (!here.length && !elsewhere.length) {
+      const empty = document.createElement('span');
+      empty.id = 'meeting-pointer-viewer-empty';
+      empty.textContent = 'まだいません';
+      Object.assign(empty.style, {
+        flex: 'none', whiteSpace: 'nowrap', wordBreak: 'keep-all',
+        lineHeight: '1.4', margin: '0', padding: '0', opacity: '0.72',
+      });
+      viewerChips.appendChild(empty);
+    }
+    for (const entry of here) viewerChips.appendChild(viewerChip(entry, false));
+    for (const entry of elsewhere) {
+      viewerChips.appendChild(viewerChip(entry, true));
+    }
+    viewerPanel.dataset.viewerCount = String(here.length);
+    viewerPanel.dataset.elsewhereCount = String(elsewhere.length);
+    viewerPanel.dataset.viewerNames =
+      here.map((entry) => entry.name).join('、');
+  }
+
+  function updateIndicator() {
+    if (!indicator || !indicatorLabel || !stopButton) return;
+    if (addPageButton) {
+      addPageButton.style.display = suspended ? '' : 'none';
+      if (!suspended) {
+        addPageButton.disabled = false;
+        addPageButton.textContent = 'このページを共有に追加';
+      }
+    }
+    if (inviteButton) inviteButton.style.display = suspended ? 'none' : '';
+    if (canvas) canvas.style.display = suspended ? 'none' : '';
+    if (viewerPanel) viewerPanel.style.display = suspended ? 'none' : 'flex';
+    if (suspended) {
+      indicatorLabel.textContent = 'このページは未共有';
+      indicatorLabel.title =
+        '共有中の会議は続いています。このページはまだ参加者に' +
+        '見えていません';
+      indicatorLabel.style.cursor = 'default';
+    } else {
+      indicatorLabel.title =
+        'クリックで、このタブのコメント受付を切り替えます';
+      indicatorLabel.style.cursor = 'pointer';
+    }
+    const parts = [
+      overlayVisible ? '注釈表示' : '注釈を隠しています',
+      commentsEnabled ? 'コメント受付中' : 'コメント受付停止',
+    ];
+    if (!suspended) {
+      indicatorLabel.textContent = '● 共有中（' + parts.join('・') + '）';
+    }
+    const stopLabel = stopArmed
+      ? (sharedTabCount > 1 ? '本当にこのタブの共有を停止？' : '本当に共有を停止？')
+      : (sharedTabCount > 1 ? 'このタブの共有を停止' : '共有を停止');
+    if (window.MPIcons) {
+      window.MPIcons.setButton(stopButton, 'stop', stopLabel);
+      const icon = stopButton.querySelector('.material-symbol');
+      if (icon) {
+        icon.style.width = '14px';
+        icon.style.height = '14px';
+        icon.style.flex = 'none';
+        icon.style.display = 'block';
+        icon.style.margin = '0';
+      }
+      const label = stopButton.querySelector('.button-label');
+      if (label) {
+        label.style.whiteSpace = 'nowrap';
+        label.style.wordBreak = 'keep-all';
+        label.style.lineHeight = '1';
+        label.style.margin = '0';
+        label.style.padding = '0';
+        label.style.flex = 'none';
+      }
+    } else {
+      stopButton.textContent = stopLabel;
+    }
+    stopButton.title = (suspended
+      ? 'このページではなく、このタブで共有中のページの共有を' +
+        '止めます。'
+      : '') + (sharedTabCount > 1
+      ? 'このタブの共有だけを止めます（他のタブの共有は続きます）。' +
+        'もう一度押すと停止します'
+      : '共有を停止します。もう一度押すと停止します');
+    stopButton.style.background = stopArmed
+      ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.16)';
+    stopButton.style.color = stopArmed ? '#ba1a1a' : '#fff';
+    stopButton.style.fontWeight = stopArmed ? 'bold' : 'normal';
+    indicator.style.background = suspended
+      ? 'rgba(71,70,79,0.94)'
+      : !commentsEnabled
+      ? 'rgba(71,70,79,0.94)'
+      : overlayVisible
+        ? 'rgba(147,0,10,0.94)'
+        : 'rgba(71,70,79,0.94)';
+  }
+
+  function resizeCanvas() {
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+    scheduleRectSync();
+  }
+
+  function viewportRect(obj) {
+    const size = captureSize();
+    return {
+      x: obj.x * size.width,
+      y: obj.y * size.height,
+      w: obj.w * size.width,
+      h: obj.h * size.height,
+    };
+  }
+
+  // An element only works as an anchor if it moves with the page
+  // content. Our own fixed UI, the root/body, and a viewport-sized
+  // scroll container (what elementFromPoint returns while an SPA
+  // such as Loop has not re-rendered the returned page yet) all
+  // stay fixed in the viewport: anchoring to them pins the
+  // annotation to the screen while the content scrolls under it
+  // (real device 2026-12-23, move away and back).
+  function isUsableAnchor(el) {
+    if (!el || !el.isConnected) return false;
+    if (el === canvas || el === document.documentElement ||
+        el === document.body || el === document.scrollingElement) {
+      return false;
+    }
+    if ((indicator && indicator.contains(el)) ||
+        (invitePanel && invitePanel.contains(el)) ||
+        (viewerPanel && viewerPanel.contains(el))) return false;
+    const er = el.getBoundingClientRect();
+    if (!(er.width > 0 && er.height > 0)) return false;
+    const coversViewport =
+      er.width >= window.innerWidth * 0.98 &&
+      er.height >= window.innerHeight * 0.98;
+    if (coversViewport &&
+        (el.scrollHeight > el.clientHeight + 4 ||
+         el.scrollWidth > el.clientWidth + 4)) return false;
+    return true;
+  }
+
+  function anchorObject(obj, rectOverride) {
+    const rect = rectOverride || viewportRect(obj);
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+    const el = document.elementFromPoint(
+      Math.min(Math.max(cx, 0), window.innerWidth - 1),
+      Math.min(Math.max(cy, 0), window.innerHeight - 1)
+    );
+    if (isUsableAnchor(el)) {
+      const er = el.getBoundingClientRect();
+      return {
+        obj,
+        anchorEl: el,
+        relX: (rect.x - er.left) / er.width,
+        relY: (rect.y - er.top) / er.height,
+        relW: rect.w / er.width,
+        relH: rect.h / er.height,
+        anchorW: er.width,
+        anchorH: er.height,
+        lastRect: { ...rect },
+      };
+    }
+    return {
+      obj, anchorEl: null, relX: 0, relY: 0, relW: 0, relH: 0,
+      anchorW: 0, anchorH: 0, lastRect: { ...rect },
+    };
+  }
+
+  // Re-establish anchors that were lost or never found. Returning
+  // to a shared page syncs immediately, but an SPA re-renders the
+  // page content afterwards, disconnecting whatever element the
+  // annotation anchored to; without re-anchoring the annotation
+  // stays at its last viewport rect forever while the content
+  // scrolls under it (real device 2026-12-23). Retries run on DOM
+  // mutation and a few timed attempts after each sync. Only
+  // annotations whose last rect is on screen are re-anchored, so
+  // a virtualized list recycling an off-screen anchor keeps the
+  // last-position policy instead of snapping to unrelated content
+  // at the viewport edge.
+  let anchorRetryTimer = null;
+  let anchorRetryCount = 0;
+  function entryNeedsAnchor(entry) {
+    return !entry.anchorEl || !entry.anchorEl.isConnected;
+  }
+  function tryReanchor() {
+    let changed = false;
+    for (const [id, entry] of anchored) {
+      if (!entryNeedsAnchor(entry)) continue;
+      const rect = entry.lastRect || viewportRect(entry.obj);
+      const cx = rect.x + rect.w / 2;
+      const cy = rect.y + rect.h / 2;
+      if (cx < 0 || cy < 0 || cx >= window.innerWidth ||
+          cy >= window.innerHeight) continue;
+      const next = anchorObject(entry.obj, rect);
+      if (next.anchorEl) {
+        anchored.set(id, next);
+        changed = true;
+      }
+    }
+    if (changed) { draw(); scheduleRectSync(); }
+    return Array.from(anchored.values()).some(entryNeedsAnchor);
+  }
+  function scheduleAnchorRetry() {
+    if (anchorRetryTimer != null) return;
+    if (!Array.from(anchored.values()).some(entryNeedsAnchor)) return;
+    anchorRetryCount = 0;
+    const attempt = () => {
+      anchorRetryTimer = null;
+      const stillNeeded = tryReanchor();
+      anchorRetryCount += 1;
+      if (stillNeeded && anchorRetryCount < 6) {
+        anchorRetryTimer = setTimeout(attempt,
+          Math.min(2000, 150 * anchorRetryCount));
+      }
+    };
+    anchorRetryTimer = setTimeout(attempt, 80);
+  }
+  const anchorObserver = new MutationObserver(() => {
+    if (anchored.size &&
+        Array.from(anchored.values()).some(entryNeedsAnchor)) {
+      scheduleAnchorRetry();
+    }
+  });
+  anchorObserver.observe(document.documentElement,
+    { childList: true, subtree: true });
+
+  function currentRect(entry) {
+    const el = entry.anchorEl;
+    if (el && el.isConnected) {
+      const er = el.getBoundingClientRect();
+      if (er.width > 0 && er.height > 0) {
+        // If the anchor element grew in one dimension only (Loop
+        // rendering more rows into a container), fractional offsets
+        // scale the annotation away from where it was placed, and
+        // repeating scroll in/out made the drift accumulate
+        // (real-device report 2026-12-23). Keep pixel offsets for
+        // the dimension whose scale disagrees with the other;
+        // uniform scale (zoom/resize) keeps fractions.
+        const scaleX = entry.anchorW ? er.width / entry.anchorW : 1;
+        const scaleY = entry.anchorH ? er.height / entry.anchorH : 1;
+        const uniform = Math.abs(scaleX - scaleY) <=
+          0.02 * Math.max(scaleX, scaleY);
+        const rect = {
+          x: er.left + entry.relX * er.width,
+          y: uniform
+            ? er.top + entry.relY * er.height
+            : er.top + entry.relY * entry.anchorH * scaleX,
+          w: entry.relW * er.width,
+          h: uniform
+            ? entry.relH * er.height
+            : entry.relH * entry.anchorH * scaleX,
+        };
+        entry.lastRect = rect;
+        return rect;
+      }
+    }
+    // Anchor element gone (virtualized list recycled it): keep the
+    // last known rect instead of jumping back to the original
+    // viewport fractions, which participants then received as a
+    // new position and the drift compounded.
+    return entry.lastRect || viewportRect(entry.obj);
+  }
+
+  // Re-anchoring from obj.x/y is only correct for a fresh placement:
+  // those fractions describe where the participant pointed in the
+  // viewport at placement time. A later sync/upsert with unchanged
+  // geometry (resolve toggle, page return, capture calibration)
+  // must keep the existing anchor, or the annotation re-anchors to
+  // whatever element now sits at the old viewport spot after
+  // scrolling -- the accumulating drift reported 2026-12-23.
+  function upsertAnchored(obj) {
+    const existing = anchored.get(obj.id);
+    if (existing && !entryNeedsAnchor(existing) &&
+        existing.obj.x === obj.x && existing.obj.y === obj.y &&
+        existing.obj.w === obj.w && existing.obj.h === obj.h) {
+      existing.obj = obj;
+      return existing;
+    }
+    const entry = anchorObject(obj,
+      existing && entryNeedsAnchor(existing) &&
+      existing.obj.x === obj.x && existing.obj.y === obj.y
+        ? (existing.lastRect || viewportRect(obj)) : undefined);
+    anchored.set(obj.id, entry);
+    scheduleAnchorRetry();
+    return entry;
+  }
+
+  function draw() {
+    if (!ctx) return;
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    if (!overlayVisible) return;
+    for (const entry of anchored.values()) {
+      if (entry.obj.resolved && !showResolved) continue;
+      window.MPShapes.drawObject(ctx, entry.obj, currentRect(entry), { label: true });
+    }
+    const now = Date.now();
+    laserTrails = laserTrails.filter(
+      (trail) => trail.points.some((p) => now - p.t <= LASER_FADE_MS)
+    );
+    for (const trail of laserTrails) {
+      window.MPShapes.drawLaser(ctx, trail.points, trail.color, now, LASER_FADE_MS);
+    }
+  }
+
+  function animateLaser() {
+    draw();
+    const now = Date.now();
+    const alive = laserTrails.some((trail) =>
+      trail.points.some((p) => now - p.t <= LASER_FADE_MS)
+    );
+    if (alive) {
+      rafId = requestAnimationFrame(animateLaser);
+    } else {
+      rafId = null;
+      draw();
+    }
+  }
+
+  // Annotation rects as viewport fractions, right now. The capture
+  // snapshot carries these so the participant can move annotations
+  // together with the still image they belong to; standalone rect
+  // updates are no longer applied participant-side, because while
+  // capture is paused (host window unfocused/minimized, mismatch
+  // drops) they moved annotations over a stale image and exposed
+  // the subtraction fill as striped afterimages (2026-12-23).
+  function currentRects() {
+    const rects = {};
+    const size = captureSize();
+    for (const [id, entry] of anchored) {
+      // Do not report a frozen rect for a recycled anchor element;
+      // participants keep their last position until it reconnects.
+      if (entry.anchorEl && !entry.anchorEl.isConnected) continue;
+      const r = currentRect(entry);
+      rects[id] = {
+        x: r.x / size.width,
+        y: r.y / size.height,
+        w: r.w / size.width,
+        h: r.h / size.height,
+        // Revision this position belongs to: if the annotation was
+        // changed after this snapshot (another participant moved it
+        // while the frame was in flight), receivers skip the rect
+        // instead of moving the annotation back.
+        rev: typeof entry.obj.rev === 'number' ? entry.obj.rev : null,
+      };
+    }
+    return rects;
+  }
+
+  function scheduleRectSync() {
+    if (rectSyncTimer != null) return;
+    rectSyncTimer = setTimeout(() => {
+      rectSyncTimer = null;
+      try {
+        port.postMessage({ type: 'object-rects', rects: currentRects() });
+      } catch (e) { /* gone */ }
+    }, 120);
+  }
+
+  function onViewportChange() {
+    resizeCanvas();
+    scheduleViewportSend(false);
+  }
+
+  window.addEventListener('scroll', () => {
+    draw(); scheduleRectSync(); scheduleViewportSend(false);
+  }, { passive: true, capture: true });
+  window.addEventListener('resize', onViewportChange);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', onViewportChange);
+  }
+  // Poll devicePixelRatio changes (browser zoom) that may not fire resize.
+  let lastDpr = window.devicePixelRatio;
+  setInterval(() => {
+    if (window.devicePixelRatio !== lastDpr) {
+      lastDpr = window.devicePixelRatio;
+      onViewportChange();
+    }
+  }, 500);
+
+  // suspend=true: the host moved to a page that was never explicitly
+  // shared. Remove the overlay DOM but keep this script (and its
+  // port) alive so returning to the shared page re-syncs in place
+  // instead of injecting a second copy.
+  function teardown(suspend) {
+    sharing = !!suspend;
+    if (suspend) {
+      // Keep the bar as the unshared-page form (add-page button +
+      // stop). Removing it and relying on the launcher left the
+      // host with no on-page way to add this page once a stray
+      // state/viewing message resurrected the sharing form
+      // (real device 2026-12-23).
+      suspended = true;
+      anchored.clear();
+      laserTrails = [];
+      if (invitePanel) invitePanel.style.display = 'none';
+      ensureDom();
+      updateIndicator();
+      return;
+    }
+    suspended = false;
+    if (viewportSendTimer != null) clearTimeout(viewportSendTimer);
+    viewportSendTimer = null;
+    clearTimeout(stopArmTimer);
+    stopArmTimer = null;
+    stopArmed = false;
+    clearTimeout(inviteRequestTimer);
+    if (anchorRetryTimer != null) clearTimeout(anchorRetryTimer);
+    anchorRetryTimer = null;
+    if (!suspend) anchorObserver.disconnect();
+    if (canvas) canvas.remove();
+    if (indicator) indicator.remove();
+    if (invitePanel) invitePanel.remove();
+    if (viewerPanel) viewerPanel.remove();
+    canvas = null;
+    ctx = null;
+    indicator = null;
+    indicatorLabel = null;
+    stopButton = null;
+    inviteButton = null;
+    addPageButton = null;
+    invitePanel = null;
+    inviteLinkInput = null;
+    inviteStatus = null;
+    viewerPanel = null;
+    viewerChips = null;
+    viewerToggle = null;
+    anchored.clear();
+    laserTrails = [];
+    if (!suspend) window.__meetingPointerInjected = false;
+  }
+
+  // Extension reload/update or worker death disconnects this port
+  // and orphans the script: remove the overlay instead of leaving
+  // a dead sharing indicator and annotations on the page forever.
+  port.onDisconnect.addListener(() => {
+    teardown();
+  });
+  port.onMessage.addListener((msg) => {
+    if (!msg || !msg.type) return;
+    if (msg.type === 'stop') {
+      teardown();
+      return;
+    }
+    if (msg.type === 'suspend') {
+      teardown(true);
+      return;
+    }
+    if (msg.type === 'capture-snapshot') {
+      let annotationDataUrl = null;
+      try {
+        annotationDataUrl = annotationSnapshotDataUrl();
+      } catch (e) { annotationDataUrl = undefined; }
+      captureSnapshotCount += 1;
+      if (canvas) {
+        canvas.dataset.captureSnapshotCount = String(captureSnapshotCount);
+        canvas.dataset.captureHidden = '';
+      }
+      try {
+        port.postMessage({
+          type: 'capture-snapshot',
+          requestId: msg.requestId,
+          annotationDataUrl,
+          // Rects at snapshot time: paired with the still image
+          // captured right after this reply.
+          rects: currentRects(),
+          viewport: currentHostViewport(),
+          // Our own fixed UI (sharing indicator, invite panel,
+          // viewer chips) sits above the annotation canvas, so
+          // annotations under it are occluded in the capture but
+          // present in the snapshot. Without telling the worker,
+          // that occlusion read as a scroll mismatch every frame
+          // while the invite panel was open, and frames were
+          // dropped/repaired in a cycle that left the participant
+          // image stale (real device 2026-12-23). Fractions of
+          // the capture area.
+          uiRects: [indicator, invitePanel, viewerPanel]
+            .filter((el) => el && el.style.display !== 'none')
+            .map((el) => {
+              const r = el.getBoundingClientRect();
+              const size = captureSize();
+              return {
+                x: r.left / size.width, y: r.top / size.height,
+                w: r.width / size.width, h: r.height / size.height,
+              };
+            })
+            .filter((r) => r.w > 0 && r.h > 0),
+        });
+      } catch (e) { /* gone; background skips this capture */ }
+      return;
+    }
+    // A sync/state saying sharing is over (for example the worker
+    // restarted and restored the ended session) must not resurrect
+    // the overlay on a page that is no longer shared.
+    if ((msg.type === 'sync' || msg.type === 'state') &&
+        msg.state && !msg.state.sharing) {
+      teardown();
+      return;
+    }
+    if (suspended) {
+      // Stray viewing/object/state messages for the previously
+      // shared page must not resurrect the sharing form here.
+      // Only a sync/state carrying a page (this page was added, or
+      // the host returned to a shared page) resumes the overlay.
+      if ((msg.type === 'sync' || msg.type === 'state') && msg.page) {
+        suspended = false;
+      } else {
+        return;
+      }
+    }
+    ensureDom();
+    if (msg.type === 'invite-link-result') {
+      clearTimeout(inviteRequestTimer);
+      if (inviteButton) {
+        inviteButton.disabled = false;
+        inviteButton.textContent = '招待リンク';
+      }
+      showInvitePanel(msg.link || null, msg.error || null);
+    } else if (msg.type === 'sync') {
+      const keep = new Map(anchored);
+      anchored.clear();
+      for (const obj of msg.objects || []) {
+        const existing = keep.get(obj.id);
+        if (existing && !entryNeedsAnchor(existing) &&
+            existing.obj.x === obj.x && existing.obj.y === obj.y &&
+            existing.obj.w === obj.w && existing.obj.h === obj.h) {
+          existing.obj = obj;
+          anchored.set(obj.id, existing);
+        } else if (existing && entryNeedsAnchor(existing) &&
+            existing.obj.x === obj.x && existing.obj.y === obj.y &&
+            existing.obj.w === obj.w && existing.obj.h === obj.h) {
+          // Same annotation, lost anchor (SPA re-render after
+          // returning to the page): re-anchor from where it was
+          // last drawn, not from the placement fractions.
+          anchored.set(obj.id,
+            anchorObject(obj, existing.lastRect || viewportRect(obj)));
+        } else {
+          anchored.set(obj.id, anchorObject(obj));
+        }
+      }
+      scheduleAnchorRetry();
+      if (msg.state) {
+        overlayVisible = msg.state.overlayVisible;
+      if (msg.state.archive) showResolved = msg.state.archive.showResolved !== false;
+        if (msg.state.archive) showResolved = msg.state.archive.showResolved !== false;
+        if (typeof msg.state.sharedTabCount === 'number') {
+          sharedTabCount = msg.state.sharedTabCount;
+        }
+        if (msg.state.viewing) viewingState = msg.state.viewing;
+        currentPageId = msg.state.currentPageId || currentPageId;
+      }
+      if (msg.page) {
+        commentsEnabled = msg.page.commentsEnabled;
+        currentPageId = msg.page.pageId;
+      }
+      updateIndicator();
+      draw();
+      scheduleRectSync();
+      renderViewers();
+      scheduleViewportSend(true);
+    } else if (msg.type === 'state') {
+      overlayVisible = msg.state.overlayVisible;
+      if (msg.state.archive) showResolved = msg.state.archive.showResolved !== false;
+      if (typeof msg.state.sharedTabCount === 'number') {
+        sharedTabCount = msg.state.sharedTabCount;
+      }
+      if (msg.state.viewing) viewingState = msg.state.viewing;
+      currentPageId = msg.state.currentPageId || currentPageId;
+      if (msg.page) {
+        commentsEnabled = msg.page.commentsEnabled;
+        currentPageId = msg.page.pageId;
+      }
+      updateIndicator();
+      draw();
+      renderViewers();
+    } else if (msg.type === 'viewing-state') {
+      viewingState = msg.viewing || viewingState;
+      renderViewers();
+    } else if (msg.type === 'object-upsert') {
+      upsertAnchored(msg.object);
+      draw();
+      scheduleRectSync();
+    } else if (msg.type === 'object-delete') {
+      anchored.delete(msg.id);
+      draw();
+    } else if (msg.type === 'clear-objects') {
+      anchored.clear();
+      draw();
+    } else if (msg.type === 'identity') {
+      for (const entry of anchored.values()) {
+        if (entry.obj.ownerId === msg.ownerId) entry.obj.ownerName = msg.name;
+      }
+      draw();
+    } else if (msg.type === 'capture-size') {
+      const next = msg.captureCssSize;
+      if (next && next.width > 0 && next.height > 0 &&
+          (!captureCssSize ||
+           Math.abs(captureCssSize.width - next.width) > 0.5 ||
+           Math.abs(captureCssSize.height - next.height) > 0.5)) {
+        captureCssSize = { width: next.width, height: next.height };
+        if (canvas) {
+          canvas.dataset.captureCssWidth = String(Math.round(next.width));
+          canvas.dataset.captureCssHeight = String(Math.round(next.height));
+        }
+        // Re-anchor from the relative coordinates so objects placed
+        // before calibration land where the participant pointed.
+        for (const [id, entry] of anchored) {
+          anchored.set(id, anchorObject(entry.obj, currentRect(entry)));
+        }
+        draw();
+        scheduleRectSync();
+      }
+    } else if (msg.type === 'laser') {
+      if (!overlayVisible) return;
+      const size = captureSize();
+      const points = (msg.points || []).map((p) => ({
+        x: p.x * size.width,
+        y: p.y * size.height,
+        t: p.t,
+      }));
+      let trail = laserTrails.find((t) => t.ownerId === msg.ownerId);
+      if (!trail) {
+        trail = { ownerId: msg.ownerId, color: msg.color, points: [] };
+        laserTrails.push(trail);
+      }
+      trail.color = msg.color;
+      trail.points.push(...points);
+      const cutoff = Date.now() - LASER_FADE_MS - 200;
+      trail.points = trail.points.filter((p) => p.t >= cutoff);
+      if (rafId == null) rafId = requestAnimationFrame(animateLaser);
+    }
+  });
+
+  ensureDom();
+})();

@@ -1,0 +1,114 @@
+// Layout-stability check (0.5.5): state changes must not move
+// buttons. Measures key element Y positions + document height
+// across idle -> sharing -> ended on host / popup / participant.
+//   PUPPETEER_CORE=... CHROME=... node tools/layout-check.js
+'use strict';
+const http = require('http');
+const path = require('path');
+const puppeteer = require(process.env.PUPPETEER_CORE || 'puppeteer-core');
+const EXT = path.join(__dirname, '..');
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let passed = 0, failed = 0;
+function check(name, cond, extra) {
+  if (cond) { passed++; console.log('OK   ' + name); }
+  else { failed++; console.log('FAIL ' + name + (extra ? ' ' + extra : '')); }
+}
+const POS = (ids) => `(() => { const o = { h: document.documentElement.scrollHeight };
+  for (const id of ${JSON.stringify(ids)}) { const el = document.getElementById(id);
+    o[id] = el ? Math.round(el.getBoundingClientRect().y + scrollY) : null; }
+  return o; })()`;
+function stable(name, a, b, ids) {
+  for (const id of ids) {
+    const d = (a[id] == null || b[id] == null) ? null : Math.abs(a[id] - b[id]);
+    check(name + ' ' + id + ' y-stable', d != null && d <= 2,
+      a[id] + '->' + b[id]);
+  }
+  check(name + ' docHeight stable', Math.abs(a.h - b.h) <= 2, a.h + '->' + b.h);
+}
+(async () => {
+  const server = http.createServer((req, res) => {
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end('<!DOCTYPE html><title>会議ページA</title><body style="margin:0">' +
+      '<div style="height:1600px;padding:24px"><h1>会議ページA</h1></div></body>');
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const pageUrl = `http://127.0.0.1:${server.address().port}/a`;
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CHROME || undefined, headless: 'new',
+    args: ['--no-sandbox', '--disable-dev-shm-usage',
+      `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`,
+      '--window-size=1280,900'],
+  });
+  try {
+    let extId = null;
+    for (let i = 0; i < 50 && !extId; i++) {
+      for (const t of browser.targets()) {
+        const m = /chrome-extension:\/\/([a-z]+)\//.exec(t.url());
+        if (m) extId = m[1];
+      }
+      if (!extId) await sleep(200);
+    }
+    const target = await browser.newPage();
+    await target.setViewport({ width: 1280, height: 900 });
+    await target.goto(pageUrl, { waitUntil: 'load' });
+    const host = await browser.newPage();
+    await host.setViewport({ width: 1280, height: 900 });
+    await host.goto(`chrome-extension://${extId}/host.html`, { waitUntil: 'load' });
+    const popup = await browser.newPage();
+    await popup.setViewport({ width: 332, height: 900 });
+    await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'load' });
+    const part = await browser.newPage();
+    await part.setViewport({ width: 1400, height: 1000 });
+    await part.goto(`chrome-extension://${extId}/participant.html`, { waitUntil: 'load' });
+    await sleep(1200);
+    if (await part.evaluate(() => !document.getElementById('name-gate').hidden)) {
+      await part.click('#name-gate-button'); await sleep(600);
+    }
+    const HOST_IDS = ['open-acceptance-button', 'copy-invite-link-button',
+      'stop-all-sharing-button', 'save-archive-button', 'resume-session-button',
+      'discard-session-button', 'archive-section', 'presence-section'];
+    const POP_IDS = ['start-button', 'host-button', 'participant-button',
+      'comments-button', 'toggle-button', 'stop-button', 'clear-button'];
+    const PART_IDS = ['toolbar', 'disconnect-button', 'export-pdf-button',
+      'roster-bar', 'page-bar', 'stage-shell'];
+    const hostIdle = await host.evaluate(POS(HOST_IDS));
+    const popIdle = await popup.evaluate(POS(POP_IDS));
+    const partIdle = await part.evaluate(POS(PART_IDS));
+    // idle -> sharing
+    await host.evaluate(async (url) => {
+      const list = await chrome.runtime.sendMessage({ type: 'list-shareable-tabs' });
+      const tab = list.tabs.find(t => t.url === url);
+      await chrome.runtime.sendMessage({ type: 'start-sharing', tabId: tab.tabId });
+    }, pageUrl);
+    await target.bringToFront(); await sleep(1600);
+    await host.bringToFront(); await sleep(700);
+    const hostSharing = await host.evaluate(POS(HOST_IDS));
+    const popSharing = await popup.evaluate(POS(POP_IDS));
+    const partSharing = await part.evaluate(POS(PART_IDS));
+    stable('host idle->sharing', hostIdle, hostSharing, HOST_IDS);
+    stable('popup idle->sharing', popIdle, popSharing, POP_IDS);
+    stable('participant idle->sharing', partIdle, partSharing,
+      ['toolbar', 'disconnect-button', 'export-pdf-button', 'roster-bar', 'page-bar']);
+    // sharing -> ended (participant banner overlays; stage must not move)
+    await host.evaluate(() =>
+      chrome.runtime.sendMessage({ type: 'stop-sharing' }));
+    await sleep(1200);
+    const hostEnded = await host.evaluate(POS(HOST_IDS));
+    const popEnded = await popup.evaluate(POS(POP_IDS));
+    const partEnded = await part.evaluate(POS(PART_IDS));
+    const banner = await part.evaluate(() => ({
+      hidden: document.getElementById('session-banner').hidden,
+      title: document.getElementById('session-banner-title').textContent,
+      leave: document.getElementById('disconnect-button').textContent.trim(),
+    }));
+    stable('host sharing->ended', hostSharing, hostEnded, HOST_IDS);
+    stable('popup sharing->ended', popSharing, popEnded, POP_IDS);
+    stable('participant sharing->ended', partSharing, partEnded, PART_IDS);
+    check('participant ended banner shown', !banner.hidden, JSON.stringify(banner));
+    check('participant leave button is 閉じる', /閉じる/.test(banner.leave), banner.leave);
+    console.log(JSON.stringify({ hostIdle, hostSharing, hostEnded,
+      popIdle, popSharing, partIdle, partSharing, partEnded }, null, 1));
+  } finally { await browser.close(); server.close(); }
+  console.log(`layout-check: ${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

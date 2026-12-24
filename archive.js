@@ -1,0 +1,310 @@
+// Ghost-Band session archive: pure helpers shared by the host page
+// (record HTML export) and the Node test suite. The background worker
+// builds and imports the archive itself; this file only formats it.
+//
+// Archive format v1 (single JSON, screenshots as base64 data URLs):
+// { format:'ghost-band-archive', version:1, startedAt, endedAt,
+//   pages:[{pageId,url,canonicalUrl,title,screenshot}],
+//   annotations:[{id,pageId,ownerId,ownerName,color,type,x,y,w,h,
+//                 text,createdAt,resolved,resolvedBy,resolvedAt,
+//                 carriedOver}],
+//   participants:[{ownerId,name,color,kind,method,events:[...]}] }
+(function (global) {
+  'use strict';
+
+  const FORMAT = 'ghost-band-archive';
+  const VERSION = 1;
+
+  const TYPE_LABELS = {
+    rect: '四角', ellipse: '丸', marker: 'マーカー',
+    star: '星', triangle: '三角', sticky: '付箋',
+  };
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function timeText(at) {
+    if (!at) return '時刻不明';
+    const d = new Date(at);
+    if (Number.isNaN(d.getTime())) return '時刻不明';
+    const pad = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' +
+      pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' +
+      pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
+  function validateArchive(data) {
+    if (!data || typeof data !== 'object') {
+      return { ok: false, error: 'アーカイブの形式が違います（JSONオブジェクトではありません）。' };
+    }
+    if (data.format !== FORMAT) {
+      return { ok: false, error: 'Ghost-Bandのアーカイブではありません。保存したJSONファイルを選んでください。' };
+    }
+    if (data.version !== VERSION) {
+      return { ok: false, error: 'アーカイブの版（' + data.version + '）に対応していません。' };
+    }
+    if (!Array.isArray(data.pages) || !Array.isArray(data.annotations)) {
+      return { ok: false, error: 'アーカイブにページ／注釈の一覧がありません。' };
+    }
+    return { ok: true };
+  }
+
+  function archiveFilename(archive, ext) {
+    const d = new Date(archive.endedAt || archive.startedAt || Date.now());
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = d.getFullYear() + pad(d.getMonth() + 1) +
+      pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes());
+    const first = (archive.pages || []).find((p) => p.title);
+    // ASCII-only slug: some download paths drop the whole name
+    // (extension included) when it carries non-ASCII title text.
+    const slug = first
+      ? String(first.title).replace(/[^A-Za-z0-9 _-]/g, '')
+          .trim().replace(/\s+/g, '-').slice(0, 30)
+      : '';
+    const title = slug ? '-' + slug : '';
+    return 'ghost-band-' + stamp + title + '.' + ext;
+  }
+
+  // One annotation as an SVG element over a 1000x1000 viewBox that is
+  // stretched to the screenshot box (preserveAspectRatio="none"), so
+  // relative coordinates map directly. Stroke width is in viewBox
+  // units; vector-effect keeps it readable at any display size.
+  function annotationSvg(obj) {
+    const x = (Number(obj.x) || 0) * 1000;
+    const y = (Number(obj.y) || 0) * 1000;
+    const w = Math.max(1, (Number(obj.w) || 0) * 1000);
+    const h = Math.max(1, (Number(obj.h) || 0) * 1000);
+    const color = /^#[0-9a-f]{6}$/i.test(obj.color || '')
+      ? obj.color : '#e53935';
+    const opacity = obj.resolved ? ' opacity="0.35"' : '';
+    const dash = obj.carriedOver ? ' stroke-dasharray="8 5"' : '';
+    const common = ' fill="' + color + '" stroke="' + color + '"' +
+      ' stroke-width="3" vector-effect="non-scaling-stroke"' + dash + opacity;
+    let shape = '';
+    if (obj.type === 'ellipse') {
+      shape = '<ellipse cx="' + (x + w / 2) + '" cy="' + (y + h / 2) +
+        '" rx="' + (w / 2) + '" ry="' + (h / 2) +
+        '" fill-opacity="0.12"' + common + '/>';
+    } else if (obj.type === 'marker') {
+      // fill must be set explicitly: without it SVG defaults to
+      // black, so the marker rendered gray in the record HTML
+      // while the screen/PNG showed the participant color
+      // (real-device report 2026-12-23).
+      shape = '<rect x="' + x + '" y="' + y + '" width="' + w +
+        '" height="' + h + '" fill="' + color +
+        '" fill-opacity="0.35" stroke="none"' + opacity + '/>';
+    } else if (obj.type === 'star') {
+      const cx = x + w / 2; const cy = y + h / 2;
+      const r = Math.max(w, h) / 2;
+      const pts = [];
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 === 0 ? r : r * 0.45;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        pts.push((cx + rr * Math.cos(a)).toFixed(1) + ',' +
+          (cy + rr * Math.sin(a)).toFixed(1));
+      }
+      shape = '<polygon points="' + pts.join(' ') +
+        '" fill-opacity="0.85"' + common + '/>';
+    } else if (obj.type === 'triangle') {
+      shape = '<polygon points="' + (x + w / 2) + ',' + y + ' ' +
+        (x + w) + ',' + (y + h) + ' ' + x + ',' + (y + h) +
+        '" fill-opacity="0.25"' + common + '/>';
+    } else if (obj.type === 'sticky') {
+      shape = '<rect x="' + x + '" y="' + y + '" width="' + w +
+        '" height="' + h + '" fill-opacity="0.25"' + common + '/>' +
+        '<rect x="' + x + '" y="' + y + '" width="' + w +
+        '" height="' + Math.min(28, h * 0.18) + '" fill="' + color +
+        '"' + opacity + '/>';
+    } else { // rect and anything unknown
+      shape = '<rect x="' + x + '" y="' + y + '" width="' + w +
+        '" height="' + h + '" fill-opacity="0.12"' + common + '/>';
+    }
+    const resolvedTag = obj.resolved
+      ? '<text x="' + x + '" y="' + (y + h + 24) +
+        '" font-size="24" font-weight="bold" fill="#616161">' +
+        '解決済み</text>'
+      : '';
+    const carriedTag = obj.carriedOver
+      ? '<text x="' + (x + w) + '" y="' + Math.max(14, y - 6) +
+        '" font-size="24" font-weight="bold" text-anchor="end" fill="' +
+        color + '">前回以前</text>'
+      : '';
+    const label = obj.ownerName
+      ? '<text x="' + x + '" y="' + Math.max(14, y - 6) +
+        '" font-size="26" fill="' + color + '"' + opacity + '>' +
+        escapeHtml(obj.ownerName) + '</text>'
+      : '';
+    return shape + label + resolvedTag + carriedTag;
+  }
+
+  const PRESENCE_LABELS = {
+    joined: '参加', rejoined: '再参加',
+    left: '退席', disconnected: '切断',
+    'meeting-ended': '会議終了で切断',
+  };
+
+  function buildRecordHtml(archive, options) {
+    const pages = archive.pages || [];
+    const annotations = archive.annotations || [];
+    const participants = archive.participants || [];
+    const byPage = new Map();
+    for (const obj of annotations) {
+      if (!byPage.has(obj.pageId)) byPage.set(obj.pageId, []);
+      byPage.get(obj.pageId).push(obj);
+    }
+    const rosterRows = participants.map((person) => {
+      const events = (person.events || []).map((ev) =>
+        escapeHtml(PRESENCE_LABELS[ev.kind] || ev.kind) + ' ' +
+        escapeHtml(timeText(ev.at))).join(' ／ ');
+      return '<tr><td><span class="swatch" style="background:' +
+        escapeHtml(person.color || '#999') + '"></span>' +
+        escapeHtml(person.name || '名前未定') + '</td><td>' +
+        escapeHtml(events || '—') + '</td></tr>';
+    }).join('\n');
+    const pageSections = pages.map((page, index) => {
+      const objs = byPage.get(page.pageId) || [];
+      const figure = page.screenshot
+        ? '<div class="figure"><img alt="共有画面" src="' +
+          escapeHtml(page.screenshot) + '">' +
+          '<svg viewBox="0 0 1000 1000" preserveAspectRatio="none">' +
+          objs.map(annotationSvg).join('') + '</svg></div>'
+        : '<p class="note">このページの画面画像は保存されていません。</p>';
+      const rows = objs.map((obj) =>
+        '<tr' + (obj.resolved ? ' class="resolved"' : '') + '><td>' +
+        '<span class="swatch" style="background:' +
+        escapeHtml(obj.color || '#999') + '"></span>' +
+        escapeHtml(obj.ownerName || '名前未定') + '</td><td>' +
+        escapeHtml(TYPE_LABELS[obj.type] || obj.type) + '</td><td>' +
+        escapeHtml(obj.text || '') + '</td><td>' +
+        escapeHtml(timeText(obj.createdAt)) + '</td><td>' +
+        (obj.resolved
+          ? '解決済み（' + escapeHtml(obj.resolvedBy || '') + ' ' +
+            escapeHtml(timeText(obj.resolvedAt)) + '）'
+          : '未解決') +
+        (obj.carriedOver ? '・前回以前から引き継ぎ' : '') +
+        '</td></tr>').join('\n');
+      return '<section><h2>' + (index + 1) + '. ' +
+        escapeHtml(page.title || page.url || '') + '</h2>' +
+        '<p class="note">' + escapeHtml(page.url || '') + '</p>' +
+        figure +
+        (objs.length
+          ? '<table><thead><tr><th>付けた人</th><th>種類</th>' +
+            '<th>付箋の内容</th><th>付けた時刻</th><th>状態</th></tr></thead>' +
+            '<tbody>' + rows + '</tbody></table>'
+          : '<p class="note">注釈はありません。</p>') +
+        '</section>';
+    }).join('\n');
+    return '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n' +
+      '<title>Ghost-Band 会議記録 ' +
+      escapeHtml(timeText(archive.startedAt)) + '</title>\n<style>\n' +
+      'body{font-family:sans-serif;margin:24px;color:#263238;' +
+      'background:#fff;line-height:1.6}' +
+      'h1{font-size:20px}h2{font-size:16px;margin-top:32px}' +
+      '.note{color:#607d8b;font-size:13px}' +
+      '.figure{position:relative;max-width:1100px;border:1px solid #cfd8dc}' +
+      '.figure img{display:block;width:100%}' +
+      '.figure svg{position:absolute;inset:0;width:100%;height:100%}' +
+      'table{border-collapse:collapse;margin-top:12px;max-width:1100px}' +
+      'th,td{border:1px solid #cfd8dc;padding:6px 10px;text-align:left;' +
+      'font-size:14px;vertical-align:top}' +
+      '.swatch{display:inline-block;width:12px;height:12px;' +
+      'border-radius:3px;margin-right:6px;vertical-align:-1px}' +
+      'tr.resolved{opacity:.55}' +
+      '@media print{body{margin:0}section{break-inside:avoid;' +
+      'page-break-inside:avoid}h2{break-after:avoid}' +
+      '.figure{max-width:100%}table{max-width:100%;width:100%}}' +
+      '@page{margin:12mm}' +
+      '</style>\n</head>\n<body>\n' +
+      '<h1>Ghost-Band 会議記録</h1>\n' +
+      '<p>開始: ' + escapeHtml(timeText(archive.startedAt)) +
+      ' ／ 終了: ' + escapeHtml(timeText(archive.endedAt)) +
+      ' ／ 注釈 ' + annotations.length + '件</p>\n' +
+      '<h2>参加者</h2>\n' +
+      (participants.length
+        ? '<table><thead><tr><th>名前</th><th>参加・退席・切断</th></tr>' +
+          '</thead><tbody>' + rosterRows + '</tbody></table>'
+        : '<p class="note">参加者の記録はありません。</p>') +
+      '\n' + pageSections +
+      '\n<p class="note">Ghost-Bandのセッションアーカイブから書き出した記録です。' +
+      '画面は会議終了時点の最後の静止画で、注釈はその上に重ねて表示しています。</p>\n' +
+      (options && options.autoPrint
+        ? '<script>window.addEventListener("load",function(){' +
+          'setTimeout(function(){window.print();},300);});</' + 'script>\n'
+        : '') +
+      '</body>\n</html>\n';
+  }
+
+
+  // Markdown minutes: annotations as text, page by page, so the
+  // result pastes into Loop or a memo as-is. Sticky text is kept
+  // whole (multi-line as a blockquote); shapes without text still
+  // appear as one checklist line with owner, type, state and time.
+  function buildMarkdown(archive) {
+    const pages = archive.pages || [];
+    const annotations = archive.annotations || [];
+    const participants = archive.participants || [];
+    const byPage = new Map();
+    for (const obj of annotations) {
+      if (!byPage.has(obj.pageId)) byPage.set(obj.pageId, []);
+      byPage.get(obj.pageId).push(obj);
+    }
+    const lines = [];
+    lines.push('# Ghost-Band 会議メモ');
+    lines.push('');
+    lines.push('- 開始: ' + timeText(archive.startedAt));
+    lines.push('- 終了: ' + timeText(archive.endedAt));
+    lines.push('- 注釈: ' + annotations.length + '件');
+    if (participants.length) {
+      lines.push('- 参加者: ' + participants.map((person) =>
+        person.name || '名前未定').join('、'));
+    }
+    lines.push('');
+    pages.forEach((page, index) => {
+      lines.push('## ' + (index + 1) + '. ' +
+        (page.title || page.url || ''));
+      if (page.url) lines.push('');
+      if (page.url) lines.push(page.url);
+      lines.push('');
+      const objs = byPage.get(page.pageId) || [];
+      if (!objs.length) {
+        lines.push('注釈はありません。');
+        lines.push('');
+        return;
+      }
+      for (const obj of objs) {
+        const state = obj.resolved
+          ? '解決済み（' + (obj.resolvedBy || '') + ' ' +
+            timeText(obj.resolvedAt) + '）'
+          : '未解決';
+        lines.push('- [' + (obj.resolved ? 'x' : ' ') + '] ' +
+          (obj.ownerName || '名前未定') + '・' +
+          (TYPE_LABELS[obj.type] || obj.type) + '・' + state +
+          '・' + timeText(obj.createdAt) +
+          (obj.carriedOver ? '・前回以前から引き継ぎ' : ''));
+        if (obj.text) {
+          for (const textLine of String(obj.text).split('\n')) {
+            lines.push('  > ' + textLine);
+          }
+        }
+      }
+      lines.push('');
+    });
+    lines.push('Ghost-Bandの会議記録から書き出したメモです。' +
+      '画面そのものはPDF／記録HTMLで確認してください。');
+    lines.push('');
+    return lines.join('\n');
+  }
+
+  const api = {
+    FORMAT, VERSION, TYPE_LABELS, escapeHtml, timeText,
+    validateArchive, archiveFilename, annotationSvg, buildRecordHtml,
+    buildMarkdown,
+  };
+  global.MPArchive = api;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

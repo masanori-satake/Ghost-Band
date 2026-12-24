@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Ghost-Band - ネットワーク参加の受付（ホスト）</title>
+<link rel="stylesheet" href="host.css">
+</head>
+<body>
+<header id="host-header">
+  <h1 title="会議の間、このページは開いたままにしてください（閉じると参加者は切断されます）">Ghost-Band ホスト</h1>
+  <p id="host-status">状態を確認中…</p>
+  <p id="next-step" role="status" aria-live="polite"></p>
+</header>
+<p id="capture-warning" hidden role="alert"></p>
+
+<section id="start-sharing-section">
+  <h2>1. 共有開始</h2>
+  <ul id="shareable-tab-list"></ul>
+  <p class="note" id="shareable-tabs-empty">
+    </p>
+  <p id="start-sharing-status" role="status" aria-live="polite"></p>
+  <details class="help">
+    <summary title="PWAウィンドウ内での開始方法">ⓘ 他の開始方法</summary>
+    <p class="note">PWAウィンドウの中では <strong>Alt+Shift+M</strong>（共有開始／停止）や
+    右クリックメニューも使えます。注釈の表示／非表示はAlt+Shift+Hです。</p>
+  </details>
+</section>
+
+<section id="pusher-section">
+  <h2>2. 招待</h2>
+  <p id="pusher-config-warning" class="pusher-config-warning" hidden role="alert">
+    Pusher設定が未完了です。専用Pusherアプリのsecretを
+    <code>pusher-config.js</code> へ入れるまで、受付は開始できません。
+  </p>
+  <p id="pusher-status">受付は閉じています</p>
+  <p id="join-code-display" hidden>参加コード: <strong id="join-code"></strong>
+    <span id="join-code-expiry"></span></p>
+  <div class="row primary-row">
+    <button id="open-acceptance-button" class="filled" data-icon="accept" title="参加コードを発行して参加者の受付を開きます">受付を開く</button>
+    <button id="copy-invite-link-button" class="tonal" data-icon="link" title="参加コード入りの招待リンクをコピーします" disabled>招待リンクをコピー</button>
+    <button id="copy-invite-button" class="tonal" data-icon="copy" title="参加者へ送る招待文をコピーします" disabled>招待文をコピー</button>
+  </div>
+  <p id="invite-status" class="invite-status" role="status"></p>
+  <div class="row secondary-row">
+    <button id="copy-join-code-button" class="outlined" data-icon="copy" title="6桁の参加コードをコピーします" disabled>参加コードをコピー</button>
+    <button id="reissue-code-button" class="outlined" data-icon="refresh" title="参加コードを新しく発行し直します" disabled>コードを再発行</button>
+    <button id="close-acceptance-button" class="danger-outlined" data-icon="close" title="新しい参加者の受付を閉じます" disabled>受付を閉じる</button>
+  </div>
+  <details class="help"><summary title="接続や画面取り込みの状態">ⓘ 困ったときの情報</summary><p id="pusher-diagnostic" class="pusher-diagnostic" hidden></p><p id="capture-diagnostic" class="pusher-diagnostic"></p></details>
+  <div class="join-guide" id="participant-guide">
+    <details>
+    <summary title="参加者の手順と、リンクが使えないときの予備">ⓘ 参加者の手順・予備</summary>
+    <ol>
+      <li>招待リンクを送れば、参加者はリンクを押すだけで参加できます
+        （コード入力は不要です）。参加者ページは
+        <a href="https://masanori-satake.github.io/meeting-pointer/" target="_blank" rel="noopener">https://masanori-satake.github.io/meeting-pointer/</a>
+        で、拡張のインストールは不要です</li>
+      <li>コードだけを伝えた場合は、参加者ページ上部の
+        「ネットワーク接続」に6桁コードを入力してもらいます
+        （6桁揃うと自動で接続が始まります）</li>
+      <li>参加コードの有効期限は10分です。期限後は使えません。
+        コードを知っていることが参加の資格で、ホストの承認操作はありません</li>
+      <li>URLが開けない環境では、下のボタンで参加者ページの
+        ファイル <code>participant-standalone.html</code> をダウンロードし、
+        Teamsチャットなどで参加者へ送ってください</li>
+    </ol>
+    <div class="row">
+      <button id="download-participant-button" class="outlined"
+        data-icon="download" title="参加者ページの単一HTMLファイルをダウンロードします">
+        参加者ページのファイルをダウンロード</button>
+    </div>
+    <label for="invite-preview">招待文（参加者へそのまま送れます）</label>
+    <textarea id="invite-preview" rows="6" readonly></textarea>
+    </details>
+  </div>
+</section>
+
+<section id="shared-tabs-section">
+  <h2>3. 共有タブ</h2>
+  <h3 id="active-shared-tabs-heading">現在共有中</h3>
+  <ul id="shared-tab-list"></ul>
+  <p class="note" id="shared-tabs-empty">
+    </p>
+  <h3 id="inactive-shared-tabs-heading">共有していないタブ（注釈は保持）</h3>
+  <ul id="inactive-tab-list"></ul>
+  <p class="note" id="inactive-tabs-empty">
+    </p>
+  <div class="stop-all-sharing">
+    <button id="stop-all-sharing-button" class="danger-outlined"
+      data-icon="stop" title="現在共有中のタブをすべて止めて共有を終了します（1つだけ止める場合はその行の停止ボタン）" disabled>
+      全タブの共有を停止</button>
+  </div>
+    <button id="stop-all-sharing-button" class="danger-outlined"
+      data-icon="stop" title="現在共有中のタブをすべて止めて共有を終了します" disabled>
+      全タブの共有を停止</button>
+  </div>
+  <p id="shared-tabs-status" role="status" aria-live="polite"></p>
+</section>
+
+<section id="archive-section">
+  <h2>4. 保存・再開</h2>
+  <div id="archive-save-box">
+    <strong id="archive-save-title">注釈なし</strong> <details class="info"><summary title="保存・再開・破棄の説明" aria-label="保存・再開・破棄の説明">ⓘ</summary><p class="note">共有停止後に注釈が残ると、保存・再開・破棄を選べます。自動保存はしません。選ばずに新しい共有を始めても、前回の注釈は引き継がれず、まっさらな状態で始まります。再開時は対象ページを開いてから読み込んでください。注釈は保存時の位置に戻り、「前回以前」の印が付きます。</p></details>
+    <p class="note" id="archive-save-note"></p>
+    <div class="row">
+      <button id="save-archive-button" class="filled" data-icon="download"
+        title="画面・注釈・参加者の一覧を、次回再開できるファイルに保存します">保存する</button>
+      <button id="export-record-button" class="tonal" data-icon="image"
+        title="画面画像に注釈を重ねた記録HTMLを書き出します">記録HTML保存</button>
+      <button id="export-pdf-button" class="tonal" data-icon="download"
+        title="記録を開き、印刷ダイアログからPDFに保存します">PDF保存</button>
+      <button id="export-markdown-button" class="tonal" data-icon="sticky"
+        title="注釈を文章としてMarkdownで書き出します（議事メモへ貼る用）">Markdown保存</button>
+      <button id="resume-session-button" class="tonal" data-icon="refresh"
+        title="前回のページを開いた状態で押すと、残っている注釈を引き継いで共有を再開します">再開する</button>
+      <button id="discard-session-button" class="danger-outlined" data-icon="delete"
+        title="残っている注釈を保存せずに消して、次の会議をまっさらな状態で始められるようにします">破棄する</button>
+    </div>
+  </div>
+  <div class="row">
+    <label class="file-label">保存した会議を読み込む
+      <input id="import-archive-input" type="file"
+        accept=".json,application/json">
+    </label>
+    <button id="clear-carried-button" class="danger-outlined" data-icon="delete"
+      title="前回以前から引き継いだ注釈をまとめて消します" disabled>引き継ぎを消す</button>
+  </div>
+  <label class="check-label">
+    <input type="checkbox" id="show-resolved-checkbox" checked>
+    解決済みを表示
+  </label>
+  <h3 title="解決済みはホストも付けられます">注釈一覧</h3>
+  <ul id="annotation-list"></ul>
+  <p class="note" id="annotation-list-empty"></p>
+  <p id="archive-status" role="status" aria-live="polite"></p>
+</section>
+
+<section id="presence-section">
+  <h2>参加者</h2>
+  <ul id="participant-roster"></ul>
+  <p id="presence-toast" hidden role="status" aria-live="polite"></p>
+  <ul id="presence-history"></ul>
+  <p class="note" id="presence-empty"></p>
+  <details class="help">
+    <summary title="退席と切断の違い">ⓘ 退席／切断</summary>
+    <p class="note">「退席」は参加者が「退出する」を押した場合、
+    「切断」はブラウザやタブを閉じた場合やネットワークが切れた場合です。</p>
+  </details>
+</section>
+
+<section id="name-entry-section">
+  <details>
+  <summary><h2>設定</h2></summary>
+  <p class="note">
+    参加者は、ホスト画面が見える前に名前を確定します。
+    変更は、その後に参加する人に適用され、次回も保持されます。
+    既に参加している人の名前は変わりません。
+  </p>
+  <label>
+    <input type="radio" name="name-entry-mode" value="default">
+    デフォルト名入り（自動割り振り、または保存済みの名前が入り、Enterだけで入れる）
+  </label>
+  <label>
+    <input type="radio" name="name-entry-mode" value="blank">
+    空欄で入力を促す（名前を入力しないと入れない）
+  </label>
+  </details>
+</section>
+
+<section id="manual-section">
+  <details>
+  <summary><h2>予備（手渡し）</h2></summary>
+  <p class="note">
+    招待リンクが使えない場合の予備です。コードは会議の参加者以外に
+    渡さないでください。
+  </p>
+  <button id="new-invite-button" class="tonal" data-icon="join" title="接続コード手渡し方式の受付枠を1つ作ります">参加者を受け付ける枠を作る</button>
+  <p class="note">
+    手順: 1.「参加者を受け付ける枠を作る」を押す →
+    2. 参加者が作った招待コードを受け取り、枠に貼る →
+    3.「返信コードを作る（参加を承認）」を押し、返信コードを
+    参加者へ送り返す。参加者が複数いる場合は人数分の枠を作ってください。
+  </p>
+  </details>
+</section>
+<div id="peer-list"></div>
+<script src="material-icons.js"></script>
+<script src="webrtc.js"></script>
+<script src="pusher-config.js"></script>
+<script src="pusher-signaling.js"></script>
+<script src="archive.js"></script>
+<script src="host.js"></script>
+<details class="info"><summary title="ライセンス表示" aria-label="ライセンス表示">ⓘ</summary><p class="note">ボタンアイコン: Material Symbols（Google、Apache License 2.0）</p></details>
+</body>
+</html>

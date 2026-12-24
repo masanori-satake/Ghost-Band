@@ -1,0 +1,27 @@
+# dependencies
+/node_modules
+
+# build outputs
+/dist
+/build
+*.zip
+
+# logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# IDE & local env
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+.env
+.env.local
+
+# AI agent work directories (reports, reviews, scratch files)
+.agents/
+
+# Local Pusher settings (contains the real secret; copy from
+# pusher-config.example.js). The generated participant page embeds it.
+/pusher-config.js
+/participant-standalone.html

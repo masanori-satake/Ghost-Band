@@ -1,0 +1,2362 @@
+// Ghost-Band Prototype - host page for network participants.
+// Holds the RTCPeerConnections (a service worker cannot) and relays between
+// each data channel and the background worker, which treats every remote
+// participant exactly like a local participant page.
+// Signaling has two routes. Primary: Pusher rendezvous with a 6-digit
+// join code (pusher-signaling.js); the host opens/closes acceptance at
+// any time. The code expires in 10 minutes, so knowing it is itself the
+// qualification to join: a valid join request is answered with a WebRTC
+// offer automatically, with no host approval step. Nothing connects to
+// Pusher until the host
+// explicitly shows the code. Fallback: manual invite/answer code
+// exchange by copy/paste, where accepting the answer is the approval.
+(function () {
+  'use strict';
+
+  const SCREENSHOT_MAX_WIDTH = 1600;
+  const SCREENSHOT_JPEG_QUALITY = 0.65;
+  const BACKPRESSURE_LIMIT = 1024 * 1024; // skip frames beyond this
+
+  const hostStatus = document.getElementById('host-status');
+  const captureWarning = document.getElementById('capture-warning');
+  const peerList = document.getElementById('peer-list');
+  const presenceToast = document.getElementById('presence-toast');
+  const presenceHistory = document.getElementById('presence-history');
+  const presenceEmpty = document.getElementById('presence-empty');
+  const participantRoster =
+    document.getElementById('participant-roster');
+  const sharedTabList = document.getElementById('shared-tab-list');
+  const inactiveTabList = document.getElementById('inactive-tab-list');
+  const activeSharedTabsHeading =
+    document.getElementById('active-shared-tabs-heading');
+  const inactiveSharedTabsHeading =
+    document.getElementById('inactive-shared-tabs-heading');
+  const sharedTabsEmpty = document.getElementById('shared-tabs-empty');
+  const inactiveTabsEmpty = document.getElementById('inactive-tabs-empty');
+  const stopAllSharingButton =
+    document.getElementById('stop-all-sharing-button');
+  const stopAllSharingNote =
+    document.getElementById('stop-all-sharing-note');
+  const sharedTabsStatus = document.getElementById('shared-tabs-status');
+  const shareableTabList =
+    document.getElementById('shareable-tab-list');
+  const shareableTabsEmpty =
+    document.getElementById('shareable-tabs-empty');
+  const startSharingStatus =
+    document.getElementById('start-sharing-status');
+  const archiveSaveBox = document.getElementById('archive-save-box');
+  const archiveSaveNote = document.getElementById('archive-save-note');
+  const archiveSaveTitle =
+    document.getElementById('archive-save-title');
+  const saveArchiveButton = document.getElementById('save-archive-button');
+  const exportRecordButton =
+    document.getElementById('export-record-button');
+  const exportPdfButton =
+    document.getElementById('export-pdf-button');
+  const exportMarkdownButton =
+    document.getElementById('export-markdown-button');
+  const resumeSessionButton =
+    document.getElementById('resume-session-button');
+  const discardSessionButton =
+    document.getElementById('discard-session-button');
+  const importArchiveInput =
+    document.getElementById('import-archive-input');
+  const clearCarriedButton =
+    document.getElementById('clear-carried-button');
+  const showResolvedCheckbox =
+    document.getElementById('show-resolved-checkbox');
+  const annotationList = document.getElementById('annotation-list');
+  const annotationListEmpty =
+    document.getElementById('annotation-list-empty');
+  const archiveStatus = document.getElementById('archive-status');
+  let archiveUnsaved = false;
+  let archiveObjectCount = 0;
+  const nextStepEl = document.getElementById('next-step');
+  // One clear next action per stage, so a first-time host can
+  // follow 共有開始→招待→会議→終了→保存 without hunting.
+  function updateNextStep() {
+    if (!nextStepEl) return;
+    const sharing = !!(lastSharedTabsState && lastSharedTabsState.sharing);
+    let text; let detail;
+    if (!sharing && archiveUnsaved && archiveObjectCount > 0) {
+      text = '次: 4. 再開・保存・破棄のどれか';
+      detail = '4.で「再開する」「保存する」「破棄する」のどれかを' +
+        '選んでください（選ばずに新しい共有を始めても、' +
+        '前回の注釈は引き継がれません）';
+    } else if (!sharing) {
+      text = '次: 1. 共有開始';
+      detail = '1. 共有するタブを選んで共有を開始してください';
+    } else if (!acceptance) {
+      text = '次: 2. 受付を開いて招待リンクを送る';
+      detail = '2.「受付を開く」を押して招待リンクを送ってください' +
+        '（共有中画面右上の「招待リンク」からでもできます）';
+    } else {
+      text = '会議中（終了は 3. 全タブの共有を停止）';
+      detail = '会議中です。終わったら 3.「全タブの共有を停止」を押してください';
+    }
+    nextStepEl.textContent = text;
+    nextStepEl.title = detail;
+  }
+  let lastSharedTabsState = null;
+  let armedStopTabId = null;
+  let armedStopTabTimer = null;
+  let armedStopAll = false;
+  let armedStopAllTimer = null;
+  const nameEntryModeInputs = Array.from(
+    document.querySelectorAll('input[name="name-entry-mode"]'));
+  let nameEntryMode = null; // host setting, synced from the background
+  let lastPresenceSeq = 0;
+  let presenceBaselineSet = false; // first state sets baseline, no replay
+  let presenceToastTimer = null;
+  let presenceEvents = [];
+
+  const PRESENCE_TEXT = {
+    joined: 'が参加しました',
+    rejoined: 'が再参加しました',
+    left: 'が退席しました',
+    disconnected: 'との接続が切れました',
+    'meeting-ended': 'は会議終了に伴い切断されました',
+  };
+
+  function renderParticipantRoster(participants) {
+    if (!participantRoster) return;
+    participantRoster.textContent = '';
+    for (const person of participants || []) {
+      const li = document.createElement('li');
+      const dot = document.createElement('span');
+      dot.className = 'roster-color-dot';
+      dot.style.background = person.color || '#757575';
+      const name = document.createElement('span');
+      name.textContent = person.name;
+      const status = document.createElement('span');
+      status.className = 'roster-status';
+      status.textContent = person.status === 'connected' ? '接続中'
+        : person.status === 'left' ? '退席'
+          : person.status === 'meeting-ended' ? '会議終了で切断'
+            : '切断';
+      li.append(dot, name, status);
+      participantRoster.appendChild(li);
+    }
+    presenceEmpty.hidden = (participants || []).length > 0 ||
+      presenceEvents.length > 0;
+  }
+
+  function renderPresence(events) {
+    presenceEvents = events || [];
+    if (!presenceBaselineSet) {
+      presenceBaselineSet = true;
+      const latest0 = presenceEvents[presenceEvents.length - 1];
+      lastPresenceSeq = latest0 ? latest0.seq : 0;
+    }
+    presenceEmpty.hidden = presenceEvents.length > 0;
+    presenceHistory.textContent = '';
+    for (const ev of [...presenceEvents].reverse()) {
+      const li = document.createElement('li');
+      const time = document.createElement('span');
+      time.className = 'presence-time';
+      time.textContent = new Date(ev.at).toLocaleTimeString('ja-JP', {
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+      });
+      li.append(time, document.createTextNode(
+        ev.name + (PRESENCE_TEXT[ev.kind] || '')));
+      presenceHistory.appendChild(li);
+    }
+    const latest = presenceEvents[presenceEvents.length - 1];
+    if (!latest) return;
+    if (latest.seq > lastPresenceSeq) {
+      lastPresenceSeq = latest.seq;
+      presenceToast.textContent =
+        latest.name + (PRESENCE_TEXT[latest.kind] || '');
+      presenceToast.hidden = false;
+      clearTimeout(presenceToastTimer);
+      presenceToastTimer = setTimeout(() => {
+        presenceToast.hidden = true;
+      }, 8000);
+    }
+  }
+  const newInviteButton = document.getElementById('new-invite-button');
+  if (window.MPIcons) window.MPIcons.decorate(document);
+
+  const peers = new Map(); // peerId -> peer
+  let peerSeq = 0;
+  let port = null;
+
+  // Pusher acceptance state. `acceptance` is null while closed; opening
+  // it is the first moment anything talks to Pusher.
+  const pusherStatus = document.getElementById('pusher-status');
+  const pusherDiagnostic = document.getElementById('pusher-diagnostic');
+  const pusherConfigWarning =
+    document.getElementById('pusher-config-warning');
+  const pusherConfigComplete = !!(
+    window.MPPusherSignaling &&
+    window.MPPusherSignaling.isConfigComplete());
+  const joinCodeDisplay = document.getElementById('join-code-display');
+  const joinCodeEl = document.getElementById('join-code');
+  const joinCodeExpiry = document.getElementById('join-code-expiry');
+  const openAcceptanceButton =
+    document.getElementById('open-acceptance-button');
+  const reissueCodeButton = document.getElementById('reissue-code-button');
+  const closeAcceptanceButton =
+    document.getElementById('close-acceptance-button');
+  const copyJoinCodeButton = document.getElementById('copy-join-code-button');
+  const downloadParticipantButton =
+    document.getElementById('download-participant-button');
+  const copyInviteButton = document.getElementById('copy-invite-button');
+  const copyInviteLinkButton =
+    document.getElementById('copy-invite-link-button');
+  const inviteStatus = document.getElementById('invite-status');
+  // Copy results and Pusher errors must survive the once-a-second
+  // re-render; otherwise the failure message vanishes before it is read.
+  let inviteStatusHoldUntil = 0;
+  let pusherStatusHoldUntil = 0;
+  const invitePreview = document.getElementById('invite-preview');
+  let acceptance = null; // {code, gate, client, joining: Map, timer}
+
+  function setHostStatus(text, detail) {
+    hostStatus.textContent = text;
+    hostStatus.title = detail || text;
+  }
+
+  // Shared tabs, one row per tab (the popup shows the same list).
+  // A tab can have several explicitly shared page entries; the row
+  // uses the explicit page the tab currently shows, or the latest
+  // explicit page while the host is on an unshared page (Loop's page
+  // list). Pages never explicitly shared have no entry at all.
+  // Clicking a title brings that tab (and its window) to the front;
+  // a closed tab is shown but cannot be clicked.
+  function sharedTabRows(pages) {
+    const byTab = new Map();
+    for (const page of pages || []) {
+      const prev = byTab.get(page.tabId);
+      if (!prev || page.isTabCurrent ||
+          (!prev.isTabCurrent && page.tabShared)) {
+        byTab.set(page.tabId, page);
+      }
+    }
+    return Array.from(byTab.values());
+  }
+
+  function setSharedTabsStatus(text, isError) {
+    sharedTabsStatus.textContent = text;
+    sharedTabsStatus.classList.toggle('error', !!isError);
+  }
+
+  function clearArmedStopTab() {
+    armedStopTabId = null;
+    clearTimeout(armedStopTabTimer);
+    armedStopTabTimer = null;
+  }
+
+  function clearArmedStopAll() {
+    armedStopAll = false;
+    clearTimeout(armedStopAllTimer);
+    armedStopAllTimer = null;
+  }
+
+  async function stopOneSharedTab(page, activeCount) {
+    if (armedStopTabId !== page.tabId) {
+      clearArmedStopAll();
+      armedStopTabId = page.tabId;
+      clearTimeout(armedStopTabTimer);
+      armedStopTabTimer = setTimeout(() => {
+        clearArmedStopTab();
+        if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
+      }, 3000);
+      setSharedTabsStatus(activeCount > 1
+        ? 'このタブだけ共有を止めます。もう一度押すと停止します。'
+        : 'このタブが最後の共有タブです。もう一度押すと共有を終了します。', false);
+      if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
+      return;
+    }
+    clearArmedStopTab();
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: 'stop-sharing-tab', tabId: page.tabId,
+      });
+      if (res && res.state) renderSharedTabs(res.state);
+      setSharedTabsStatus(res && res.ok
+        ? (activeCount > 1
+          ? 'このタブだけ共有を停止しました。注釈は残っています。'
+          : '共有を終了しました。注釈は残っています。')
+        : '共有を停止できませんでした: ' + ((res && res.error) || '不明'),
+        !(res && res.ok));
+    } catch (e) {
+      setSharedTabsStatus(
+        '共有を停止できませんでした: ' + (e && e.message || e), true);
+    }
+  }
+
+  async function stopAllSharedTabs(activeCount) {
+    if (!armedStopAll) {
+      clearArmedStopTab();
+      armedStopAll = true;
+      clearTimeout(armedStopAllTimer);
+      armedStopAllTimer = setTimeout(() => {
+        clearArmedStopAll();
+        if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
+      }, 3000);
+      setSharedTabsStatus(
+        '現在共有中の' + activeCount +
+        'タブすべてを止めます。もう一度押すと共有を終了します。', false);
+      if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
+      return;
+    }
+    clearArmedStopAll();
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'stop-sharing' });
+      if (res && res.state) renderSharedTabs(res.state);
+      setSharedTabsStatus(res && res.ok
+        ? '全タブの共有を停止しました。注釈は残っています。'
+        : '全タブの共有を停止できませんでした: ' +
+          ((res && res.error) || '不明'), !(res && res.ok));
+    } catch (e) {
+      setSharedTabsStatus(
+        '全タブの共有を停止できませんでした: ' + (e && e.message || e), true);
+    }
+  }
+
+  function sharedTabRow(page, active, activeCount) {
+    const li = document.createElement('li');
+    li.className = 'shared-tab-row' + (active ? '' : ' inactive');
+    const button = document.createElement('button');
+    button.className = 'shared-tab';
+    button.dataset.pageId = page.pageId;
+    button.dataset.tabId = String(page.tabId);
+    button.disabled = !!page.tabClosed;
+    button.title = page.tabClosed
+      ? page.title + '\n' + page.url + '\n閉じたタブのため開けません（注釈は保持）'
+      : page.title + '\n' + page.url + '\nクリックでこのタブを開きます';
+    button.insertAdjacentHTML('afterbegin',
+      window.MPIcons ? window.MPIcons.svg('tab') : '');
+    const title = document.createElement('span');
+    title.className = 'shared-tab-title';
+    title.textContent = page.title || page.url;
+    button.appendChild(title);
+    const badges = [];
+    if (active && page.isCurrent) badges.push(['ホスト表示中', 'host-current']);
+    if (page.objectCount) badges.push(['注釈' + page.objectCount, '']);
+    if (active && !page.commentsEnabled) badges.push(['コメント不可', '']);
+    if (page.tabClosed) badges.push(['閉じたタブ', 'inactive-badge']);
+    else if (!active) badges.push(['共有停止済み', 'inactive-badge']);
+    else if (page.navigatedAway) {
+      badges.push(['ホストは別ページ（未共有）', '']);
+    }
+    if (active && page.split) badges.push(['分割表示', '']);
+    if ((page.tabPageCount || 1) > 1) {
+      badges.push(['同じタブ内ページ' + page.tabPageCount + '件', '']);
+    }
+    for (const [text, cls] of badges) {
+      const badge = document.createElement('span');
+      badge.className = 'shared-tab-badge' + (cls ? ' ' + cls : '');
+      badge.textContent = text;
+      button.appendChild(badge);
+    }
+    // No URL line under the title: Loop URLs are one huge token
+    // and made each row many lines tall (real device 2026-12-23).
+    // The URL stays in the button tooltip for identification.
+    button.addEventListener('click', async () => {
+      setSharedTabsStatus('', false);
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: 'focus-shared-tab',
+          pageId: page.pageId,
+          tabId: page.tabId,
+          url: page.url,
+          title: page.title,
+        });
+        if (!res || !res.ok) {
+          setSharedTabsStatus(
+            (res && res.error) ||
+            'タブを開けませんでした。受付画面を再読み込みして、もう一度選んでください。',
+            true);
+        }
+      } catch (e) {
+        setSharedTabsStatus(
+          'タブを開けませんでした。受付画面を再読み込みして、もう一度選んでください。',
+          true);
+      }
+    });
+    li.appendChild(button);
+
+    if (active) {
+      const armed = armedStopTabId === page.tabId;
+      const stopButton = document.createElement('button');
+      stopButton.className =
+        'stop-one-tab danger-outlined' + (armed ? ' armed' : '');
+      stopButton.dataset.stopTabId = String(page.tabId);
+      window.MPIcons.setButton(stopButton, 'stop', armed
+        ? (activeCount > 1
+          ? '本当にこのタブだけ停止？'
+          : '本当に共有を終了？')
+        : (activeCount > 1 ? 'このタブだけ停止' : 'このタブの共有を停止'));
+      stopButton.title = activeCount > 1
+        ? '他のタブの共有は続けたまま、このタブだけ止めます'
+        : '最後の共有タブなので、共有全体が終了します';
+      stopButton.addEventListener('click', () =>
+        stopOneSharedTab(page, activeCount));
+      li.appendChild(stopButton);
+    }
+    return li;
+  }
+
+  function renderSharedTabs(state) {
+    lastSharedTabsState = state;
+    const rows = sharedTabRows(state.pages);
+    // `tabShared` is the background's authoritative flag: the tab
+    // still has an explicitly shared page in the session, even while
+    // the host is on an unshared page in that tab. Stopped and
+    // closed tabs remain known only so their annotations stay
+    // visible/exportable; they must not look currently shared.
+    const activeRows = rows.filter(
+      (page) => page.tabShared && !page.tabClosed);
+    const inactiveRows = rows.filter(
+      (page) => !page.tabShared || page.tabClosed);
+    if (armedStopTabId != null &&
+        !activeRows.some((page) => page.tabId === armedStopTabId)) {
+      clearArmedStopTab();
+    }
+    if (!activeRows.length) clearArmedStopAll();
+
+    activeSharedTabsHeading.textContent =
+      '共有中（' + activeRows.length + '）';
+    inactiveSharedTabsHeading.textContent =
+      '共有外（' + inactiveRows.length + '）';
+    sharedTabsEmpty.hidden = activeRows.length > 0;
+    inactiveTabsEmpty.hidden = inactiveRows.length > 0;
+
+    sharedTabList.textContent = '';
+    for (const page of activeRows) {
+      sharedTabList.appendChild(
+        sharedTabRow(page, true, activeRows.length));
+    }
+    inactiveTabList.textContent = '';
+    for (const page of inactiveRows) {
+      inactiveTabList.appendChild(
+        sharedTabRow(page, false, activeRows.length));
+    }
+
+    stopAllSharingButton.disabled = activeRows.length === 0;
+    stopAllSharingButton.title = activeRows.length
+      ? '現在共有中のタブをすべて止めて共有を終了します'
+      : '共有中のタブが無いため、止めるものはありません';
+    updateNextStep();
+    window.MPIcons.setButton(stopAllSharingButton, 'stop', armedStopAll
+      ? '本当に全タブの共有を停止？'
+      : '全タブの共有を停止');
+    stopAllSharingButton.classList.toggle('armed', armedStopAll);
+    if (stopAllSharingNote) stopAllSharingNote.textContent = '';
+  }
+
+  // Window groups the host has opened in the shareable-tab list.
+  // The list re-renders on every state broadcast, so the open
+  // state must live outside the DOM or groups would snap shut.
+  const openShareableWindows = new Set();
+
+  function shareableTabRow(tab) {
+    const li = document.createElement('li');
+    li.className = 'shareable-tab-row';
+    const text = document.createElement('span');
+    text.className = 'shareable-tab-text';
+    const badges = [];
+    if (tab.windowFocused && tab.active) badges.push('表示中');
+    if (tab.shared) badges.push('共有中');
+    else if (tab.tabHasSharedPage) badges.push('別ページを共有中');
+    text.textContent = tab.title +
+      (badges.length ? '（' + badges.join('、') + '）' : '');
+    text.title = tab.url;
+    const button = document.createElement('button');
+    button.className = tab.shared ? 'outlined' : 'tonal';
+    button.disabled = !!tab.shared;
+    button.title = tab.shared
+      ? 'このページは既に共有中です'
+      : 'このタブが今表示しているページの共有を開始します';
+    window.MPIcons.setButton(button, 'screenShare',
+      tab.shared ? '共有中です'
+        : tab.tabHasSharedPage ? 'このページを共有に追加'
+        : 'このタブの共有開始');
+    button.addEventListener('click', async () => {
+      // Starting a new meeting clears the ended meeting's
+      // annotations (clean start). If they are still unsaved,
+      // say so before they are gone.
+      if (archiveUnsaved && !window.confirm(
+        '前回の会議の注釈が未保存です。新しい共有を始めると' +
+        '前回の注釈は引き継がれず、まっさらな状態で始まります。' +
+        '再開・保存・破棄は 4.「会議の保存と再開」で選べます。続けますか？')) {
+        return;
+      }
+      button.disabled = true;
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: 'start-sharing', tabId: tab.tabId,
+        });
+        startSharingStatus.textContent = res && res.ok
+          ? '「' + tab.title + '」の共有を開始しました。'
+          : '共有を開始できませんでした: ' +
+            ((res && res.error) || '不明');
+        if (res && res.state) renderSharedTabs(res.state);
+      } catch (e) {
+        startSharingStatus.textContent =
+          '共有を開始できませんでした: ' + (e && e.message || e);
+      }
+      renderShareableTabs();
+    });
+    li.append(text, button);
+    return li;
+  }
+
+  async function renderShareableTabs() {
+    if (!shareableTabList) return;
+    let tabs = [];
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: 'list-shareable-tabs',
+      });
+      tabs = (res && res.tabs) || [];
+    } catch (e) { /* background restarting; next state refresh retries */ }
+    shareableTabsEmpty.hidden = tabs.length > 0;
+    shareableTabList.textContent = '';
+    // Group by window, collapsed: with many tabs open the flat
+    // list made the host page scroll for pages (real device
+    // 2026-12-23). Tabs appear only after their window is opened.
+    const byWindow = new Map();
+    for (const tab of tabs) {
+      if (!byWindow.has(tab.windowId)) byWindow.set(tab.windowId, []);
+      byWindow.get(tab.windowId).push(tab);
+    }
+    let windowIndex = 0;
+    for (const [windowId, windowTabs] of byWindow) {
+      windowIndex++;
+      const first = windowTabs[0];
+      const activeTab = windowTabs.find((t) => t.active) || first;
+      const li = document.createElement('li');
+      li.className = 'shareable-window';
+      const details = document.createElement('details');
+      details.dataset.windowId = String(windowId);
+      details.open = openShareableWindows.has(windowId);
+      details.addEventListener('toggle', () => {
+        if (details.open) openShareableWindows.add(windowId);
+        else openShareableWindows.delete(windowId);
+      });
+      const summary = document.createElement('summary');
+      const kind = first.windowType === 'app'
+        ? 'PWAアプリウィンドウ' : 'ウィンドウ' + windowIndex;
+      const marks = [];
+      if (first.windowFocused) marks.push('表示中');
+      if (first.windowState === 'minimized') marks.push('最小化中');
+      if (windowTabs.some((t) => t.shared)) marks.push('共有中あり');
+      summary.textContent = kind + '（' + windowTabs.length + 'タブ' +
+        (marks.length ? '、' + marks.join('、') : '') + '）: ' +
+        activeTab.title;
+      summary.title = '開くと、このウィンドウのタブが表示されます';
+      const ul = document.createElement('ul');
+      ul.className = 'shareable-window-tabs';
+      for (const tab of windowTabs) ul.appendChild(shareableTabRow(tab));
+      details.append(summary, ul);
+      li.appendChild(details);
+      shareableTabList.appendChild(li);
+    }
+  }
+
+  // --- session archive: save / record / resume -----------------------
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  async function fetchArchive() {
+    const res = await chrome.runtime.sendMessage({ type: 'get-archive' });
+    if (!res || !res.ok) {
+      throw new Error((res && res.error) || '保存ファイルを作れませんでした。');
+    }
+    // archiveRev identifies this exact snapshot: marking saved with
+    // it must not cover a change that landed while saving.
+    return { archive: res.archive, archiveRev: res.archiveRev };
+  }
+
+  async function renderAnnotationList() {
+    if (!annotationList) return;
+    let annotations = [];
+    let pages = [];
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: 'list-annotations',
+      });
+      annotations = (res && res.annotations) || [];
+      pages = (res && res.pages) || [];
+    } catch (e) { /* background restarting */ }
+    const titleByPage = new Map(pages.map((page) => [page.pageId, page.title]));
+    annotationList.textContent = '';
+    annotationListEmpty.hidden = annotations.length > 0;
+    for (const obj of annotations) {
+      const li = document.createElement('li');
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = !!obj.resolved;
+      checkbox.title = '解決済みにする／戻す';
+      checkbox.addEventListener('change', async () => {
+        try {
+          await chrome.runtime.sendMessage({
+            type: 'host-resolve-object',
+            id: obj.id, resolved: checkbox.checked,
+          });
+        } catch (e) { /* state broadcast resyncs */ }
+      });
+      const dot = document.createElement('span');
+      dot.className = 'roster-color-dot';
+      dot.style.background = obj.color || '#757575';
+      const text = document.createElement('span');
+      const typeLabel = (window.MPArchive &&
+        window.MPArchive.TYPE_LABELS[obj.type]) || obj.type;
+      text.textContent =
+        (obj.ownerName || '名前未定') + '・' + typeLabel +
+        (obj.text ? '「' + obj.text + '」' : '') +
+        '（' + (titleByPage.get(obj.pageId) || '') + '）' +
+        (obj.carriedOver ? '［前回以前から引き継ぎ］' : '') +
+        (obj.resolved
+          ? '［解決済み: ' + (obj.resolvedBy || '') + '］' : '');
+      label.append(checkbox, dot, text);
+      li.appendChild(label);
+      annotationList.appendChild(li);
+    }
+  }
+
+  function renderArchive(state) {
+    const archive = state.archive || {};
+    archiveUnsaved = !!archive.unsaved;
+    archiveObjectCount = archive.objectCount || 0;
+    // The save/export box appears when sharing has stopped and
+    // annotations remain. It stays after saving (with a saved
+    // note) so the record HTML / PDF / Markdown exports remain
+    // reachable; hiding the whole box on save stranded them
+    // (reported 2026-12-23). While sharing, saving is not
+    // offered: the meeting is still going.
+    // Always-present box (0.5.5): state changes are shown by
+    // wording and enable/disable, never by the box appearing,
+    // so the layout does not jump.
+    const ended = !state.sharing && archive.objectCount > 0;
+    archiveSaveBox.hidden = false;
+    archiveSaveTitle.textContent = state.sharing
+      ? '会議中（注釈 ' + archive.objectCount + ' 件）'
+      : archive.objectCount === 0
+        ? '注釈なし'
+        : archive.interrupted
+          ? '前回が途中で終了（注釈 ' + archive.objectCount + ' 件）'
+          : archiveUnsaved
+            ? '未保存（注釈 ' + archive.objectCount + ' 件）'
+            : '保存済み（注釈 ' + archive.objectCount + ' 件）';
+    archiveSaveNote.textContent = ended
+      ? '再開・保存・破棄を選べます'
+      : '';
+    archiveSaveNote.title = archive.interrupted
+      ? '共有していたタブやウィンドウが閉じた、または拡張が' +
+        '再起動したため、停止の操作なしに終わりました。' +
+        '前回のページを開いて「再開する」を押すと注釈を' +
+        '引き継いで続けられます。選ばずに新しい共有を始めた' +
+        '場合も、前回の注釈は引き継がれません。'
+      : '保存すると画面・注釈・参加者の一覧を含む保存ファイルが' +
+        'ダウンロードされ、次回読み込んで再開できます。' +
+        '選ばずに新しい共有を始めた場合は引き継がれません。';
+    const saveReason = state.sharing
+      ? '会議中は保存できません。共有を停止すると保存できます'
+      : archive.objectCount === 0
+        ? '注釈が無いため、保存するものはありません' : '';
+    for (const [btn, what] of [
+      [saveArchiveButton, '画面・注釈・参加者の一覧を保存します'],
+      [exportRecordButton, '記録HTMLを書き出します'],
+      [exportPdfButton, '記録を開き、印刷ダイアログからPDFに保存します'],
+      [exportMarkdownButton, '注釈をMarkdownで書き出します'],
+      [resumeSessionButton, '前回のページを開いた状態で押すと、注釈を引き継いで共有を再開します'],
+      [discardSessionButton, '注釈を保存せずに消します'],
+    ]) {
+      btn.disabled = !ended;
+      btn.title = ended ? what : saveReason;
+    }
+    clearCarriedButton.disabled = !archive.carriedCount;
+    clearCarriedButton.title = archive.carriedCount
+      ? '前回以前から引き継いだ注釈をまとめて消します'
+      : '引き継いだ注釈が無いため、消すものはありません';
+    updateNextStep();
+    showResolvedCheckbox.checked = archive.showResolved !== false;
+    renderAnnotationList();
+  }
+
+  saveArchiveButton.addEventListener('click', async () => {
+    try {
+      const { archive, archiveRev } = await fetchArchive();
+      downloadBlob(
+        new Blob([JSON.stringify(archive, null, 2)],
+          { type: 'application/json' }),
+        window.MPArchive.archiveFilename(archive, 'json'));
+      const res = await chrome.runtime.sendMessage(
+        { type: 'mark-archive-saved', archiveRev });
+      // Apply the response state directly instead of relying only
+      // on the port broadcast: if that broadcast is missed (relay
+      // port dropped / worker restarted), archiveUnsaved stayed
+      // true and the close warning appeared even after saving
+      // (real-device report 2026-12-23).
+      if (res && res.state) renderArchive(res.state);
+      else if (!res || res.saved !== false) archiveUnsaved = false;
+      archiveStatus.textContent = res && res.saved === false
+        ? '保存中に注釈が変わりました。もう一度保存してください'
+        : '保存しました';
+    } catch (e) {
+      archiveStatus.textContent =
+        '保存できませんでした: ' + (e && e.message || e);
+    }
+  });
+
+  resumeSessionButton.addEventListener('click', async () => {
+    resumeSessionButton.disabled = true;
+    try {
+      const res = await chrome.runtime.sendMessage(
+        { type: 'resume-ended-session' });
+      if (res && res.ok) {
+        archiveStatus.textContent =
+          '会議を再開しました。注釈 ' + res.restoredCount +
+          ' 件を引き継いでいます（「前回以前」の印が付きます）。' +
+          (res.skippedPages && res.skippedPages.length
+            ? '開かれていないページ（' + res.skippedPages.join('、') +
+              '）の注釈は一覧に残しています。'
+            : '');
+        if (res.state) {
+          renderSharedTabs(res.state);
+          renderArchive(res.state);
+        }
+      } else {
+        archiveStatus.textContent =
+          (res && res.error) || '再開できませんでした。';
+      }
+    } catch (e) {
+      archiveStatus.textContent =
+        '再開できませんでした: ' + (e && e.message || e);
+    }
+    resumeSessionButton.disabled = false;
+  });
+
+  let armedDiscardSession = false;
+  let armedDiscardSessionTimer = null;
+  discardSessionButton.addEventListener('click', async () => {
+    if (!armedDiscardSession) {
+      armedDiscardSession = true;
+      window.MPIcons.setButton(discardSessionButton, 'delete',
+        '本当に保存せずに破棄？');
+      discardSessionButton.classList.add('armed');
+      archiveStatus.textContent =
+        '残っている注釈を保存せずに消します。もう一度押すと破棄します。';
+      clearTimeout(armedDiscardSessionTimer);
+      armedDiscardSessionTimer = setTimeout(() => {
+        armedDiscardSession = false;
+        window.MPIcons.setButton(discardSessionButton, 'delete',
+          '保存せずに破棄する');
+        discardSessionButton.classList.remove('armed');
+      }, 3000);
+      return;
+    }
+    clearTimeout(armedDiscardSessionTimer);
+    armedDiscardSession = false;
+    window.MPIcons.setButton(discardSessionButton, 'delete',
+      '保存せずに破棄する');
+    discardSessionButton.classList.remove('armed');
+    try {
+      const res = await chrome.runtime.sendMessage(
+        { type: 'discard-ended-session' });
+      archiveStatus.textContent = res && res.ok
+        ? '前回の注釈を破棄しました。次の会議はまっさらな状態で始められます。'
+        : '破棄できませんでした: ' + ((res && res.error) || '不明');
+      if (res && res.state) {
+        renderSharedTabs(res.state);
+        renderArchive(res.state);
+      }
+    } catch (e) {
+      archiveStatus.textContent =
+        '破棄できませんでした: ' + (e && e.message || e);
+    }
+  });
+
+  exportRecordButton.addEventListener('click', async () => {
+    try {
+      const { archive } = await fetchArchive();
+      downloadBlob(
+        new Blob([window.MPArchive.buildRecordHtml(archive)],
+          { type: 'text/html' }),
+        window.MPArchive.archiveFilename(archive, 'html'));
+      archiveStatus.textContent =
+        '記録HTMLを書き出しました。ブラウザでそのまま開けます。';
+    } catch (e) {
+      archiveStatus.textContent =
+        '書き出せませんでした: ' + (e && e.message || e);
+    }
+  });
+
+  exportPdfButton.addEventListener('click', async () => {
+    try {
+      const { archive } = await fetchArchive();
+      const html = window.MPArchive.buildRecordHtml(archive,
+        { autoPrint: true });
+      const url = URL.createObjectURL(
+        new Blob([html], { type: 'text/html' }));
+      const win = window.open(url, '_blank');
+      if (win) {
+        // The record's inline auto-print script is blocked here:
+        // a blob opened from an extension page inherits the
+        // extension CSP (script-src 'self'), unlike the participant
+        // page's https origin where it runs. Call print() from the
+        // opener instead (same-origin blob), once it has loaded.
+        let printed = false;
+        const tryPrint = () => {
+          if (printed || win.closed) return;
+          try {
+            if (win.document.readyState !== 'complete') return;
+            printed = true;
+            win.focus();
+            win.print();
+            archiveStatus.textContent =
+              '記録を開きました。印刷ダイアログで「PDFに保存」を' +
+              '選んでください。';
+          } catch (e) { /* user can print manually with Ctrl+P */ }
+        };
+        const timer = setInterval(() => {
+          tryPrint();
+          if (printed || win.closed) clearInterval(timer);
+        }, 200);
+        setTimeout(() => clearInterval(timer), 10000);
+        tryPrint();
+      }
+      if (!win) {
+        downloadBlob(new Blob([html], { type: 'text/html' }),
+          window.MPArchive.archiveFilename(archive, 'html'));
+        archiveStatus.textContent =
+          '新しいタブを開けなかったため、記録HTMLをダウンロード' +
+          'しました。開いて印刷ダイアログからPDFに保存できます。';
+      } else {
+        archiveStatus.textContent =
+          '記録を開きました。印刷ダイアログで「PDFに保存」を' +
+          '選んでください。';
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      archiveStatus.textContent =
+        'PDF用の記録を開けませんでした: ' + (e && e.message || e);
+    }
+  });
+
+  exportMarkdownButton.addEventListener('click', async () => {
+    try {
+      const { archive } = await fetchArchive();
+      downloadBlob(
+        new Blob([window.MPArchive.buildMarkdown(archive)],
+          { type: 'text/markdown' }),
+        window.MPArchive.archiveFilename(archive, 'md'));
+      archiveStatus.textContent =
+        'Markdownの議事メモを書き出しました。';
+    } catch (e) {
+      archiveStatus.textContent =
+        '書き出せませんでした: ' + (e && e.message || e);
+    }
+  });
+
+  importArchiveInput.addEventListener('change', async () => {
+    const file = importArchiveInput.files && importArchiveInput.files[0];
+    importArchiveInput.value = '';
+    if (!file) return;
+    try {
+      const archive = JSON.parse(await file.text());
+      const check = window.MPArchive.validateArchive(archive);
+      if (!check.ok) throw new Error(check.error);
+      const res = await chrome.runtime.sendMessage({
+        type: 'import-archive', archive,
+      });
+      if (!res || !res.ok) {
+        throw new Error((res && res.error) || '読み込めませんでした。');
+      }
+      let text = res.restoredCount
+        ? '注釈 ' + res.restoredCount + ' 件を「' +
+          res.restoredPages.join('」「') + '」へ復元しました。' +
+          '「前回以前」の印が付いています。'
+        : '復元できる注釈がありませんでした。';
+      if (res.skippedPages && res.skippedPages.length) {
+        text += ' 次のページは開かれていないため復元していません: ' +
+          res.skippedPages.join('、') +
+          '。対象ページを開いてから、もう一度読み込んでください。';
+      }
+      archiveStatus.textContent = text;
+    } catch (e) {
+      archiveStatus.textContent =
+        '読み込めませんでした: ' + (e && e.message || e);
+    }
+  });
+
+  clearCarriedButton.addEventListener('click', async () => {
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: 'clear-carried-objects',
+      });
+      archiveStatus.textContent = res && res.ok
+        ? '引き継いだ注釈 ' + res.removed + ' 件を消しました。'
+        : '消せませんでした。';
+    } catch (e) {
+      archiveStatus.textContent =
+        '消せませんでした: ' + (e && e.message || e);
+    }
+  });
+
+  showResolvedCheckbox.addEventListener('change', async () => {
+    try {
+      await chrome.runtime.sendMessage({
+        type: 'set-show-resolved', show: showResolvedCheckbox.checked,
+      });
+    } catch (e) { /* state broadcast resyncs */ }
+  });
+
+  // Unsaved annotations live only in the background worker's memory;
+  // warn before this page closes so the save is not forgotten.
+  window.addEventListener('beforeunload', (event) => {
+    if (!archiveUnsaved) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+
+  function connectBackground() {
+    port = chrome.runtime.connect({ name: 'host-relay' });
+    port.onMessage.addListener((msg) => {
+      if (!msg) return;
+      if (msg.type === 'remote-send') {
+        const peer = peers.get(msg.peerId);
+        if (peer) sendToPeer(peer, msg.msg);
+      } else if (msg.type === 'meeting-ended') {
+        // The whole meeting ended: close every participant channel
+        // from that meeting and invalidate the join code, so nobody
+        // silently rejoins the next meeting. Peers/acceptance
+        // created after the end (explicitly for the next meeting)
+        // are left alone. The sharing-ended message itself already
+        // travelled over each channel just before this.
+        endPeersForMeetingEnd(msg.endedAt || Date.now());
+      } else if (msg.type === 'remote-leave') {
+        const peer = peers.get(msg.peerId);
+        if (peer) {
+          peer.voluntaryLeave = true;
+          setPeerStatus(peer, 'closed', '退席しました');
+          setTimeout(() => {
+            try { if (peer.dc) peer.dc.close(); } catch (e) {}
+            try { peer.pc.close(); } catch (e) {}
+          }, 300);
+        }
+      } else if (msg.type === 'invite-link-request') {
+        // Asked from the sharing indicator on the shared page:
+        // open acceptance if needed, wait briefly for the Pusher
+        // subscription, and return the link to that page so the
+        // host can copy it without leaving the shared window.
+        (async () => {
+          let link = buildInviteLink();
+          if (!link) {
+            await openAcceptance();
+            const deadline = Date.now() + 10000;
+            while (Date.now() < deadline) {
+              link = buildInviteLink();
+              if (link && acceptance && acceptance.diag.subscribed) break;
+              if (!acceptance) break;
+              await new Promise((r) => setTimeout(r, 250));
+            }
+            link = buildInviteLink();
+          }
+          notifyBackground({
+            type: 'invite-link-result',
+            tabId: msg.tabId,
+            link: link || null,
+            error: link ? null
+              : (pusherConfigComplete
+                ? '受付を開けませんでした。受付画面の状態を' +
+                  '確認して、もう一度お試しください。'
+                : window.MPPusherSignaling.CONFIG_INCOMPLETE_MESSAGE),
+          });
+        })();
+      } else if (msg.type === 'remote-peer-info') {
+        const peer = peers.get(msg.peerId);
+        if (peer && msg.name) {
+          peer.name = msg.name;
+          renderPeer(peer);
+        }
+      } else if (msg.type === 'state') {
+        const s = msg.state;
+        nameEntryMode = s.settings && s.settings.nameEntryMode || null;
+        for (const input of nameEntryModeInputs) {
+          input.checked = input.value === nameEntryMode;
+          input.disabled = !nameEntryMode;
+        }
+        renderSharedTabs(s);
+        renderArchive(s);
+        renderShareableTabs();
+        renderPresence(s.presenceEvents);
+        renderParticipantRoster(s.participants);
+        const captureDiag = document.getElementById('capture-diagnostic');
+        if (captureDiag && s.captureStats) {
+          const st = s.captureStats;
+          const notPresenting = {
+            'window-unfocused': 'ウィンドウにフォーカスが無いため停止中',
+            'window-minimized': 'ウィンドウが最小化されているため停止中',
+            'tab-not-active': '別のタブを表示しているため停止中',
+            'unshared-page': '共有していないページを表示しているため停止中',
+            'no-shared-tab': '共有タブが無いため停止中',
+          }[st.notPresentingReason];
+          const reason = {
+            'not-presenting': notPresenting ||
+              '共有タブを表示していないため停止中',
+            split: '分割表示のため停止中',
+            mismatch: 'スクロール直後のずれで一時停止中',
+            'snapshot-timeout': '注釈の取得待ちで一時停止中',
+            error: '取り込みエラーで一時停止中',
+          }[st.pausedReason] || '取り込み中';
+          captureDiag.textContent = '画面の取り込み: ' + reason +
+            '／送信 ' + (st.sent || 0) + '回' +
+            '／見送り ' + ((st.droppedMismatch || 0) +
+              (st.droppedSnapshotTimeout || 0)) + '回' +
+            '／修復して送信 ' + (st.repairedMismatch || 0) + '回' +
+            '／連続見送り ' + (st.consecutiveDrops || 0) + '回' +
+            '／直近のずれ率 ' +
+              Math.round((st.lastMismatchRatio || 0) * 100) + '%' +
+            '／最終送信 ' + (st.lastSentAt
+              ? new Date(st.lastSentAt).toLocaleTimeString('ja-JP')
+              : 'まだ') +
+            '／直近の取り込み ' + (st.lastCaptureMs != null
+              ? st.lastCaptureMs + 'ms' : 'まだ') +
+            '／固まり復旧 ' + (st.watchdogResets || 0) + '回' +
+            '／差し引き時間切れ ' + (st.subtractTimeouts || 0) + '回';
+        }
+        captureWarning.hidden = false;
+        captureWarning.textContent = s.captureWarning
+          ? '⚠ 分割表示中は画面を送れません' : '';
+        captureWarning.title = s.captureWarning || '';
+        if (s.sharing) {
+          setHostStatus('● 共有中（' +
+            (s.sharedTabCount != null ? s.sharedTabCount
+              : s.pages.filter((p) => p.shared).length) +
+            'タブ・注釈 ' + s.objectCount + ' 件）',
+            '参加コードを参加者へ伝えてください');
+        } else if (s.archive && s.archive.interrupted &&
+            s.archive.objectCount) {
+          setHostStatus('前回が途中で終了（注釈 ' +
+            s.archive.objectCount + ' 件）',
+            '4.で再開・保存・破棄を選べます。選ばずに新しい共有を' +
+            '始めても、前回の注釈は引き継がれません');
+        } else if (s.pages && s.pages.length) {
+          setHostStatus('共有は終了（注釈 ' + s.objectCount + ' 件）',
+            '共有を止めたタブと注釈は下の一覧に残っています');
+        } else {
+          setHostStatus('未共有',
+            '共有したいタブで拡張アイコンから「共有開始」を' +
+            '押してください（接続だけ先に済ませることもできます）');
+        }
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      // The relay to the background is gone (extension reload or
+      // worker death). The data channels in this page would
+      // otherwise keep participants looking connected to a stale
+      // image, so end them explicitly. If this page's extension
+      // context is still alive (worker restart), reconnect so the
+      // restored leftover and its resume/save/discard choice show
+      // here without a manual reload; after an extension reload
+      // the context is invalid and only a reload can revive it.
+      endAllPeers('interrupted');
+      port = null;
+      let contextAlive = false;
+      try { contextAlive = !!(chrome.runtime && chrome.runtime.id); }
+      catch (e) { contextAlive = false; }
+      if (contextAlive && !pageGoingAway) {
+        setHostStatus('拡張との接続が切れました。再接続しています…');
+        setTimeout(connectBackground, 1000);
+      } else {
+        setHostStatus('拡張との接続が切れました。このページを再読み込みしてください。');
+      }
+    });
+  }
+
+  // Tell every connected participant the meeting is over, then
+  // close the channels. Used when this page itself goes away
+  // (closed/reloaded) or loses the background relay, so remote
+  // participants land on the ended display at once instead of
+  // waiting out a silent disconnect.
+  function closePeerTransport(peer, delayMs) {
+    const close = () => {
+      try { if (peer.dc) peer.dc.close(); } catch (e) {}
+      try { peer.pc.close(); } catch (e) {}
+    };
+    if (delayMs) setTimeout(close, delayMs);
+    else close();
+    if (peer.heartbeatTimer) clearInterval(peer.heartbeatTimer);
+    peer.heartbeatTimer = null;
+    clearPeerConnectWatch(peer);
+  }
+
+  // Whole-meeting end (background stopSharing): the participant
+  // already received sharing-ended over the channel; now actually
+  // close it (a short delay lets that message flush) and close
+  // acceptance so the old code dies with the meeting. Rejoining
+  // the next meeting takes a fresh code / manual exchange. This
+  // is not the unexpected-drop path: a peer merely marked
+  // disconnected during a meeting keeps its channel and revives.
+  function endPeersForMeetingEnd(endedAt) {
+    for (const peer of peers.values()) {
+      if (peer.createdAt > endedAt) continue; // next meeting's peer
+      if (peer.status === 'closed' && !peer.meetingEnded) {
+        // Already left / was cut by hand: keep that record, but
+        // make sure no transport lingers.
+        closePeerTransport(peer, 0);
+        continue;
+      }
+      peer.meetingEnded = true;
+      setPeerStatus(peer, 'closed',
+        '会議が終了したため切断しました。再参加には新しい' +
+        '参加コードが必要です。');
+      closePeerTransport(peer, 300);
+    }
+    if (acceptance && acceptance.openedAt <= endedAt) {
+      closeAcceptance('meeting-ended');
+      pusherStatusHoldUntil = Date.now() + 60000;
+      pusherStatus.textContent =
+        '会議終了のため受付を閉じました（旧コードは無効）。' +
+        '次回は「受付を開く」で新しいコードを発行してください。';
+      renderAcceptance();
+    }
+    updateNextStep();
+  }
+
+  function endAllPeers(reason) {
+    for (const peer of peers.values()) {
+      if (peer.status !== 'closed') {
+        peer.meetingEnded = true;
+        try {
+          if (peer.dc && peer.dc.readyState === 'open') {
+            peer.send({ type: 'sharing-ended', reason });
+          }
+        } catch (e) { /* channel already gone */ }
+        setPeerStatus(peer, 'closed',
+          '会議が終了したため切断しました。再参加には新しい' +
+          '参加コードが必要です。');
+      }
+      closePeerTransport(peer, 0);
+    }
+    if (acceptance) closeAcceptance('closed');
+  }
+  let pageGoingAway = false;
+  window.addEventListener('pagehide', () => {
+    pageGoingAway = true;
+    endAllPeers('host-page-closed');
+  });
+
+  function notifyBackground(msg) {
+    if (port) {
+      try { port.postMessage(msg); } catch (e) { /* page closing */ }
+    }
+  }
+
+  for (const input of nameEntryModeInputs) {
+    input.disabled = true;
+    input.addEventListener('change', async () => {
+      if (!input.checked) return;
+      // Optimistic: offers created right after the change already use
+      // the new mode; the background broadcast confirms it.
+      nameEntryMode = input.value;
+      try {
+        await chrome.runtime.sendMessage({
+          type: 'set-name-entry-mode', mode: input.value,
+        });
+      } catch (e) { /* background will resync on reconnect */ }
+    });
+  }
+
+  // Screenshots are downscaled/recompressed before they enter the data
+  // channel; frames are dropped while the channel is backed up so latency
+  // stays bounded. The local participant page still gets the original.
+  const downscaleCanvas = document.createElement('canvas');
+  async function shrinkScreenshot(dataUrl) {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+    const scale = Math.min(1, SCREENSHOT_MAX_WIDTH / img.naturalWidth);
+    downscaleCanvas.width = Math.round(img.naturalWidth * scale);
+    downscaleCanvas.height = Math.round(img.naturalHeight * scale);
+    downscaleCanvas.getContext('2d')
+      .drawImage(img, 0, 0, downscaleCanvas.width, downscaleCanvas.height);
+    return downscaleCanvas.toDataURL('image/jpeg', SCREENSHOT_JPEG_QUALITY);
+  }
+
+  // One shrink per frame, shared by every peer: with several
+  // participants the same image used to be decoded, scaled and
+  // re-encoded once per participant on the host PC.
+  let shrinkCacheSeq = null;
+  let shrinkCachePromise = null;
+  function shrinkFrame(msg) {
+    if (typeof msg.frameSeq === 'number' &&
+        shrinkCacheSeq === msg.frameSeq && shrinkCachePromise) {
+      return shrinkCachePromise;
+    }
+    shrinkCacheSeq = typeof msg.frameSeq === 'number'
+      ? msg.frameSeq : null;
+    shrinkCachePromise = shrinkScreenshot(msg.dataUrl);
+    return shrinkCachePromise;
+  }
+
+  async function sendToPeer(peer, msg) {
+    if (!peer.dc || peer.dc.readyState !== 'open') return;
+    if (msg.type === 'screenshot') {
+      if (peer.shrinking || peer.dc.bufferedAmount > BACKPRESSURE_LIMIT) {
+        // Keep only the newest frame for when the channel drains:
+        // dropping it outright left a participant on an older image
+        // after a scroll ended while their channel was backed up,
+        // with nothing newer ever coming on a static page.
+        peer.pendingScreenshot = msg;
+        return;
+      }
+      peer.shrinking = true;
+      try {
+        const dataUrl = await shrinkFrame(msg);
+        if (peer.dc.readyState === 'open' &&
+            peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
+          peer.send({ ...msg, dataUrl });
+          if (peer.pendingScreenshot === msg) {
+            peer.pendingScreenshot = null;
+          }
+        } else if (peer.dc.readyState === 'open') {
+          peer.pendingScreenshot = msg;
+        }
+      } catch (e) { /* drop the frame */ } finally {
+        peer.shrinking = false;
+      }
+      return;
+    }
+    peer.send(msg);
+  }
+
+  // Flush backed-up latest frames once their channels drain.
+  setInterval(() => {
+    for (const peer of peers.values()) {
+      if (peer.pendingScreenshot && !peer.shrinking &&
+          peer.dc && peer.dc.readyState === 'open' &&
+          peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
+        const msg = peer.pendingScreenshot;
+        peer.pendingScreenshot = null;
+        sendToPeer(peer, msg);
+      }
+    }
+  }, 400);
+
+  function setPeerStatus(peer, status, text) {
+    peer.status = status;
+    peer.statusText = text;
+    renderPeer(peer);
+    notifyBackground({
+      type: 'remote-peer-status',
+      peerId: peer.id,
+      status,
+      name: peer.name || null,
+      method: peer.method,
+    });
+  }
+
+  function renderPeer(peer) {
+    peer.titleEl.textContent =
+      '参加者 ' + peer.seq + (peer.name ? '（' + peer.name + '）' : '') +
+      '［' + (peer.method === 'pusher'
+        ? '参加コード' : '接続コード手渡し方式（予備）') + '］';
+    peer.statusEl.textContent = '状態: ' + peer.statusText;
+    peer.statusEl.classList.toggle('connected', peer.status === 'connected');
+    if (peer.diagEl) {
+      peer.diagEl.hidden = !peer.diagText;
+      peer.diagEl.textContent = peer.diagText
+        ? '情報: ' + peer.diagText : '';
+    }
+    if (peer.connectButton) {
+      peer.connectButton.disabled = peer.status !== 'waiting-offer';
+    }
+    peer.disconnectButton.disabled =
+      peer.status === 'closed' || peer.status === 'disconnected';
+  }
+
+  // A stuck ICE check used to show "接続中…" forever on both sides.
+  // Show the stage (states, candidate kinds, selected pair; no IP
+  // addresses) and give up with a next action after a bounded wait.
+  const CONNECT_TIMEOUT_MS = 25000;
+  async function updatePeerDiagnostic(peer) {
+    try {
+      peer.diagText =
+        await window.MPWebRTC.connectionDiagnostic(peer.pc, peer.dc);
+    } catch (e) { /* keep previous */ }
+    if (peer.titleEl) renderPeer(peer);
+  }
+  function clearPeerConnectWatch(peer) {
+    if (peer.connectTimer != null) {
+      clearTimeout(peer.connectTimer);
+      peer.connectTimer = null;
+    }
+    if (peer.diagTimer != null) {
+      clearInterval(peer.diagTimer);
+      peer.diagTimer = null;
+    }
+  }
+  function startPeerConnectWatch(peer) {
+    if (peer.connectTimer != null) return;
+    updatePeerDiagnostic(peer);
+    peer.diagTimer = setInterval(() => updatePeerDiagnostic(peer), 2000);
+    peer.connectTimer = setTimeout(async () => {
+      peer.connectTimer = null;
+      if (peer.dc && peer.dc.readyState === 'open') return;
+      await updatePeerDiagnostic(peer);
+      clearPeerConnectWatch(peer);
+      setPeerStatus(peer, 'disconnected',
+        '直接接続を確立できませんでした（接続情報の交換は完了し、' +
+        'ブラウザ同士の直接通信の段階で止まりました）。' +
+        '同じネットワークにつながっているか、VPNやファイアウォールが' +
+        '端末同士の通信を止めていないか確認して、参加者に新しい' +
+        '招待リンクで入り直してもらってください。' +
+        '下の「困ったときの情報」も確認してください。');
+      notifyBackground({ type: 'remote-close', peerId: peer.id });
+      try { peer.pc.close(); } catch (e) { /* already closed */ }
+    }, CONNECT_TIMEOUT_MS);
+  }
+
+  function createPeer(method, presetName) {
+    const seq = ++peerSeq;
+    const id = 'remote-' + seq + '-' + Math.random().toString(36).slice(2, 8);
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    // The participant creates the offer and the data channel. A public
+    // https participant page only gets mDNS (.local) candidates, while
+    // this extension page gets real IP candidates. The ICE controlling
+    // side nominates the candidate pair, so the participant (which can
+    // reach the host's IP candidates) must be the controlling side;
+    // with the host controlling, checks succeeded on the participant
+    // side but no pair was ever nominated and DTLS never started.
+    const peer = {
+      id, seq, pc, dc: null, method,
+      name: presetName || null,
+      status: 'creating',
+      statusText: '参加者の接続情報を待っています…',
+      shrinking: false,
+      lastSeenAt: null,
+      voluntaryLeave: false,
+      meetingEnded: false,
+      createdAt: Date.now(),
+      heartbeatTimer: null,
+      send: window.MPWebRTC.createSender((text) => {
+        if (peer.dc && peer.dc.readyState === 'open') peer.dc.send(text);
+      }),
+    };
+    peers.set(id, peer);
+    buildPeerCard(peer);
+
+    // A peer marked disconnected for heartbeat silence (hidden tab
+    // timers throttled) or a transient ICE drop may still hold an
+    // open data channel. When it speaks again, revive it: tell the
+    // background the peer is back and ask the participant to say
+    // hello again so presence/viewing are re-registered and the
+    // screen re-syncs, instead of stranding a live participant
+    // whose messages the background no longer routes.
+    const revivePeer = () => {
+      if (peer.status !== 'disconnected' || peer.voluntaryLeave ||
+          peer.meetingEnded ||
+          !peer.dc || peer.dc.readyState !== 'open') {
+        return false;
+      }
+      peer.lastSeenAt = Date.now();
+      setPeerStatus(peer, 'connected', '接続中');
+      notifyBackground({ type: 'remote-open', peerId: id });
+      startHeartbeatWatch();
+      try { peer.send({ type: 'rehello-request' }); } catch (e) {}
+      return true;
+    };
+    const receive = window.MPWebRTC.createReceiver((msg) => {
+      if (peer.meetingEnded || peer.status === 'closed') return;
+      peer.lastSeenAt = Date.now();
+      revivePeer();
+      notifyBackground({ type: 'remote-message', peerId: id, msg });
+    });
+    pc.addEventListener('datachannel', (e) => {
+      peer.dc = e.channel;
+      peer.dc.addEventListener('message', (ev) => receive(ev.data));
+      peer.dc.addEventListener('open', onDcOpen);
+      peer.dc.addEventListener('close', onGone);
+      updatePeerDiagnostic(peer);
+    });
+    const startHeartbeatWatch = () => {
+      // Participants heartbeat every 2 seconds. Seven seconds of
+      // silence means the browser/tab closed or the network dropped
+      // without a leave message; report 切断 then instead of
+      // waiting only for WebRTC ICE timers. A voluntary leave sets
+      // voluntaryLeave first and is reported as 退席. Silence can
+      // also be a hidden tab's throttled timers, so this is a
+      // report, not a teardown: the channel stays open and
+      // revivePeer brings the participant back when it speaks.
+      clearInterval(peer.heartbeatTimer);
+      peer.heartbeatTimer = setInterval(() => {
+        if (peer.status !== 'connected' || peer.voluntaryLeave ||
+            peer.meetingEnded) return;
+        if (peer.lastSeenAt && Date.now() - peer.lastSeenAt > 7000) {
+          onGone();
+        }
+      }, 1000);
+    };
+    const onDcOpen = () => {
+      if (peer.meetingEnded || peer.status === 'closed') {
+        closePeerTransport(peer, 0);
+        return;
+      }
+      clearPeerConnectWatch(peer);
+      peer.lastSeenAt = Date.now();
+      updatePeerDiagnostic(peer);
+      setPeerStatus(peer, 'connected', '接続中');
+      notifyBackground({ type: 'remote-open', peerId: id });
+      startHeartbeatWatch();
+    };
+    const onGone = () => {
+      if (peer.status === 'closed') return;
+      clearPeerConnectWatch(peer);
+      clearInterval(peer.heartbeatTimer);
+      peer.heartbeatTimer = null;
+      updatePeerDiagnostic(peer);
+      if (peer.meetingEnded) {
+        setPeerStatus(peer, 'closed',
+          '会議が終了したため切断しました。再参加には新しい' +
+          '参加コードが必要です。');
+        return;
+      }
+      if (peer.voluntaryLeave) {
+        setPeerStatus(peer, 'closed', '退席しました');
+        notifyBackground({
+          type: 'remote-close', peerId: id, reason: 'left',
+        });
+        return;
+      }
+      setPeerStatus(peer, 'disconnected',
+        '切断されました（ブラウザやタブを閉じたか、ネットワーク' +
+        '切断の可能性があります）。参加者の画面が戻れば自動で' +
+        '再接続します。戻らない場合は、新しい招待コードを作って' +
+        '参加者へ送り直してください。');
+      notifyBackground({
+        type: 'remote-close', peerId: id, reason: 'disconnected',
+      });
+    };
+    pc.addEventListener('connectionstatechange', () => {
+      updatePeerDiagnostic(peer);
+      if (pc.connectionState === 'failed' ||
+          pc.connectionState === 'closed') {
+        onGone();
+      } else if (pc.connectionState === 'connected') {
+        // ICE 'disconnected' is often transient (Wi-Fi roam, brief
+        // network loss) and recovers on its own; only failed/closed
+        // end the peer above. A recovered connection revives a peer
+        // that heartbeat silence had marked disconnected.
+        revivePeer();
+      } else if (pc.connectionState === 'connecting' &&
+                 peer.status === 'waiting-offer') {
+        setPeerStatus(peer, 'connecting',
+          '参加者の応答を受け付けました。直接接続を確立しています…');
+        startPeerConnectWatch(peer);
+      }
+    });
+    pc.addEventListener('iceconnectionstatechange', () => {
+      updatePeerDiagnostic(peer);
+    });
+
+    return peer;
+  }
+
+  async function makeAnswerCode(peer, offerDesc) {
+    await peer.pc.setRemoteDescription(offerDesc);
+    await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+    await window.MPWebRTC.waitIceComplete(peer.pc, 10000);
+    return window.MPWebRTC.encodeCode(peer.pc.localDescription);
+  }
+
+  function createInvite() {
+    const peer = createPeer('manual');
+    setPeerStatus(peer, 'waiting-offer',
+      'コード待ち（参加者が作った招待コードを貼ってください）');
+    return peer;
+  }
+
+  async function acceptOfferCode(peer, code) {
+    const desc = await window.MPWebRTC.decodeCode(code);
+    if (desc.type !== 'offer') {
+      throw new Error('これは招待コードではありません（参加者ページが出したコードを貼ってください）');
+    }
+    const answerCode = await makeAnswerCode(peer, desc);
+    setPeerStatus(peer, 'connecting',
+      '返信コードを作りました。参加者へ送り返してください。' +
+      '直接接続を確立しています…');
+    startPeerConnectWatch(peer);
+    return answerCode;
+  }
+
+  async function acceptOffer(peer) {
+    const code = peer.inviteEl.value.trim();
+    if (!code) return;
+    if (peer.meetingEnded || peer.status === 'closed') {
+      setPeerStatus(peer, 'closed',
+        'この枠は会議終了で閉じました。「参加者を受け付ける枠を' +
+        '作る」で新しい枠を作ってください。');
+      return;
+    }
+    try {
+      // Accepting the participant's invite code here is the host's
+      // approval to join.
+      peer.answerEl.value = await acceptOfferCode(peer, code);
+    } catch (e) {
+      setPeerStatus(peer, 'waiting-offer',
+        'コード待ち（招待コードを受け付けられませんでした: ' +
+        (e && e.message || e) + '）');
+    }
+  }
+
+
+  // Copy with a verified result. navigator.clipboard can reject when
+  // the page is not focused or permission is denied, and the old code
+  // swallowed that, so "コピーしました" could show without copying.
+  // Returns true only when a copy actually happened.
+  async function copyTextVerified(text, selectFallback) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      throw new Error('clipboard unavailable');
+    } catch (e) {
+      if (selectFallback) selectFallback();
+      try {
+        return document.execCommand('copy');
+      } catch (e2) {
+        return false;
+      }
+    }
+  }
+  function flashCopyResult(button, ok, originalLabel) {
+    const icon = button.dataset.icon || 'copy';
+    window.MPIcons.setButton(button, ok ? 'check' : icon,
+      ok ? 'コピーしました' : 'コピーできませんでした');
+    setTimeout(() => {
+      window.MPIcons.setButton(button, icon, originalLabel);
+    }, 3000);
+  }
+
+  function buildPeerCard(peer) {
+    const card = document.createElement('section');
+    card.className = 'peer';
+    card.dataset.peerId = peer.id;
+
+    const title = document.createElement('h2');
+    const status = document.createElement('p');
+    status.className = 'peer-status';
+    const diag = document.createElement('p');
+    diag.className = 'note peer-diagnostic';
+    diag.hidden = true;
+
+    const inviteLabel = document.createElement('label');
+    inviteLabel.textContent = '招待コード（参加者から受け取って貼る）';
+    const invite = document.createElement('textarea');
+    invite.rows = 3;
+    invite.placeholder = 'MP1. で始まるコードを貼ってください';
+    invite.className = 'invite-code';
+
+    const answerLabel = document.createElement('label');
+    answerLabel.textContent = '返信コード（参加者へ送り返す）';
+    const answer = document.createElement('textarea');
+    answer.rows = 3;
+    answer.className = 'answer-code';
+    answer.readOnly = true;
+
+    const row = document.createElement('div');
+    row.className = 'row';
+    const copyButton = document.createElement('button');
+      copyButton.className = 'outlined';
+    window.MPIcons.setButton(copyButton, 'copy', '返信コードをコピー');
+    copyButton.title = '返信コードをコピーします';
+    copyButton.addEventListener('click', async () => {
+      const ok = await copyTextVerified(answer.value, () => answer.select());
+      flashCopyResult(copyButton, ok, '返信コードをコピー');
+      if (!ok) {
+        answer.focus();
+        answer.select();
+        setPeerStatus(peer, peer.status,
+          'コピーできませんでした。選択した返信コードを' +
+          'Ctrl+Cでコピーしてください。');
+      }
+    });
+    const connectButton = document.createElement('button');
+      connectButton.className = 'filled';
+    window.MPIcons.setButton(connectButton, 'accept',
+      '返信コードを作る（参加を承認）');
+    connectButton.title = '招待コードを受け付けて返信コードを作ります';
+    connectButton.addEventListener('click', () => acceptOffer(peer));
+    const disconnectButton = document.createElement('button');
+      disconnectButton.className = 'danger-outlined';
+    window.MPIcons.setButton(disconnectButton, 'disconnect', '切断する');
+    disconnectButton.title = 'この参加者との接続を切断します';
+    disconnectButton.addEventListener('click', () => {
+      clearPeerConnectWatch(peer);
+      setPeerStatus(peer, 'closed', '切断しました');
+      notifyBackground({
+        type: 'remote-close', peerId: peer.id, reason: 'disconnected',
+      });
+      try { if (peer.dc) peer.dc.close(); } catch (e) { /* already closed */ }
+      try { peer.pc.close(); } catch (e) { /* already closed */ }
+      renderPeer(peer);
+    });
+    if (peer.method === 'manual') {
+      row.append(copyButton, connectButton, disconnectButton);
+      card.append(title, status, diag, inviteLabel, invite, answerLabel, answer, row);
+      peer.inviteEl = invite;
+      peer.answerEl = answer;
+      peer.connectButton = connectButton;
+    } else {
+      const note = document.createElement('p');
+      note.className = 'note';
+      note.textContent =
+        '参加コードで自動的につながります。';
+      row.append(disconnectButton);
+      card.append(title, status, diag, note, row);
+    }
+    peerList.appendChild(card);
+
+    peer.cardEl = card;
+    peer.titleEl = title;
+    peer.statusEl = status;
+    peer.diagEl = diag;
+    peer.disconnectButton = disconnectButton;
+    renderPeer(peer);
+  }
+
+  // --- Pusher acceptance --------------------------------------------------
+  // Opening acceptance is the first moment anything talks to Pusher.
+  // The code lives 10 minutes; the host can close acceptance or reissue
+  // a fresh code at any time (late joiners use the current code). While
+  // acceptance is closed there is no Pusher client at all, so a code
+  // alone cannot join. The code's short life is the qualification: a
+  // valid join request immediately gets its own peer connection and
+  // offer, without waiting for the host to approve anyone.
+  const PARTICIPANT_PAGE_URL = 'https://masanori-satake.github.io/meeting-pointer/';
+  // The invitation the host can paste to participants as-is. It must
+  // say which page to open and where to type the code; the code alone
+  // is not enough (a participant has no way to know the page exists).
+  // Returns null while no code is issued or the code has expired.
+  function buildInviteLink() {
+    if (!acceptance || acceptance.gate.isExpired()) return null;
+    return PARTICIPANT_PAGE_URL + '?code=' + acceptance.code;
+  }
+
+  function buildInviteText() {
+    if (!acceptance || acceptance.gate.isExpired()) return null;
+    const expiresAt = new Date(acceptance.gate.expiresAt);
+    const hh = String(expiresAt.getHours()).padStart(2, '0');
+    const mm = String(expiresAt.getMinutes()).padStart(2, '0');
+    const remainMin = Math.max(1,
+      Math.ceil((acceptance.gate.expiresAt - Date.now()) / 60000));
+    return '会議の共有画面に参加してください。\n' +
+      '次の招待リンクをChromeで開いてください（コード入力は不要です。' +
+      '拡張のインストールも不要です）:\n' +
+      buildInviteLink() + '\n' +
+      'リンクが開けない場合は、参加者ページ ' + PARTICIPANT_PAGE_URL +
+      ' を開いて、ページ上部の「ネットワーク接続」に6桁コード ' +
+      acceptance.code + ' を入力してください。' +
+      '（URLが開けない環境では、ホストから送られた ' +
+      'participant-standalone.html をChromeで開いてください）。\n' +
+      'コードの有効期限は ' + hh + ':' + mm + ' まで' +
+      '（あと約' + remainMin + '分）です。' +
+      '期限が切れたら、ホストに再発行してもらってください。';
+  }
+
+  function renderInvite() {
+    const text = buildInviteText();
+    copyInviteButton.disabled = !text;
+    if (copyInviteLinkButton) copyInviteLinkButton.disabled = !text;
+    if (Date.now() < inviteStatusHoldUntil) {
+      invitePreview.value = text || '';
+      return;
+    }
+    if (text) {
+      inviteStatus.textContent = '';
+      invitePreview.value = text;
+    } else if (acceptance) {
+      inviteStatus.textContent = 'コード期限切れ（再発行してください）';
+      invitePreview.value = '';
+    } else {
+      inviteStatus.textContent = '';
+      invitePreview.value = '';
+    }
+  }
+
+  // The participant page is hosted at PARTICIPANT_PAGE_URL; the file
+  // download stays as a fallback for environments that cannot open it.
+  async function downloadParticipantPage() {
+    const url = (typeof chrome !== 'undefined' && chrome.runtime &&
+        chrome.runtime.getURL)
+      ? chrome.runtime.getURL('participant-standalone.html')
+      : 'participant-standalone.html';
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error('参加者ページを取得できませんでした (' +
+        response.status + ')');
+    }
+    // The bundled file carries placeholder settings; swap in this
+    // host's current settings so the handed-over file can join.
+    const html = window.MPPusherSignaling.injectConfigIntoStandalone(
+      await response.text(), window.MP_PUSHER_CONFIG);
+    const blob = new Blob([html], { type: 'text/html' });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = 'participant-standalone.html';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+  }
+
+  downloadParticipantButton.addEventListener('click', async () => {
+    try {
+      await downloadParticipantPage();
+      window.MPIcons.setButton(downloadParticipantButton, 'check',
+        'ダウンロードしました（参加者へ送ってください）');
+      setTimeout(() => {
+        window.MPIcons.setButton(downloadParticipantButton, 'download',
+          '参加者ページのファイルをダウンロード');
+      }, 3000);
+    } catch (e) {
+      inviteStatus.textContent =
+        '参加者ページのファイルをダウンロードできませんでした: ' +
+        (e && e.message || e);
+    }
+  });
+  copyInviteButton.addEventListener('click', async () => {
+    const text = buildInviteText();
+    if (!text) return;
+    const ok = await copyTextVerified(
+      text, () => invitePreview.select());
+    flashCopyResult(copyInviteButton, ok, '招待文をコピー');
+    inviteStatusHoldUntil = Date.now() + 10000;
+    inviteStatus.textContent = ok
+      ? '招待文をコピーしました'
+      : 'コピーできませんでした（Ctrl+Cでコピーしてください）';
+    if (!ok) {
+      invitePreview.focus();
+      invitePreview.select();
+    }
+  });
+
+  if (copyInviteLinkButton) {
+    copyInviteLinkButton.addEventListener('click', async () => {
+      const link = buildInviteLink();
+      if (!link) return;
+      const ok = await copyTextVerified(link, () => {
+        invitePreview.value = link;
+        invitePreview.select();
+      });
+      flashCopyResult(copyInviteLinkButton, ok, '招待リンクをコピー');
+      inviteStatusHoldUntil = Date.now() + 10000;
+      inviteStatus.textContent = ok
+        ? '招待リンクをコピーしました（有効期限10分）'
+        : 'コピーできませんでした（Ctrl+Cでコピーしてください）';
+      if (!ok) {
+        invitePreview.value = link;
+        invitePreview.focus();
+        invitePreview.select();
+      }
+    });
+  }
+
+  function pusherDetailText(detail) {
+    if (!detail || typeof detail !== 'object') return String(detail || '');
+    const parts = ['種別=' + (detail.type || 'unknown'),
+      '段階=' + (detail.stage || 'unknown')];
+    if (detail.code != null) parts.push('コード=' + detail.code);
+    if (detail.message) parts.push(detail.message);
+    return parts.join(' / ');
+  }
+  function timeText(at) {
+    return at ? new Date(at).toLocaleTimeString('ja-JP') : 'なし';
+  }
+  // Shows whether join requests arrived and whether answers went
+  // out, so a stuck join can be split into participant-side,
+  // Pusher, or host-side from the two screens.
+  function renderPusherDiagnostic() {
+    if (!pusherDiagnostic) return;
+    if (!acceptance) {
+      pusherDiagnostic.hidden = !pusherDiagnostic.textContent;
+      return;
+    }
+    const d = acceptance.diag;
+    pusherDiagnostic.textContent = '情報: Pusher=' +
+      (d.subscribed ? '購読済み' : '未購読') +
+      ' / 設定=' + (d.fingerprint || '?') +
+      ' / 受信信号=' + (d.rawReceived || 0) + '件' +
+      ' / 参加申し込み=' + d.joinRequests + '件（最終 ' +
+      timeText(d.lastJoinRequestAt) + '）' +
+      ' / 応答作成=' + (d.offersCreated || 0) + '件' +
+      ' / 応答送信=' + d.offersSent + '件（試行' +
+      (d.offerSendAttempts || 0) + '回、最終 ' +
+      timeText(d.lastOfferSentAt) +
+      (d.lastOfferBytes ? '、' + d.lastOfferBytes + 'バイト' : '') + '）' +
+      ' / 参加者接続情報=' + d.answersReceived + '件' +
+      ' / 復号失敗=' + (d.decryptErrors || 0) + '件' +
+      (d.unknownSignals
+        ? ' / 対象外信号=' + d.unknownSignals + '件（最終 ' +
+          (d.lastUnknownKind || '?') + '）' : '') +
+      (d.lastError ? ' / 最終エラー: ' + d.lastError : '');
+    pusherDiagnostic.hidden = false;
+  }
+
+  function renderAcceptance() {
+    const open = !!acceptance;
+    if (pusherConfigWarning) {
+      pusherConfigWarning.hidden = pusherConfigComplete;
+    }
+    openAcceptanceButton.disabled = open || !pusherConfigComplete;
+    reissueCodeButton.disabled = !open || !pusherConfigComplete;
+    closeAcceptanceButton.disabled = !open;
+    copyJoinCodeButton.disabled = !open;
+    openAcceptanceButton.title = open
+      ? '受付は既に開いています。招待リンクをコピーして送ってください'
+      : !pusherConfigComplete
+        ? 'Pusher設定が未完了のため、受付を開始できません'
+        : '参加コードを発行して参加者の受付を開きます';
+    reissueCodeButton.title = open
+      ? '参加コードを新しく発行し直します'
+      : '受付を開くと、コードを再発行できます';
+    closeAcceptanceButton.title = open
+      ? '新しい参加者の受付を閉じます'
+      : '受付は既に閉じています';
+    copyJoinCodeButton.title = open
+      ? '6桁の参加コードをコピーします'
+      : '受付を開くと、参加コードをコピーできます';
+    updateNextStep();
+    joinCodeDisplay.hidden = false;
+    joinCodeDisplay.classList.toggle('slot-empty', !open);
+    if (!open) {
+      if (Date.now() >= pusherStatusHoldUntil) {
+        pusherStatus.textContent = pusherConfigComplete
+          ? '受付: 閉'
+          : '受付: 開始できません（設定未完了）';
+      }
+      joinCodeEl.textContent = '';
+      joinCodeExpiry.textContent = '';
+      renderInvite();
+      return;
+    }
+    joinCodeEl.textContent = acceptance.code;
+    const remainMs = acceptance.gate.expiresAt - Date.now();
+    if (remainMs <= 0) {
+      if (Date.now() >= pusherStatusHoldUntil) {
+        pusherStatus.textContent = '受付: コード期限切れ（再発行）';
+        pusherStatus.title =
+          '接続済みの参加者はそのまま使えます';
+      }
+      joinCodeExpiry.textContent = '（期限切れ）';
+    } else {
+      const min = Math.floor(remainMs / 60000);
+      const sec = Math.floor((remainMs % 60000) / 1000);
+      if (Date.now() >= pusherStatusHoldUntil) {
+        pusherStatus.textContent = acceptance.diag.subscribed
+            ? '受付: 開（申込 ' + acceptance.diag.joinRequests +
+              '件）'
+            : '受付: 開いています…';
+      }
+      joinCodeExpiry.textContent =
+        '（あと' + min + ':' + String(sec).padStart(2, '0') + '）';
+    }
+    renderPusherDiagnostic();
+    renderInvite();
+  }
+
+  function notifyAcceptance() {
+    notifyBackground({
+      type: 'join-acceptance',
+      acceptance: acceptance && !acceptance.gate.isExpired()
+        ? { open: true, code: acceptance.code,
+            expiresAt: acceptance.gate.expiresAt }
+        : { open: false, code: null, expiresAt: null },
+    });
+  }
+
+  async function sendSignal(payload) {
+    if (!acceptance || !acceptance.client) return false;
+    const current = acceptance;
+    if (payload.kind === 'answer') {
+      acceptance.diag.offerSendAttempts =
+        (acceptance.diag.offerSendAttempts || 0) + 1;
+      renderPusherDiagnostic();
+    }
+    try {
+      const bytes = await acceptance.client.send(payload);
+      if (acceptance !== current) return false;
+      if (payload.kind === 'answer') {
+        acceptance.diag.offersSent++;
+        acceptance.diag.lastOfferSentAt = Date.now();
+        acceptance.diag.lastOfferBytes = bytes || 0;
+      }
+      renderPusherDiagnostic();
+      return true;
+    } catch (e) {
+      if (acceptance !== current) return false;
+      acceptance.diag.lastError = pusherDetailText({
+        type: (e && e.code) || 'send-error', stage: 'sending',
+        message: e && e.message,
+      });
+      pusherStatusHoldUntil = Date.now() + 60000;
+      pusherStatus.textContent =
+        '参加者への接続情報の送信に失敗しました。' +
+        'ネットワークを確認して、受付を開き直してください。' +
+        '下の「困ったときの情報」も確認してください。';
+      renderPusherDiagnostic();
+      return false;
+    }
+  }
+
+  async function onSignal(payload) {
+    if (!acceptance || !payload || !payload.kind) return;
+    // Acceptance opened for a meeting that has since ended: the
+    // code died with that meeting. (Acceptance opened after the
+    // end, for the next meeting, has openedAt after sessionEndedAt
+    // and is unaffected.)
+    const endedAt = lastSharedTabsState && !lastSharedTabsState.sharing &&
+      lastSharedTabsState.phase === 'ended' &&
+      lastSharedTabsState.archive &&
+      lastSharedTabsState.archive.sessionEndedAt;
+    if (endedAt && acceptance.openedAt <= endedAt) {
+      closeAcceptance('meeting-ended');
+      return;
+    }
+    // Participant pages before 2026-12-22 sent the identity claim
+    // as a second `kind` key, overwriting 'join-request' with
+    // 'human'/'agent'; accept that shape too so a cached old
+    // participant page can still join.
+    const isJoinRequest = payload.kind === 'join-request' ||
+      ((payload.kind === 'human' || payload.kind === 'agent') &&
+        payload.participantId && payload.attemptId);
+    if (isJoinRequest) {
+      acceptance.diag.joinRequests++;
+      acceptance.diag.lastJoinRequestAt = Date.now();
+      pusherStatusHoldUntil = Date.now() + 10000;
+      pusherStatus.textContent =
+        '参加申し込みが届きました。参加者の名前確認を待っています…';
+      renderPusherDiagnostic();
+      const participantId = String(payload.participantId || '');
+      const attemptId = String(payload.attemptId || '');
+      if (!participantId || !attemptId) return;
+      const verdict = acceptance.gate.check(participantId + ':' + attemptId);
+      if (!verdict.ok) {
+        sendSignal({
+          kind: 'join-rejected', to: participantId, attemptId,
+          reason: verdict.reason,
+        });
+        if (verdict.reason === 'attempts') {
+          pusherStatus.textContent =
+            '参加の試行回数が上限に達したため、このコードでは' +
+            '受け付けを止めました。コードを再発行してください。';
+        }
+        renderAcceptance();
+        return;
+      }
+      // Knowing the short-lived code is the qualification. The host
+      // only acknowledges and sends the name-entry mode; the
+      // participant confirms their name, then creates the offer.
+      // The participant must be the ICE controlling side (see
+      // createPeer), so the host never creates an offer here.
+      //
+      // Peer bookkeeping happens synchronously, before the async
+      // color reservation below: two join requests from the same
+      // participant arriving together (retry + new attempt, or a
+      // double submit) must not both find "no existing peer" while
+      // awaiting the reservation and create two peers for one
+      // person, leaving a stale card and a split connection.
+      const existing = Array.from(peers.values()).find(
+        (p) => p.method === 'pusher' &&
+          p.participantId === participantId &&
+          p.status !== 'closed' && p.status !== 'disconnected');
+      if (existing) {
+        if (payload.name && existing.name !== payload.name) {
+          existing.name = String(payload.name).slice(0, 40);
+          renderPeer(existing);
+        }
+        if (existing.attemptId === attemptId) {
+          // Re-send of the same attempt: acknowledge again (the
+          // participant retries until the acknowledgement arrives).
+          // The assignment may still be in flight from the first
+          // request; that acknowledgement carries it.
+          sendSignal({
+            kind: 'join-accepted', to: participantId, attemptId,
+            nameEntryMode: nameEntryMode || 'default',
+            identityAssignment: existing.identityAssignment || null,
+          });
+          return;
+        }
+        if (existing.status === 'connected') {
+          pusherStatus.textContent =
+            '接続済みの参加者から新しい参加申し込みが届きました。' +
+            '既存の接続を維持します。';
+          renderPusherDiagnostic();
+          return;
+        }
+        // Same participant, new attempt: replace the stale peer.
+        pusherStatus.textContent =
+          '同じ参加者の新しい参加申し込みが届きました。' +
+          '古い接続を作り直します…';
+        clearPeerConnectWatch(existing);
+        peers.delete(existing.id);
+        if (existing.cardEl) existing.cardEl.remove();
+        try { existing.pc.close(); } catch (e) { /* already closed */ }
+        notifyBackground({
+          type: 'remote-close', peerId: existing.id,
+        });
+      }
+      for (const old of Array.from(peers.values())) {
+        if (old.method === 'pusher' &&
+            old.participantId === participantId &&
+            (old.status === 'closed' || old.status === 'disconnected')) {
+          peers.delete(old.id);
+          if (old.cardEl) old.cardEl.remove();
+        }
+      }
+      const peer = createPeer('pusher',
+        String(payload.name || '名前入力中').slice(0, 40));
+      peer.participantId = participantId;
+      peer.attemptId = attemptId;
+      setPeerStatus(peer, 'waiting-offer',
+        '参加者の名前確認と接続情報を待っています…');
+      // Reserve the participant's unique color before acknowledging,
+      // so the assignment rides with the acknowledgement and the
+      // name gate shows the real color and default name. Agent
+      // participants claim through the same path (kind: 'agent').
+      // The background serializes reservations, so simultaneous
+      // joiners cannot be handed the same color.
+      let identityAssignment = null;
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: 'reserve-participant-color',
+          claim: {
+            ownerId: participantId,
+            preferredColor: payload.preferredColor || payload.color,
+            name: payload.nameCustom ? payload.preferredName : null,
+            kind: payload.participantKind ||
+              (payload.kind === 'human' || payload.kind === 'agent'
+                ? payload.kind : null),
+            method: 'pusher',
+          },
+        });
+        if (res && res.ok) identityAssignment = res.assignment;
+      } catch (e) { /* hello still assigns authoritatively */ }
+      // A newer attempt may have replaced this peer while the
+      // reservation was in flight; only the current peer is acked.
+      if (peers.get(peer.id) !== peer) return;
+      peer.identityAssignment = identityAssignment;
+      sendSignal({
+        kind: 'join-accepted', to: participantId, attemptId,
+        nameEntryMode: nameEntryMode || 'default',
+        identityAssignment,
+      });
+    } else if (payload.kind !== 'offer') {
+      // Never drop a signal silently: an unrecognised kind is
+      // exactly how the join-request overwrite hid.
+      acceptance.diag.unknownSignals =
+        (acceptance.diag.unknownSignals || 0) + 1;
+      acceptance.diag.lastUnknownKind = String(payload.kind).slice(0, 30);
+      renderPusherDiagnostic();
+    }
+    if (payload.kind === 'offer') {
+      acceptance.diag.answersReceived++;
+      acceptance.diag.lastAnswerAt = Date.now();
+      pusherStatusHoldUntil = Date.now() + 10000;
+      pusherStatus.textContent =
+        '参加者の接続情報が届きました。接続しています…';
+      renderPusherDiagnostic();
+      const peer = Array.from(peers.values()).find(
+        (p) => p.method === 'pusher' &&
+          p.participantId === payload.participantId &&
+          p.attemptId === payload.attemptId);
+      if (!peer || peer.meetingEnded || peer.status === 'closed') {
+        pusherStatus.textContent =
+          '参加者の接続情報が届きましたが、対応する接続がありません。' +
+          '参加者に新しい招待リンクで入り直してもらってください。';
+        renderPusherDiagnostic();
+        return;
+      }
+      if (payload.name) {
+        peer.name = String(payload.name).slice(0, 40);
+        renderPeer(peer);
+      }
+      if (peer.answerCode) {
+        // Duplicate offer (the participant retries until the answer
+        // arrives): send the same answer again.
+        sendSignal({
+          kind: 'answer', to: peer.participantId,
+          attemptId: peer.attemptId, answerCode: peer.answerCode,
+        });
+        return;
+      }
+      if (peer.answering) return;
+      peer.answering = true;
+      try {
+        const desc = await window.MPWebRTC.decodeCode(payload.offerCode);
+        if (desc.type !== 'offer') {
+          throw new Error('接続情報の形式が違います');
+        }
+        peer.answerCode = await Promise.race([
+          makeAnswerCode(peer, desc),
+          new Promise((_, reject) => setTimeout(
+            () => reject(new Error(
+              '接続情報の作成が時間内に終わりませんでした')), 20000)),
+        ]);
+        acceptance.diag.offersCreated =
+          (acceptance.diag.offersCreated || 0) + 1;
+        setPeerStatus(peer, 'connecting',
+          '接続情報を送信し、直接接続を確立しています…');
+        startPeerConnectWatch(peer);
+        await sendSignal({
+          kind: 'answer', to: peer.participantId,
+          attemptId: peer.attemptId, answerCode: peer.answerCode,
+        });
+        pusherStatus.textContent =
+          '応答（接続情報）を送信しました。直接接続を確立しています…';
+        renderPusherDiagnostic();
+      } catch (e) {
+        setPeerStatus(peer, 'disconnected',
+          '接続情報を受け付けられませんでした: ' +
+          (e && e.message || e));
+      } finally {
+        peer.answering = false;
+      }
+    }
+  }
+
+  // While acceptance is open, tell the channel every 15 seconds
+  // that the host is here. A participant who receives these but
+  // whose join request never arrives splits the fault by
+  // direction; a participant who receives none while the host is
+  // subscribed points at different Pusher settings/channel.
+  function sendPresence() {
+    if (!acceptance || !acceptance.client) return;
+    acceptance.client.send({ kind: 'host-presence' }).then(() => {
+      if (acceptance) {
+        acceptance.diag.presenceSent =
+          (acceptance.diag.presenceSent || 0) + 1;
+      }
+    }).catch(() => {});
+  }
+
+  async function openAcceptance() {
+    if (acceptance) return acceptance;
+    if (!pusherConfigComplete) {
+      pusherStatusHoldUntil = Date.now() + 60000;
+      renderAcceptance();
+      pusherStatus.textContent =
+        window.MPPusherSignaling.CONFIG_INCOMPLETE_MESSAGE;
+      return null;
+    }
+    const code = window.MPPusherSignaling.generateJoinCode();
+    const gate = window.MPPusherSignaling.createJoinGate({});
+    acceptance = {
+      code, gate, client: null, joining: new Map(), timer: null,
+      openedAt: Date.now(),
+      diag: {
+        subscribed: false, joinRequests: 0, lastJoinRequestAt: 0,
+        offersSent: 0, lastOfferSentAt: 0, offersCreated: 0,
+        offerSendAttempts: 0, lastOfferBytes: 0, decryptErrors: 0,
+        answersReceived: 0, lastAnswerAt: 0, lastError: '',
+        fingerprint: '', rawReceived: 0, presenceSent: 0,
+      },
+    };
+    renderAcceptance();
+    try {
+      acceptance.client = await window.MPPusherSignaling.createClient({
+        code,
+        selfId: window.MPPusherSignaling.randomId('host-'),
+        onRawEvent: () => {
+          if (!acceptance) return;
+          acceptance.diag.rawReceived =
+            (acceptance.diag.rawReceived || 0) + 1;
+          renderPusherDiagnostic();
+        },
+        onDecryptError: () => {
+          if (!acceptance) return;
+          acceptance.diag.decryptErrors =
+            (acceptance.diag.decryptErrors || 0) + 1;
+          renderPusherDiagnostic();
+        },
+        onMessage: onSignal,
+        onStatus: (detail) => {
+          if (!acceptance) return;
+          const type = detail && detail.type;
+          if (type === 'subscribed') {
+            acceptance.diag.subscribed = true;
+            renderAcceptance();
+            sendPresence();
+            return;
+          }
+          acceptance.diag.lastError = pusherDetailText(detail);
+          if (type === 'auth-error' || type === 'subscription-error') {
+            acceptance.diag.subscribed = false;
+            pusherStatusHoldUntil = Date.now() + 60000;
+            pusherStatus.textContent =
+              'Pusherの認証に失敗しました。pusher-config.jsの' +
+              'secret、key、clusterが専用アプリ meeting-pointer の' +
+              '値と合っているか確認して、受付を開き直してください。' +
+              '下の「困ったときの情報」も確認してください。';
+          } else if (type === 'client-events-disabled') {
+            pusherStatusHoldUntil = Date.now() + 60000;
+            pusherStatus.textContent =
+              'Pusher側でクライアントイベントが無効なため、参加者と' +
+              '接続情報を交換できません。Pusherダッシュボードの' +
+              'App Settingsで「Enable client events」を有効にして、' +
+              '受付を開き直してください。';
+          } else if (type === 'payload-too-large' ||
+              type === 'pusher-error') {
+            pusherStatusHoldUntil = Date.now() + 10000;
+            pusherStatus.textContent =
+              'Pusherでエラーがありました。接続は続いています。' +
+              '下の「困ったときの情報」を確認してください。';
+          } else if (detail && detail.fatal) {
+            acceptance.diag.subscribed = false;
+            pusherStatusHoldUntil = Date.now() + 60000;
+            pusherStatus.textContent =
+              detail.stage === 'subscribed'
+                ? 'Pusherとの接続が切れました。ネットワークを確認し、' +
+                  '受付を開き直してください。下の「困ったときの情報」も' +
+                  '確認してください。'
+                : 'Pusherに接続できませんでした。ネットワークや' +
+                  'プロキシ、広告ブロックがWebSocketを止めて' +
+                  'いないか確認し、受付を開き直してください。' +
+                  '下の「困ったときの情報」も確認してください。';
+          }
+          renderPusherDiagnostic();
+        },
+      });
+    } catch (e) {
+      acceptance = null;
+      renderAcceptance();
+      pusherStatus.textContent =
+        'Pusherに接続できませんでした: ' + (e && e.message || e);
+      return null;
+    }
+    acceptance.diag.fingerprint =
+      window.MPPusherSignaling.configFingerprint(
+        null, acceptance.client && acceptance.client.channel);
+    renderPusherDiagnostic();
+    let expiryNotified = false;
+    let tick = 0;
+    acceptance.timer = setInterval(() => {
+      tick++;
+      if (tick % 15 === 0) sendPresence();
+      renderAcceptance();
+      // Notify participants once when the code expires, not every second.
+      if (!expiryNotified && acceptance && acceptance.gate.isExpired()) {
+        expiryNotified = true;
+        notifyAcceptance();
+      }
+    }, 1000);
+    renderAcceptance();
+    notifyAcceptance();
+    return acceptance;
+  }
+
+  function closeAcceptance(reason) {
+    if (!acceptance) return;
+    const closing = acceptance;
+    acceptance = null;
+    clearInterval(closing.timer);
+    // Tell anyone still waiting to connect, then disconnect from
+    // Pusher entirely.
+    for (const peer of peers.values()) {
+      if (peer.method !== 'pusher' || peer.status === 'connected') {
+        continue;
+      }
+      closing.client.send({
+        kind: 'join-rejected', to: peer.participantId,
+        attemptId: peer.attemptId, reason: reason || 'closed',
+      }).catch(() => {});
+    }
+    setTimeout(() => closing.client.close(), 300);
+    renderAcceptance();
+    notifyAcceptance();
+  }
+
+  async function reissueCode() {
+    closeAcceptance('expired');
+    await openAcceptance();
+  }
+
+  openAcceptanceButton.addEventListener('click', () => { openAcceptance(); });
+  reissueCodeButton.addEventListener('click', () => { reissueCode(); });
+  closeAcceptanceButton.addEventListener('click', () => {
+    closeAcceptance('closed');
+  });
+  copyJoinCodeButton.addEventListener('click', async () => {
+    if (!acceptance) return;
+    const selectCode = () => {
+      const range = document.createRange();
+      range.selectNodeContents(joinCodeEl);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+    const ok = await copyTextVerified(acceptance.code, selectCode);
+    flashCopyResult(copyJoinCodeButton, ok, '参加コードをコピー');
+    if (!ok) {
+      selectCode();
+      pusherStatusHoldUntil = Date.now() + 10000;
+      pusherStatus.textContent =
+        '参加コードをコピーできませんでした。選択した6桁を' +
+        'Ctrl+Cでコピーするか、そのまま参加者へ伝えてください。';
+    }
+  });
+  renderAcceptance();
+
+  newInviteButton.addEventListener('click', () => { createInvite(); });
+
+  // Exposed for automated checks.
+  window.MPHost = {
+    createInvite,
+    acceptOffer,
+    openAcceptance,
+    closeAcceptance,
+    reissueCode,
+    getAcceptance: () => acceptance ? {
+      open: true,
+      code: acceptance.code,
+      expiresAt: acceptance.gate.expiresAt,
+      attempts: acceptance.gate.attempts,
+      diag: { ...acceptance.diag },
+      joining: [],
+    } : { open: false },
+    getNameEntryMode: () => nameEntryMode,
+    isPusherConfigComplete: () => pusherConfigComplete,
+    buildInviteText,
+    buildInviteLink,
+    getPresenceEvents: () => presenceEvents,
+    notifyBackground,
+    getSharedTabsText: () => sharedTabList.textContent,
+    getPresenceText: () => presenceHistory.textContent,
+    getPresenceToast: () => presenceToast.hidden ? '' : presenceToast.textContent,
+    getPeers: () => Array.from(peers.values()).map((p) => ({
+      id: p.id, status: p.status, name: p.name, method: p.method,
+      participantId: p.participantId || null,
+      inviteCode: p.inviteEl ? p.inviteEl.value : '',
+    })),
+  };
+
+  stopAllSharingButton.addEventListener('click', () => {
+    const rows = lastSharedTabsState
+      ? sharedTabRows(lastSharedTabsState.pages)
+        .filter((page) => page.tabShared && !page.tabClosed)
+      : [];
+    if (rows.length) stopAllSharedTabs(rows.length);
+  });
+
+  connectBackground();
+})();

@@ -1,0 +1,1 @@
+{"description":"Ghost-Band Chrome extension prototype","name":"ghost-band","private":true,"scripts":{"build":"node tools/build-standalone.js","check-version":"python3 scripts/check_version.py","test":"node tools/archive-test.js","update-version":"python3 scripts/update_version.py"},"version":"0.5.10"}

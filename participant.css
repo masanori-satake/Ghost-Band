@@ -1,0 +1,558 @@
+/* hidden must always hide, even for buttons whose display is set below. */
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: sans-serif;
+  background: #263238;
+  color: #eceff1;
+}
+#toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  background: #37474f;
+}
+.group { display: flex; gap: 6px; align-items: center; }
+/* Name gate: covers the whole page until the participant confirms
+   their name, so the host screen cannot become visible before that.
+   The host chooses whether the field starts with the default name
+   (Enter is enough) or blank (typing is required). */
+#name-gate {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(38, 50, 56, 0.97); padding: 20px;
+}
+#name-gate[hidden] { display: none; }
+#name-gate-card {
+  width: min(420px, 100%); background: #37474f; border-radius: 10px;
+  padding: 24px; box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+}
+#name-gate-card h1 { font-size: 19px; margin: 0 0 8px; }
+#name-gate-help { font-size: 13px; line-height: 1.7; color: #cfd8dc; margin: 0 0 16px; }
+#name-gate-card label { display: block; font-size: 13px; color: #b0bec5; margin-bottom: 6px; }
+#name-gate-row { display: flex; gap: 10px; align-items: center; }
+#name-gate-swatch {
+  width: 22px; height: 22px; border-radius: 50%; flex: none;
+  border: 2px solid #fff; display: inline-block;
+}
+#name-gate-input {
+  flex: 1; min-width: 0; font-size: 17px; padding: 9px 11px;
+  border-radius: 5px; border: 2px solid #78909c;
+  background: #263238; color: #eceff1;
+}
+#name-gate-input:focus { border-color: #0d8f9f; outline: none; }
+#name-gate-error { color: #ffcc80; font-size: 13px; margin: 10px 0 0; }
+#name-gate-button {
+  width: 100%; margin-top: 18px; padding: 10px;
+  font-size: 15px; font-weight: bold;
+  background: #0d8f9f; border-color: #0d8f9f; color: #fff;
+}
+#color-swatch {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid #fff; display: inline-block;
+}
+#name-input {
+  font-size: 14px; padding: 4px 8px; border-radius: 4px; border: none;
+  width: 150px;
+}
+button {
+  font-size: 13px; padding: 6px 10px; border-radius: 4px;
+  border: 1px solid #78909c; background: #455a64; color: #eceff1;
+  cursor: pointer;
+}
+button:hover { background: #546e7a; }
+button.active { background: #0d8f9f; border-color: #0d8f9f; color: #fff; }
+button:disabled { opacity: 0.45; cursor: default; }
+.zoom-controls button { min-width: 36px; font-variant-numeric: tabular-nums; }
+#zoom-reset-button { min-width: 58px; }
+.color-label { font-size: 13px; display: flex; align-items: center; gap: 4px; }
+#color-input { width: 36px; height: 28px; border: none; background: none; padding: 0; }
+.status { margin-left: auto; font-size: 13px; color: #b0bec5; }
+/* Shared pages as a browser-like tab strip. The tab the participant is
+   viewing looks selected; the tab the host is presenting carries an amber
+   dot and a small label, so both can be told apart even when they differ. */
+#page-bar {
+  display: flex; gap: 8px; align-items: flex-end;
+  padding: 8px 12px 0; background: #263238; font-size: 13px;
+}
+#page-bar[hidden] { display: none; }
+#page-list {
+  display: flex; gap: 4px; align-items: flex-end;
+  flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: thin;
+}
+#page-list .page-tab {
+  display: flex; align-items: center; gap: 6px;
+  flex: 0 1 260px; min-width: 130px; max-width: 280px;
+  padding: 8px 12px 7px;
+  border: none; border-radius: 10px 10px 0 0;
+  background: #455a64; color: #cfd8dc;
+  font-size: 13px; text-align: left; white-space: nowrap;
+}
+#page-list .page-tab:hover { background: #546e7a; }
+#page-list .page-tab.viewing {
+  background: #eceff1; color: #263238; font-weight: bold;
+  box-shadow: 0 -1px 4px rgba(0,0,0,0.35);
+}
+#page-list .page-tab.viewing:hover { background: #eceff1; }
+#page-list .tab-host-dot {
+  flex: none; width: 9px; height: 9px; border-radius: 50%;
+  background: #e8b33d; box-shadow: 0 0 0 2px rgba(232,179,61,0.35);
+}
+#page-list .tab-title {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+#page-list .tab-badge {
+  flex: none; font-size: 11px; font-weight: normal; line-height: 1.5;
+  padding: 0 6px; border-radius: 8px;
+  background: rgba(38,50,56,0.25); color: inherit;
+}
+#page-list .page-tab.viewing .tab-badge { background: rgba(38,50,56,0.12); }
+#page-list .tab-host-label {
+  flex: none; font-size: 11px; font-weight: bold; line-height: 1.5;
+  padding: 0 6px; border-radius: 8px;
+  background: #e8b33d; color: #263238;
+}
+#page-list .page-tab.comments-disabled .tab-title,
+#page-list .page-tab.tab-closed .tab-title { opacity: 0.65; }
+#page-list .page-tab.share-stopped .tab-title { opacity: 0.65; }
+#page-list .page-tab.navigated-away .tab-title { opacity: 0.65; }
+/* App pages from the same browser tab sit together; a shared left
+   edge keeps the grouping visible while scrolling the tab strip. */
+#page-list .page-tab.same-tab-page {
+  box-shadow: inset 3px 0 0 rgba(255,181,157,0.55);
+  flex-basis: 320px; max-width: 360px;
+}
+#page-list .page-tab .tab-title { min-width: 72px; }
+#follow-button { flex: none; margin-bottom: 6px; }
+#session-banner {
+  background: #37474f; color: #eceff1; text-align: center;
+  padding: 10px 12px; font-size: 15px; line-height: 1.6;
+  border-top: 3px solid #90a4ae;
+}
+#session-banner[hidden] { display: none; }
+#session-banner.ended { border-top-color: #66bb6a; }
+#session-banner.disconnected { border-top-color: #ffb300; }
+#session-banner.lost { border-top-color: #ef5350; }
+#session-banner-title { display: block; font-size: 17px; }
+#session-banner-detail { display: block; color: #cfd8dc; font-size: 14px; }
+#hidden-banner {
+  background: #f9a825; color: #263238; text-align: center;
+  padding: 6px; font-size: 14px; font-weight: bold;
+}
+#comments-banner {
+  background: #78909c; color: #102027; text-align: center;
+  padding: 6px; font-size: 14px; font-weight: bold;
+}
+#copy-toast {
+  background: #0d8f9f; color: #fff; text-align: center;
+  padding: 6px; font-size: 14px; font-weight: bold;
+}
+/* The screenshot is shown like a tab at the host viewport's real CSS
+   size (100%). It may be enlarged to 300%, but never shrunk below
+   100% to fit: a smaller participant screen scrolls instead. */
+#stage-shell {
+  position: relative;
+  margin: 12px;
+}
+#stage-wrap {
+  display: flex;
+  align-items: flex-start;
+  justify-content: safe center;
+  height: min(78dvh, 1100px);
+  min-height: 360px;
+  overflow: auto;
+  padding: 12px;
+  background: #1c262b;
+  border-radius: 6px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+#stage {
+  position: relative;
+  flex: none;
+  width: 1280px;
+  height: 800px;
+  background: #102027;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+}
+#screenshot {
+  display: block; width: 100%; height: 100%;
+  object-fit: fill;
+  visibility: hidden;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+#screenshot.loaded { visibility: visible; }
+#overlay {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  touch-action: none; cursor: crosshair;
+}
+/* Viewer chips on the screen: who is looking at this page, by name
+   and color. A per-person viewport frame was dropped because
+   participants can only see the host's current tab range. Independent
+   of the annotation layer hiding. */
+#viewer-panel {
+  position: absolute; left: 22px; top: 22px; max-width: calc(100% - 44px);
+  z-index: 6; display: flex; align-items: center; gap: 6px;
+  flex-wrap: wrap;
+  background: rgba(16,32,39,0.72); color: #eceff1;
+  font-size: 11px; padding: 4px 8px; border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3); pointer-events: none;
+}
+#viewer-panel[hidden] { display: none; }
+#viewer-panel-label { font-weight: bold; opacity: 0.85; }
+#viewer-chips {
+  display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;
+}
+.mp-viewer-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 8px 1px 5px; border-radius: 999px;
+  background: rgba(236,239,241,0.22); color: #eceff1;
+  font-size: 11px; white-space: nowrap; max-width: 180px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.mp-viewer-chip.elsewhere {
+  background: rgba(236,239,241,0.14); color: rgba(236,239,241,0.65);
+}
+.mp-viewer-chip .viewer-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+}
+.mp-viewer-chip.elsewhere .viewer-dot { opacity: 0.55; }
+.mp-viewer-chip .viewer-name {
+  overflow: hidden; text-overflow: ellipsis;
+}
+#sticky-editor {
+  position: absolute;
+  z-index: 5;
+  resize: none;
+  border: 2px solid #0d8f9f;
+  border-radius: 2px;
+  padding: 22px 8px 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  font-family: sans-serif;
+  color: #263238;
+  background: rgba(255, 248, 225, 0.97);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  outline: none;
+}
+#placeholder {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  text-align: center; color: #90a4ae; font-size: 15px; line-height: 1.7;
+  padding: 40px 20px; pointer-events: none;
+}
+#hint { text-align: center; color: #90a4ae; font-size: 13px; padding: 0 12px 16px; }
+
+#connect-panel {
+  margin: 10px 12px 0; padding: 8px 12px; border-radius: 6px;
+  background: #37474f; font-size: 13px;
+}
+#connect-panel summary { cursor: pointer; }
+#connect-status { font-weight: bold; color: #ffcc80; }
+#connect-status.connected { color: #a5d6a7; }
+.connect-body { padding: 8px 0 4px; line-height: 1.7; }
+.connect-body label { display: block; margin: 8px 0 4px; color: #b0bec5; }
+.connect-body textarea {
+  width: 100%; box-sizing: border-box; font-size: 11px;
+  font-family: monospace; padding: 6px; border-radius: 4px; border: none;
+  word-break: break-all;
+}
+.connect-body button { margin: 4px 6px 4px 0; }
+.connect-body h3 { margin: 4px 0; font-size: 14px; }
+/* Six digit boxes, following QuickLog-Solo's PWA code entry. */
+#join-code-inputs {
+  display: flex; gap: 6px; align-items: center; margin: 8px 0;
+}
+.join-digit-input {
+  width: 40px; height: 48px; text-align: center;
+  font-size: 1.5rem; font-weight: 700; font-family: monospace;
+  border: 2px solid #78909c; border-radius: 8px;
+  background: #263238; color: #eceff1; padding: 0;
+}
+.join-digit-input:focus { border-color: #0d8f9f; outline: none; }
+.join-digit-input:disabled { opacity: 0.45; }
+#pusher-join-status { min-height: 1.4em; margin: 4px 0; }
+.pusher-diagnostic {
+  font-family: monospace; font-size: 12px; color: #90a4ae;
+  margin: 2px 0; word-break: break-all;
+}
+#manual-connect-panel { margin-top: 10px; }
+#manual-connect-panel summary { cursor: pointer; color: #b0bec5; }
+#roster-bar {
+  margin: 8px 12px 0; padding: 6px 12px; border-radius: 6px;
+  background: #37474f; font-size: 13px;
+}
+#presence-notice {
+  margin: 8px 12px 0; padding: 6px 12px; border-radius: 6px;
+  background: #e0f2f1; color: #00695c; font-size: 13px; font-weight: bold;
+}
+
+/* Chrome edition: Material Design 3 dark surface and button hierarchy.
+   The stage stays dark so the shared screen remains the visual focus. */
+:root {
+  --md-primary:#c4c2ff; --md-on-primary:#25235f;
+  --md-primary-container:#3b3975; --md-on-primary-container:#e3e0ff;
+  --md-secondary-container:#45435f; --md-on-secondary-container:#e3e0f9;
+  --md-surface:#141318; --md-surface-container:#211f26;
+  --md-surface-container-high:#2b2930;
+  --md-on-surface:#e6e1e5; --md-on-surface-variant:#c9c5d0;
+  --md-outline:#938f99; --md-error:#ffb4ab;
+}
+body { background:var(--md-surface); color:var(--md-on-surface); font-family:Roboto,"Noto Sans JP",sans-serif; }
+#toolbar { background:var(--md-surface-container); padding:10px 14px; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+button {
+  min-height:36px; padding:7px 14px; border-radius:999px;
+  border:1px solid transparent; background:var(--md-surface-container-high);
+  color:var(--md-on-surface); font-weight:600; letter-spacing:.01em;
+}
+button:hover { background:#36343b; }
+button.active { background:var(--md-primary-container); border-color:transparent; color:var(--md-on-primary-container); }
+button.filled { background:var(--md-primary); color:var(--md-on-primary); }
+button.filled:hover { background:#d2d0ff; }
+button.tonal { background:var(--md-secondary-container); color:var(--md-on-secondary-container); }
+button.outlined { background:transparent; border-color:var(--md-outline); color:var(--md-primary); }
+button.danger-outlined { background:transparent; border-color:var(--md-error); color:var(--md-error); }
+button.destructive { margin-top:14px; }
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible { outline:3px solid rgba(196,194,255,.45); outline-offset:2px; }
+#name-input { min-height:36px; border-radius:999px; background:var(--md-surface); color:var(--md-on-surface); padding:7px 14px; }
+#name-gate { background:rgba(20,19,24,.96); }
+#name-gate-card { background:var(--md-surface-container); border-radius:28px; padding:28px; box-shadow:0 8px 32px rgba(0,0,0,.5); }
+#name-gate-help,#name-gate-card label,.status,.connect-body label,#manual-connect-panel summary { color:var(--md-on-surface-variant); }
+#name-gate-input,.join-digit-input { border-color:var(--md-outline); border-radius:12px; background:var(--md-surface); color:var(--md-on-surface); }
+#name-gate-input:focus,.join-digit-input:focus { border-color:var(--md-primary); box-shadow:0 0 0 2px rgba(196,194,255,.3); }
+#name-gate-button { background:var(--md-primary); border-color:transparent; color:var(--md-on-primary); border-radius:999px; min-height:44px; }
+#page-bar { background:var(--md-surface); }
+#page-list .page-tab { background:var(--md-surface-container-high); color:var(--md-on-surface-variant); border-radius:14px 14px 0 0; }
+#page-list .page-tab:hover { background:#36343b; }
+#page-list .page-tab.viewing { background:var(--md-primary-container); color:var(--md-on-primary-container); }
+#page-list .tab-host-dot { background:#ffb59d; box-shadow:0 0 0 2px rgba(255,181,157,.3); }
+#page-list .tab-host-label { background:#ffb59d; color:#5f1500; border-radius:999px; }
+#connect-panel,#roster-bar { background:var(--md-surface-container); border-radius:20px; }
+#presence-notice { background:var(--md-primary-container); color:var(--md-on-primary-container); border-radius:16px; }
+#session-banner { background:var(--md-surface-container-high); color:var(--md-on-surface); }
+#session-banner-detail { color:var(--md-on-surface-variant); }
+#hidden-banner { background:#ffdfa0; color:#261900; }
+#comments-banner { background:#c9c5d0; color:#1d1b20; }
+#copy-toast { background:var(--md-primary-container); color:var(--md-on-primary-container); }
+#stage-wrap { background:#0f0e13; border-radius:20px; }
+#stage { background:#1d1b20; border-radius:12px; overflow:hidden; }
+#viewer-panel { background:rgba(33,31,38,.88); color:var(--md-on-surface); border:1px solid rgba(230,225,229,.18); padding:6px 10px; }
+.mp-viewer-chip { background:rgba(230,225,229,.16); color:var(--md-on-surface); padding:3px 10px 3px 7px; }
+.mp-viewer-chip.elsewhere { background:rgba(230,225,229,.08); color:rgba(230,225,229,.62); }
+#sticky-editor { border-color:var(--md-primary); border-radius:8px; }
+#placeholder,#hint { color:var(--md-on-surface-variant); }
+.connect-body textarea { border-radius:12px; background:var(--md-surface); color:var(--md-on-surface); border:1px solid var(--md-outline); }
+
+.join-code-hint {
+  margin: 4px 0; padding: 6px 10px; border-radius: 8px;
+  background: #5f2120; color: #f9dedc; font-size: 13px; font-weight: bold;
+}
+.pusher-config-warning {
+  background:#93000a; color:#ffdad6; border:1px solid #ffb4ab;
+  border-radius:16px; padding:12px 14px; font-size:14px;
+  font-weight:600; line-height:1.7;
+}
+
+/* Folded after a normal connection: the summary line alone remains,
+   showing the connection status and reopening on click. */
+#connect-panel summary { padding:2px 0; }
+#connect-panel:not([open]) { padding-top:6px; padding-bottom:6px; }
+
+#follow-status {
+  flex:0 1 340px; margin-bottom:8px; font-size:12px; line-height:1.5;
+  color:var(--md-on-surface-variant);
+}
+#follow-status[hidden] { display:none; }
+#follow-button:disabled { opacity:.45; cursor:default; }
+#follow-button.waiting { border-style:dashed; }
+
+/* Material Symbols are embedded SVG paths (no icon font, works in
+   the single-file participant page offline). Every button keeps its
+   text label beside the icon. */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.material-symbol {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.selection-guide {
+  flex: 1 1 260px;
+}
+#selection-status {
+  color: var(--md-sys-color-on-surface-variant, #49454f);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#icon-license {
+  color: var(--md-sys-color-on-surface-variant, #49454f);
+  font-size: 11px;
+  margin: 0 12px 12px;
+}
+#overlay { touch-action: none; }
+.roster-color-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: -1px;
+  border: 1px solid rgba(0,0,0,0.25);
+}
+.page-tab .material-symbol {
+  width: 16px;
+  height: 16px;
+}
+
+/* Join code boxes and the join button share one row; on a narrow
+   screen the button wraps below instead of leaving the screen. */
+#join-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0;
+}
+#join-code-inputs {
+  margin: 0;
+  flex-wrap: wrap;
+}
+#join-pusher-button {
+  min-height: 48px;
+  padding: 0 22px;
+  flex: none;
+}
+#join-help-panel summary,
+#pusher-diagnostic-panel summary {
+  cursor: pointer;
+  color: var(--md-on-surface-variant, #cac4d0);
+  font-size: 13px;
+}
+.connect-body {
+  line-height: 1.55;
+}
+.connect-body p {
+  margin: 6px 0;
+}
+#pusher-join-status:empty {
+  min-height: 0;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .join-digit-input {
+    width: 36px;
+    height: 44px;
+  }
+  #join-pusher-button {
+    min-height: 44px;
+  }
+}
+
+/* UI整理 0.5.0: 44px targets, compact toolbar, folded hint. */
+button { min-height: 44px; padding: 8px 14px; }
+#toolbar { gap: 8px 14px; padding: 8px 12px; }
+#name-input { min-height: 44px; }
+#color-input { width: 44px; height: 36px; }
+.selection-guide { flex: 0 1 auto; max-width: 340px; }
+#selection-status {
+  display: block; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; color: var(--md-on-surface-variant);
+}
+#hint {
+  margin: 0 12px 12px; color: var(--md-on-surface-variant);
+  font-size: 13px; line-height: 1.7;
+}
+#hint summary {
+  min-height: 44px; display: flex; align-items: center;
+  cursor: pointer; font-weight: 600;
+}
+#connect-panel summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
+#join-help-panel summary, #pusher-diagnostic-panel summary,
+#manual-connect-panel summary { min-height: 40px; display: flex; align-items: center; }
+#name-input { width: 120px; }
+#toolbar .tool { padding: 8px 11px; }
+.selection-guide { max-width: 280px; }
+
+/* 0.5.5: button-centric, layout-stable. Banners overlay the
+   stage instead of pushing it; bars keep fixed height. */
+#selection-status { display: inline-block; min-width: 180px; min-height: 1.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+#status-text { display: inline-block; min-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+#roster-bar { min-height: 28px; display: flex; align-items: center; gap: 6px; }
+#page-bar { min-height: 52px; display: flex; align-items: center; gap: 8px; }
+#follow-status { display: inline-block; min-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#session-banner, #hidden-banner, #comments-banner { position: fixed; left: 50%; transform: translateX(-50%); z-index: 60; max-width: min(720px, 92vw); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); text-align: center; }
+#session-banner { top: 120px; padding: 10px 20px; }
+#session-banner-title { display: inline; font-size: 16px; }
+#session-banner-detail { display: inline; font-size: 14px; margin-left: 8px; }
+#hidden-banner, #comments-banner { bottom: 24px; padding: 8px 16px; }
+#presence-notice { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 60; }
+#pusher-join-status { min-height: 1.5em; }
+details.info { display: inline-block; }
+details.info > summary { list-style: none; cursor: pointer; min-height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; }
+details.info > summary::-webkit-details-marker { display: none; }
+details.info[open] { display: block; }
+
+/* 0.5.5: annotation buttons grouped by meaning (draw / select &
+   fix / view / save), icon-only with tooltip + aria-label.
+   The text label stays in the DOM for screen readers. */
+.tool-group { background: var(--md-surface-container, #211f26); border: 1px solid var(--md-outline-variant, #49454f); border-radius: 14px; padding: 4px; display: inline-flex; align-items: center; gap: 2px; }
+button.icon-only { width: 44px; min-width: 44px; padding: 0; justify-content: center; position: relative; }
+button.icon-only .button-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+button.icon-only .material-symbol { width: 24px; height: 24px; }
+#delete-button { color: #f2b8b5; border-color: rgba(242,184,181,.5); }
+#resolve-button.is-resolved { background: #1e4620; color: #a5d6a7; }
+.exit-button { color: #ffb4ab; border-color: #ba1a1a; background: rgba(186,26,26,.16); }
+.exit-button:not(:disabled):hover { background: rgba(186,26,26,.32); }
+.exit-button:disabled { opacity: .45; }
+
+/* Page tab contrast (real device 2026-12-23): the viewing tab
+   turned white on hover while its text stayed light, and the
+   comments-disabled title faded into the dark tab. State is
+   carried by the badges, not by fading the title. */
+#page-list .page-tab.viewing:hover {
+  background: #4a4668; color: var(--md-on-primary-container);
+}
+#page-list .page-tab.viewing .tab-title { opacity: 1; }
+#page-list .tab-badge {
+  background: rgba(255,255,255,0.16); color: inherit;
+}
+#page-list .page-tab.viewing .tab-badge {
+  background: rgba(255,255,255,0.18);
+}
+#page-list .page-tab.comments-disabled .tab-badge:last-child {
+  background: #5f2120; color: #f9dedc;
+}
+
+/* 0.5.9: page tabs sized to their content (real device
+   2026-12-23: tabs stretched wide, title floated left and badges
+   were pushed to the far right, and the centred bar left the
+   square bottom corners floating). Tabs sit on the bar's bottom
+   edge at a fixed 44px height; width follows title + badges up
+   to a cap, the title ellipsises, and the strip scrolls
+   sideways on narrow screens instead of squeezing badges. */
+#page-bar { align-items: flex-end; padding: 8px 12px 0; }
+#page-list { align-items: flex-end; }
+#page-list .page-tab {
+  flex: 0 0 auto; width: auto; min-width: 0;
+  max-width: min(380px, 86vw); height: 44px; min-height: 44px;
+  padding: 0 12px; justify-content: flex-start;
+}
+#page-list .page-tab.same-tab-page { flex-basis: auto; max-width: min(420px, 86vw); }
+#page-list .tab-title { flex: 0 1 auto; min-width: 0; max-width: 150px; }
+#page-list .tab-badge, #page-list .tab-host-label { flex: none; }
+#follow-button { margin-bottom: 4px; min-width: 168px; }
+#follow-status { min-width: 0; flex: 0 1 220px; margin-bottom: 12px; }
+@media (max-width: 760px) {
+  #page-list .tab-title { max-width: 88px; }
+  #follow-status { flex-basis: 120px; }
+  #follow-button { min-width: 0; }
+}

@@ -1,0 +1,365 @@
+/* hidden must always hide, even for buttons whose display is set below. */
+[hidden] { display: none !important; }
+body {
+  margin: 0 auto;
+  max-width: 760px;
+  padding: 20px;
+  font-family: sans-serif;
+  color: #263238;
+  background: #eceff1;
+}
+h1 { font-size: 18px; margin: 0 0 8px; }
+.note { font-size: 13px; color: #546e7a; line-height: 1.7; }
+#host-status { font-size: 14px; font-weight: bold; }
+button {
+  font-size: 13px; padding: 7px 12px; border-radius: 4px;
+  border: 1px solid #78909c; background: #fff; cursor: pointer;
+}
+button:hover { background: #cfd8dc; }
+button:disabled { opacity: 0.45; cursor: default; }
+.peer {
+  background: #fff; border-radius: 8px; padding: 14px;
+  margin: 14px 0; box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+}
+.peer h2 { font-size: 14px; margin: 0 0 6px; }
+.peer .peer-status { font-size: 13px; margin: 0 0 10px; }
+.peer .peer-status.connected { color: #2e7d32; font-weight: bold; }
+.peer label { display: block; font-size: 12px; color: #546e7a; margin: 10px 0 4px; }
+.peer textarea {
+  width: 100%; box-sizing: border-box; font-size: 11px;
+  font-family: monospace; padding: 6px; border-radius: 4px;
+  border: 1px solid #b0bec5; word-break: break-all;
+}
+.peer .row { display: flex; gap: 8px; margin-top: 8px; }
+section { background: #fff; border-radius: 8px; padding: 14px; margin: 14px 0; box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+section h2 { font-size: 15px; margin: 0 0 8px; }
+section .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+#pusher-status { font-size: 14px; font-weight: bold; }
+.pusher-diagnostic {
+  font-family: monospace; font-size: 12px; color: #607d8b;
+  margin: 2px 0; word-break: break-all;
+}
+#join-code-display { font-size: 16px; }
+#join-code { font-size: 34px; letter-spacing: 6px; color: #0d8f9f; }
+#join-code-expiry { font-size: 13px; color: #546e7a; }
+#presence-toast {
+  font-size: 14px; font-weight: bold; color: #0d8f9f;
+  background: #e0f2f1; border-radius: 6px; padding: 8px 12px;
+}
+#presence-history {
+  list-style: none; margin: 0; padding: 0;
+  font-size: 13px; line-height: 1.9; color: #37474f;
+}
+#presence-history .presence-time { color: #90a4ae; margin-right: 8px; }
+#name-entry-section label {
+  display: block; font-size: 13px; line-height: 1.7; cursor: pointer;
+}
+.join-guide {
+  background: #e0f2f1; border-left: 4px solid #0d8f9f;
+  border-radius: 6px; padding: 10px 14px; margin: 10px 0;
+}
+.join-guide h3 { font-size: 14px; margin: 0 0 6px; }
+.join-guide ol {
+  margin: 0; padding-left: 22px; font-size: 13px; line-height: 1.8;
+}
+.join-guide code {
+  font-family: monospace; font-weight: bold; color: #006978;
+  word-break: break-all;
+}
+.join-guide .invite-status {
+  font-size: 13px; font-weight: bold; color: #37474f; margin: 10px 0 4px;
+}
+.join-guide label {
+  display: block; font-size: 12px; color: #546e7a; margin: 8px 0 4px;
+}
+.join-guide textarea {
+  width: 100%; box-sizing: border-box; font-size: 12px;
+  line-height: 1.6; padding: 6px; border-radius: 4px;
+  border: 1px solid #b0bec5; background: #fff; resize: vertical;
+}
+
+#shared-tab-list { list-style: none; margin: 0; padding: 0; }
+#shared-tab-list li { margin: 6px 0; }
+#shared-tab-list .shared-tab {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  width: 100%; box-sizing: border-box; text-align: left;
+  font-size: 14px; padding: 9px 12px;
+}
+#shared-tab-list .shared-tab-title {
+  font-weight: bold; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; max-width: 100%;
+}
+#shared-tab-list .shared-tab-meta,
+#inactive-tab-list .shared-tab-meta {
+  /* Loop page URLs are one very long token; wrap instead of
+     overflowing the card. */
+  font-size: 12px; color: #546e7a; overflow-wrap: anywhere;
+  min-width: 0; flex: 1 1 100%;
+}
+#shared-tab-list .shared-tab-badge {
+  font-size: 11px; padding: 1px 8px; border-radius: 999px;
+  background: #eceff1; color: #37474f; white-space: nowrap;
+}
+#shared-tab-list .shared-tab-badge.host-current {
+  background: #fff3e0; color: #e65100; font-weight: bold;
+}
+#shared-tabs-status { font-size: 13px; color: #b71c1c; min-height: 1em; }
+
+/* Chrome edition: Material Design 3 surface and button hierarchy. */
+:root {
+  --md-primary:#4f4fb8; --md-on-primary:#fff;
+  --md-primary-container:#e3e0ff; --md-on-primary-container:#10005f;
+  --md-secondary-container:#e3e0f9; --md-on-secondary-container:#1d1b4b;
+  --md-surface:#fdfbff; --md-surface-container:#f1eff7;
+  --md-on-surface:#1b1b21; --md-on-surface-variant:#47464f;
+  --md-outline:#777680; --md-error:#ba1a1a;
+}
+body { background:#f4f2fa; color:var(--md-on-surface); font-family:Roboto,"Noto Sans JP",sans-serif; padding:28px 20px 40px; }
+h1 { font-size:24px; font-weight:600; letter-spacing:-.01em; }
+.note,.peer label,.join-guide label,#shared-tab-list .shared-tab-meta { color:var(--md-on-surface-variant); }
+section,.peer {
+  background:var(--md-surface); border:1px solid #e4e1ec; border-radius:24px;
+  padding:20px; box-shadow:0 1px 2px rgba(27,27,33,.08),0 4px 16px rgba(27,27,33,.06);
+}
+section h2,.peer h2 { font-size:17px; font-weight:600; }
+button {
+  min-height:40px; padding:9px 18px; border-radius:999px;
+  border:1px solid transparent; background:var(--md-surface-container);
+  color:var(--md-primary); font-weight:600; letter-spacing:.01em;
+}
+button:hover { background:var(--md-secondary-container); }
+button.filled { background:var(--md-primary); color:var(--md-on-primary); }
+button.filled:hover { background:#4545a8; }
+button.tonal { background:var(--md-secondary-container); color:var(--md-on-secondary-container); }
+button.outlined { background:transparent; border-color:var(--md-outline); color:var(--md-primary); }
+button.danger-outlined { background:transparent; border-color:var(--md-error); color:var(--md-error); margin-left:auto; }
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible { outline:3px solid rgba(79,79,184,.35); outline-offset:2px; }
+a { color:var(--md-primary); }
+input[type="radio"] { accent-color:var(--md-primary); }
+#join-code { color:var(--md-primary); font-weight:700; }
+#presence-toast { color:var(--md-on-primary-container); background:var(--md-primary-container); border-radius:16px; }
+.join-guide { background:var(--md-surface-container); border-left:0; border-radius:20px; padding:16px 18px; }
+.join-guide code { color:var(--md-primary); }
+.join-guide textarea,.peer textarea { border-color:#c8c5d0; border-radius:12px; background:var(--md-surface); color:var(--md-on-surface); }
+#shared-tab-list .shared-tab { border-radius:16px; background:var(--md-surface-container); color:var(--md-on-surface); text-align:left; }
+#shared-tab-list .shared-tab:hover { background:var(--md-secondary-container); }
+#shared-tab-list .shared-tab-badge { background:#e7e4ef; color:var(--md-on-surface-variant); padding:2px 9px; }
+#shared-tab-list .shared-tab-badge.host-current { background:var(--md-primary-container); color:var(--md-on-primary-container); }
+#shared-tabs-status { color:var(--md-error); }
+.pusher-config-warning {
+  background:#ffdad6; color:#410002; border:1px solid #ba1a1a;
+  border-radius:16px; padding:12px 14px; font-size:14px;
+  font-weight:600; line-height:1.7;
+}
+
+/* Shared-tab groups: active sharing is visually separate from tabs
+   retained only for their annotations. */
+#shared-tabs-section h3 { font-size:14px; margin:18px 0 8px; }
+#shared-tab-list, #inactive-tab-list { list-style:none; margin:0; padding:0; }
+#shared-tab-list li, #inactive-tab-list li { margin:6px 0; }
+.shared-tab-row { display:flex; align-items:stretch; gap:8px; }
+.shared-tab-row .shared-tab {
+  flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:8px;
+  flex-wrap:wrap; box-sizing:border-box; text-align:left; font-size:14px;
+  padding:9px 12px; border-radius:16px; background:var(--md-surface-container);
+  color:var(--md-on-surface);
+}
+.shared-tab-row .shared-tab:hover { background:var(--md-secondary-container); }
+.shared-tab-row.inactive .shared-tab {
+  background:transparent; border:1px dashed #c8c5d0;
+  color:var(--md-on-surface-variant); opacity:.78;
+}
+.shared-tab-row.inactive .shared-tab-title { font-weight:600; }
+.shared-tab-badge.inactive-badge { background:#ece9f2; color:#625f6b; }
+.stop-one-tab { flex:0 0 auto; align-self:center; margin-left:0; white-space:nowrap; }
+.stop-one-tab.armed, #stop-all-sharing-button.armed {
+  background:#ffdad6; color:#410002; font-weight:700;
+}
+.stop-all-sharing {
+  display:flex; align-items:center; gap:16px; margin-top:22px;
+  padding-top:16px; border-top:1px solid #e4e1ec;
+}
+.stop-all-sharing > div { flex:1 1 auto; }
+.stop-all-sharing .note { margin:4px 0 0; }
+#stop-all-sharing-button { flex:0 0 auto; margin-left:0; white-space:nowrap; }
+@media (max-width:620px) {
+  .shared-tab-row, .stop-all-sharing { flex-direction:column; align-items:stretch; }
+  .stop-one-tab, #stop-all-sharing-button { align-self:stretch; }
+}
+
+#shared-tabs-status { color:var(--md-on-surface-variant); }
+#shared-tabs-status.error { color:var(--md-error); }
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.material-symbol {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.shared-tab {
+  justify-content: flex-start;
+  text-align: left;
+}
+#participant-roster {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#participant-roster li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--md-sys-color-outline-variant, #cac4d0);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.roster-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(0,0,0,0.25);
+}
+.roster-status {
+  font-size: 12px;
+  opacity: 0.8;
+}
+#shareable-tab-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.shareable-tab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shareable-tab-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#archive-save-box { background: var(--md-primary-container); border-radius: 16px; padding: 16px; margin: 12px 0; }
+#archive-save-box strong { font-size: 16px; }
+#annotation-list { list-style: none; margin: 8px 0; padding: 0; }
+#annotation-list li { margin: 6px 0; font-size: 14px; }
+#annotation-list label { display: flex; gap: 8px; align-items: center; }
+#archive-section .file-label { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; }
+#archive-status { font-size: 13px; min-height: 1em; }
+
+/* Compact host page (2026-12-23): window-grouped shareable tabs,
+   no URL lines, tighter sections so operations are reachable
+   without several scroll-wheel turns. */
+body { padding: 16px 20px 24px; }
+section, .peer { padding: 14px 16px; margin: 10px 0; border-radius: 18px; }
+section h2 { margin: 0 0 6px; }
+.note { line-height: 1.55; margin: 6px 0; }
+#shareable-tab-list { gap: 6px; }
+.shareable-window details {
+  border: 1px solid #e4e1ec; border-radius: 14px;
+  background: var(--md-surface-container); padding: 8px 12px;
+}
+.shareable-window summary {
+  cursor: pointer; font-weight: 600; font-size: 14px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.shareable-window-tabs {
+  list-style: none; margin: 8px 0 2px; padding: 0;
+  display: grid; gap: 6px;
+}
+.shareable-tab-row .shareable-tab-text {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.shared-tab-row .shared-tab { padding: 7px 12px; }
+.join-guide { padding: 10px 14px; margin: 8px 0; }
+.join-guide summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+details > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+
+/* UI整理 0.5.0: flow order, sticky status, 44px targets. */
+#host-header {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+  background: #f4f2fa; padding: 10px 2px 8px;
+  border-bottom: 1px solid #e4e1ec;
+}
+#host-header h1 { margin: 0; font-size: 20px; }
+#host-status { margin: 0; }
+button { min-height: 44px; }
+details > summary {
+  min-height: 44px; display: flex; align-items: center; gap: 8px;
+  cursor: pointer; font-weight: 600; font-size: 14px;
+}
+details > summary h2 { display: inline; margin: 0; font-size: 15px; }
+.shareable-window summary { min-height: 44px; }
+input[type="checkbox"], input[type="radio"] {
+  width: 20px; height: 20px; accent-color: var(--md-primary);
+  flex: none; vertical-align: -4px;
+}
+.check-label, #name-entry-section label {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 44px; cursor: pointer; font-size: 14px;
+}
+#archive-section .file-label {
+  min-height: 44px; padding: 8px 16px; border-radius: 999px;
+  border: 1px solid var(--md-outline); color: var(--md-primary);
+  font-weight: 600; cursor: pointer; background: transparent;
+}
+#archive-section .file-label input[type="file"] { max-width: 180px; }
+.primary-row button.filled { font-size: 15px; padding: 10px 22px; }
+.secondary-row button { min-height: 40px; }
+#close-acceptance-button { margin-left: auto; }
+.invite-status { font-size: 13px; font-weight: 600; margin: 8px 0 0; }
+#pusher-status { margin: 4px 0; }
+#join-code-display { margin: 4px 0; }
+.help .note { margin-top: 0; }
+#next-step {
+  margin: 0; font-size: 14px; font-weight: 700;
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+  border-radius: 999px; padding: 6px 14px;
+}
+#next-step:empty { display: none; }
+
+/* 0.5.5: button-centric, layout-stable. State changes show as
+   wording / colour / enable-disable inside fixed slots; slots
+   never appear or vanish, so nothing below them moves. */
+.note:empty, p:empty { display: none; }
+#host-header { min-height: 76px; }
+#host-status, #next-step { min-height: 1.5em; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#capture-warning { min-height: 1.5em; margin: 4px 0; color: var(--md-error); font-weight: 600; }
+#capture-warning:empty { display: block; }
+#pusher-status { min-height: 1.5em; }
+#join-code-display { min-height: 1.6em; margin: 4px 0; }
+#join-code-display.slot-empty { visibility: hidden; }
+.invite-status { min-height: 1.5em; }
+.invite-status:empty { display: block; }
+#start-sharing-status, #shared-tabs-status, #archive-status { min-height: 1.5em; }
+#start-sharing-status:empty, #shared-tabs-status:empty, #archive-status:empty { display: block; }
+#shareable-tab-list { min-height: 52px; }
+#shared-tab-list, #inactive-tab-list { min-height: 52px; }
+#annotation-list { min-height: 56px; }
+#participant-roster { min-height: 32px; }
+#presence-history { min-height: 28px; max-height: 112px; overflow: auto; }
+#archive-save-title { display: inline-block; min-height: 1.5em; }
+#archive-save-note { min-height: 1.5em; margin: 4px 0; }
+#archive-save-note:empty { display: block; }
+details.info { display: inline-block; vertical-align: middle; }
+details.info > summary { list-style: none; cursor: pointer; min-height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; color: var(--md-on-surface-variant); font-size: 16px; }
+details.info > summary::-webkit-details-marker { display: none; }
+details.info[open] { display: block; }
+#presence-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; background: var(--md-inverse-surface, #322f35); color: var(--md-inverse-on-surface, #f5eff7); padding: 10px 18px; border-radius: 999px; box-shadow: 0 4px 16px rgba(0,0,0,.3); margin: 0; }
+section { padding: 10px 14px; margin: 8px 0; }
+section h2 { margin: 4px 0 8px; }
+section h3 { margin: 8px 0 4px; }
+#shareable-tab-list, #shared-tab-list, #inactive-tab-list { min-height: 44px; margin: 4px 0; }
+#annotation-list { min-height: 44px; margin: 4px 0; }
+#participant-roster { min-height: 28px; margin: 4px 0; }
+#presence-history { margin: 4px 0; }
+ul { margin: 4px 0; }

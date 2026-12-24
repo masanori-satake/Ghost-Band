@@ -1,0 +1,145 @@
+/* hidden must always hide, even for buttons whose display is set below. */
+[hidden] { display: none !important; }
+body {
+  width: 300px;
+  margin: 0;
+  padding: 12px;
+  font-family: sans-serif;
+  color: #263238;
+}
+h1 { font-size: 15px; margin: 0 0 8px; }
+#status { font-size: 13px; color: #546e7a; margin: 0 0 10px; }
+#page-list {
+  margin: 0 0 10px; padding-left: 18px; font-size: 12px; color: #37474f;
+}
+#page-list li {
+  margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+button {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  padding: 8px;
+  font-size: 13px;
+  border-radius: 4px;
+  border: 1px solid #90a4ae;
+  background: #eceff1;
+  cursor: pointer;
+}
+button:hover { background: #cfd8dc; }
+button:disabled { opacity: 0.45; cursor: default; }
+.note { font-size: 11px; color: #78909c; margin: 10px 0 0; }
+#name-entry-mode-setting {
+  margin: 10px 0 0; padding: 8px 10px;
+  border: 1px solid #b0bec5; border-radius: 4px;
+}
+#name-entry-mode-setting legend { font-size: 12px; font-weight: bold; padding: 0 4px; }
+#name-entry-mode-setting label {
+  display: block; font-size: 12px; line-height: 1.6; cursor: pointer;
+}
+#name-entry-mode-setting .note { margin-top: 6px; line-height: 1.5; }
+
+/* Chrome edition: Material Design 3 surface and button hierarchy. */
+:root {
+  --md-primary:#4f4fb8; --md-on-primary:#fff;
+  --md-secondary-container:#e3e0f9; --md-on-secondary-container:#1d1b4b;
+  --md-surface:#fdfbff; --md-surface-container:#f1eff7;
+  --md-on-surface:#1b1b21; --md-on-surface-variant:#47464f;
+  --md-outline:#777680; --md-error:#ba1a1a;
+}
+body { background:var(--md-surface); color:var(--md-on-surface); font-family:Roboto,"Noto Sans JP",sans-serif; padding:16px; }
+h1 { font-size:16px; font-weight:600; letter-spacing:.01em; }
+#status,.note { color:var(--md-on-surface-variant); }
+#page-list { color:var(--md-on-surface-variant); }
+button {
+  min-height:40px; margin:4px 0; padding:9px 16px; border-radius:999px;
+  border:1px solid transparent; background:var(--md-surface-container);
+  color:var(--md-primary); font-weight:600; letter-spacing:.01em;
+}
+button:hover { filter:brightness(.97); background:var(--md-secondary-container); }
+button.filled { background:var(--md-primary); color:var(--md-on-primary); }
+button.filled:hover { background:#4545a8; }
+button.tonal { background:var(--md-secondary-container); color:var(--md-on-secondary-container); }
+button.outlined { background:transparent; border-color:var(--md-outline); color:var(--md-primary); }
+button.danger-outlined { background:transparent; border-color:var(--md-error); color:var(--md-error); }
+button.destructive { margin-top:14px; }
+button:focus-visible,input:focus-visible { outline:3px solid rgba(79,79,184,.35); outline-offset:2px; }
+#name-entry-mode-setting { border-color:#c8c5d0; border-radius:16px; padding:12px 14px; background:var(--md-surface-container); }
+#name-entry-mode-setting legend { color:var(--md-on-surface); }
+input[type="radio"] { accent-color:var(--md-primary); }
+
+/* Shared-tab groups and per-tab stop controls. */
+#tab-groups h2 { font-size:12px; margin:12px 0 4px; color:var(--md-on-surface); }
+#page-list, #inactive-page-list { margin:0; padding:0; list-style:none; }
+#page-list li, #inactive-page-list li { margin:4px 0; }
+.tab-row {
+  display:flex; align-items:center; gap:6px; padding:6px 8px;
+  border-radius:12px; background:var(--md-surface-container);
+}
+.tab-row.inactive {
+  background:transparent; border:1px dashed #c8c5d0; opacity:.75;
+}
+.tab-row-text {
+  flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap; font-size:12px; color:var(--md-on-surface);
+}
+.tab-row.inactive .tab-row-text { color:var(--md-on-surface-variant); }
+button.stop-one-tab {
+  flex:0 0 auto; width:auto; min-height:32px; margin:0; padding:5px 10px;
+  font-size:11px; white-space:nowrap;
+}
+button.stop-one-tab.armed, #stop-button.armed {
+  background:#ffdad6; color:#410002; font-weight:700;
+}
+.stop-all-sharing { margin-top:16px; padding-top:10px; border-top:1px solid #e4e1ec; }
+.stop-all-sharing .note { margin:0 0 4px; }
+.stop-all-sharing button.destructive { margin-top:4px; }
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.material-symbol {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+/* UI整理 0.5.0: primary first, danger zone last, 44px targets. */
+button { min-height: 44px; }
+button.stop-one-tab { min-height: 36px; }
+#status { font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+#remote-status { margin: 0 0 8px; }
+.danger-zone {
+  margin-top: 16px; padding-top: 10px; border-top: 1px solid #e4e1ec;
+}
+.danger-zone button.destructive { margin-top: 4px; }
+details > summary {
+  min-height: 44px; display: flex; align-items: center;
+  cursor: pointer; font-weight: 600; font-size: 13px;
+  color: var(--md-on-surface);
+}
+input[type="radio"] { width: 20px; height: 20px; vertical-align: -4px; }
+#name-entry-mode-setting label {
+  display: flex; align-items: center; gap: 8px; min-height: 40px;
+}
+#next-step {
+  margin: 0 0 8px; font-size: 13px; font-weight: 700;
+  color: var(--md-on-secondary-container);
+  background: var(--md-secondary-container);
+  border-radius: 12px; padding: 8px 12px;
+}
+#next-step:empty { display: none; }
+
+/* 0.5.5: button-centric, layout-stable fixed slots. */
+.note:empty, p:empty { display: none; }
+#status, #remote-status, #next-step { min-height: 1.5em; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#capture-warning { min-height: 1.5em; }
+#capture-warning:empty { display: block; }
+#page-list, #inactive-page-list { min-height: 44px; }
+details.info { display: inline-block; }
+details.info > summary { list-style: none; cursor: pointer; min-height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; }
+details.info > summary::-webkit-details-marker { display: none; }
+details.info[open] { display: block; }

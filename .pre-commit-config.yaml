@@ -1,0 +1,55 @@
+ci:
+  autofix_commit_msg: "[pre-commit.ci] auto fixes from pre-commit.com hooks"
+  autofix_prs: true
+  autoupdate_commit_msg: "[pre-commit.ci] pre-commit autoupdate"
+  autoupdate_schedule: weekly
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ['--maxkb=1024']
+      - id: check-json
+      - id: check-merge-conflict
+      - id: mixed-line-ending
+        args: ['--fix=lf']
+
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.50.1
+    hooks:
+      - id: markdownlint
+        args: ["--config", ".markdownlint.json"]
+        # Trial-period notes and mechanism diagrams predate the lint
+        # rules; lint the maintained documents only.
+        exclude: ^docs/(development-notes|mechanism)\.md$
+
+  - repo: local
+    hooks:
+      - id: check-root-files
+        name: check-root-files
+        entry: python scripts/check_root_files.py
+        language: python
+        pass_filenames: false
+        always_run: true
+      - id: check-version
+        name: check-version
+        entry: python scripts/check_version.py
+        language: python
+        pass_filenames: false
+        always_run: true
+      - id: audit-production-dependencies
+        name: audit-production-dependencies
+        entry: python scripts/audit_production_dependencies.py
+        language: python
+        pass_filenames: false
+        always_run: true
+      - id: check-no-secret
+        name: check-no-secret
+        entry: python scripts/check_no_secret.py
+        language: python
+        pass_filenames: false
+        always_run: true

@@ -1,0 +1,22 @@
+name: 'バージョン更新確認 (Version Bump Check)'
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '*.js'
+      - '*.html'
+      - '*.css'
+      - 'manifest.json'
+      - 'icons/**'
+
+permissions:
+  contents: read
+
+jobs:
+  version-bump:
+    name: '共通バージョン確認実行 (Execute Base Version Bump)'
+    uses: masanori-satake/common-workflows/.github/workflows/base-version-bump.yml@v1
+    with:
+      # このリポジトリはルートが拡張ルートのため manifest は直下。
+      manifest_path: 'manifest.json'

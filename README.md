@@ -20,7 +20,10 @@ point and annotate on the shared screen without ever editing the original
 page. Annotations can be kept after the meeting as a record HTML, PDF, or
 Markdown, and a saved session can be resumed later.
 
-This is a prototype under active trial, not a store release.
+This is a prototype under active trial, not a store release. The latest
+version is available as a zip on the
+[GitHub Releases page](https://github.com/masanori-satake/Ghost-Band/releases);
+unzip it and load the folder as an unpacked extension (steps 2-3 below).
 
 ## Try it
 
@@ -82,7 +85,10 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 注釈で示せます。会議後の注釈は記録HTML・PDF・Markdownとして残せて、
 保存したセッションを次回に再開することもできます。
 
-ストア公開版ではなく、実地で試している段階の試作です。
+ストア公開版ではなく、実地で試している段階の試作です。最新版は
+[GitHub Releases](https://github.com/masanori-satake/Ghost-Band/releases)
+からzipで入手できます。展開して、下記の手順2〜3でフォルダを
+パッケージ化されていない拡張として読み込んでください。
 
 ## 試し方
 

@@ -28,6 +28,7 @@ ALLOWED_ROOT_ITEMS = {
     "scripts",
     "tools",
     "node_modules",
+    "releases",  # build output (release zip), git-ignored
     # extension files (root = extension root)
     "manifest.json",
     "icons",

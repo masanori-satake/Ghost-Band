@@ -4,6 +4,7 @@
 # build outputs
 /dist
 /build
+/releases
 *.zip
 
 # logs & OS files

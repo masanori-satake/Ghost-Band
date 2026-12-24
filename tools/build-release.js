@@ -4,9 +4,9 @@
 // so `npm run build` works with no dependencies installed.
 //
 // Included: manifest.json, root *.js/*.css/*.html, icons/**, README.md,
-// LICENSE, CHANGELOG.md. Never included: pusher-config.js (holds the real
-// secret) and the generated participant-standalone.html (embeds it).
-// Only pusher-config.example.js (placeholder) ships.
+// LICENSE, CHANGELOG.md. ghost-band-config.js holds only public
+// settings. Never included: the legacy pusher-config.js (held the
+// real secret) and the generated participant-standalone.html.
 // Run: node tools/build-release.js
 'use strict';
 const fs = require('fs');
@@ -109,8 +109,8 @@ for (const name of files) {
     throw new Error('refusing to package forbidden file: ' + name);
   }
 }
-if (!files.includes('manifest.json') || !files.includes('pusher-config.example.js')) {
-  throw new Error('release file list is missing manifest.json or pusher-config.example.js');
+if (!files.includes('manifest.json') || !files.includes('ghost-band-config.js')) {
+  throw new Error('release file list is missing manifest.json or ghost-band-config.js');
 }
 const entries = files.map((name) => ({
   name,

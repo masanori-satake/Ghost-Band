@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.5.10-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.0-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">
@@ -23,33 +23,27 @@ Markdown, and a saved session can be resumed later.
 This is a prototype under active trial, not a store release. The latest
 version is available as a zip on the
 [GitHub Releases page](https://github.com/masanori-satake/Ghost-Band/releases);
-unzip it and load the folder as an unpacked extension (steps 2-3 below).
+unzip it and load the folder as an unpacked extension (step 2 below).
 
 ## Try it
 
-Prerequisites: Chrome (or another Chromium browser), and a Pusher app of
-your own (client events enabled) for network joining. Host and
+Prerequisites: Chrome (or another Chromium browser). Host and
 participants must be on the same LAN; there is no STUN/TURN, so NAT
 traversal does not work.
 
-1. Clone this repository.
-2. Copy `pusher-config.example.js` to `pusher-config.js` and fill in your
-   Pusher app's `appId`, `key`, `secret`, and `cluster`.
-   `pusher-config.js` is git-ignored; never commit it.
-3. Open `chrome://extensions`, enable Developer mode, choose "Load
-   unpacked", and select the repository root folder.
-4. Share a tab from the Ghost-Band button, open the host (reception) page,
+1. Clone this repository (or unzip the latest release).
+2. Open `chrome://extensions`, enable Developer mode, choose "Load
+   unpacked", and select the repository root folder. No secret setup
+   is needed: `ghost-band-config.js` holds only public settings
+   (Pusher app key, cluster, auth endpoint URL). The Pusher secret
+   lives only in the auth endpoint (`auth-worker/`), which registers
+   meetings, verifies join codes, and signs channel subscriptions.
+3. Share a tab from the Ghost-Band button, open the host (reception) page,
    and share the invite link or 6-digit code with participants.
-5. Participants open the participant page and enter the code:
+4. Participants open the participant page and enter the code:
    <https://masanori-satake.github.io/meeting-pointer/>
-   (This hosted page is configured for the author's Pusher app. If you use
-   your own Pusher app, build your own participant page with
-   `node tools/build-standalone.js` and hand out the generated
-   `participant-standalone.html` instead. The generated file embeds your
-   secret, so do not commit or publish it as-is.)
 
-Without Pusher configuration the extension still loads, but network
-acceptance/joining stays disabled with a configuration warning. A manual
+If the auth endpoint or Pusher is unreachable, a manual
 connection-code exchange is available as a fallback.
 
 ## Limitations
@@ -87,34 +81,30 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 
 ストア公開版ではなく、実地で試している段階の試作です。最新版は
 [GitHub Releases](https://github.com/masanori-satake/Ghost-Band/releases)
-からzipで入手できます。展開して、下記の手順2〜3でフォルダを
+からzipで入手できます。展開して、下記の手順2でフォルダを
 パッケージ化されていない拡張として読み込んでください。
 
 ## 試し方
 
-前提: Chrome（またはChromium系ブラウザ）と、ネットワーク参加に使う
-自分のPusherアプリ（クライアントイベント有効）。ホストと参加者は
+前提: Chrome（またはChromium系ブラウザ）。ホストと参加者は
 同じLANにいる必要があります。STUN/TURNは使わないため、NAT越えは
 できません。
 
-1. このリポジトリをcloneする。
-2. `pusher-config.example.js` を `pusher-config.js` にコピーし、自分の
-   Pusherアプリの `appId`・`key`・`secret`・`cluster` を入れる。
-   `pusher-config.js` はgitignore対象なので、コミットしないこと。
-3. `chrome://extensions` を開き、デベロッパーモードをONにして
+1. このリポジトリをcloneする（または最新Releaseのzipを展開する）。
+2. `chrome://extensions` を開き、デベロッパーモードをONにして
    「パッケージ化されていない拡張機能を読み込む」でリポジトリの
-   ルートフォルダを選ぶ。
-4. Ghost-Bandボタンからタブを共有し、受付画面を開いて、招待リンク
+   ルートフォルダを選ぶ。secretの設定は不要です。
+   `ghost-band-config.js` には公開設定（Pusher app key・cluster・
+   認証サーバーURL）だけが入っています。Pusher secretは認証
+   エンドポイント（`auth-worker/`）側だけにあり、会議登録・
+   参加コード検証・チャネル認証署名を担います。
+3. Ghost-Bandボタンからタブを共有し、受付画面を開いて、招待リンク
    または6桁コードを参加者へ渡す。
-5. 参加者は参加者ページを開いてコードを入力する:
+4. 参加者は参加者ページを開いてコードを入力する:
    <https://masanori-satake.github.io/meeting-pointer/>
-   （この公開ページは作者のPusherアプリ向け設定です。自分のPusher
-   アプリを使う場合は `node tools/build-standalone.js` で参加者ページを
-   生成し、`participant-standalone.html` を渡してください。生成物には
-   secretが埋め込まれるため、そのままコミット・公開しないこと。）
 
-Pusher設定が無いままでも拡張は読み込めますが、ネットワーク受付・参加は
-設定警告が出て使えません。予備として接続コードの手渡し方式があります。
+認証サーバーやPusherに届かない環境では、予備として接続コードの
+手渡し方式があります。
 
 ## 制限
 

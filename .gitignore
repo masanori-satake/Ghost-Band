@@ -22,8 +22,8 @@ Thumbs.db
 # AI agent work directories (reports, reviews, scratch files)
 .agents/
 
-# Local Pusher settings (contains the real secret; copy from
-# pusher-config.example.js). The generated participant page embeds it.
+# Legacy local Pusher settings (held the real secret before the
+# auth-endpoint migration) and the generated participant page.
 /pusher-config.js
 /participant-standalone.html
 

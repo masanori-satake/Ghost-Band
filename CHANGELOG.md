@@ -5,6 +5,45 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+### English
+
+- Switched the host extension and participant page to the auth
+  endpoint: the Pusher secret no longer exists in any client.
+  Clients carry only public settings (`ghost-band-config.js`: app
+  key, cluster, auth endpoint URL); `pusher-config.js` and its
+  example are gone, so a fresh clone loads and works with no secret
+  setup. Meeting registration, code reissue/close, join
+  verification, and Pusher channel signing go through the endpoint
+  API. Invite links are now `?meeting=<meetingId>&code=<6 digits>`
+  (both removed from the URL after connecting); code-only entry
+  still works. Signaling encryption is bound to
+  `meetingId + ':' + code`, and after a reissue the host still
+  decrypts signals from participants who joined with the old code.
+  Join failures do not reveal the reason; when the endpoint is
+  unreachable the page guides participants to the manual
+  connection-code exchange. The participant standalone page no
+  longer embeds any secret and can be published as-is.
+
+### 日本語
+
+- ホスト拡張と参加者ページを認証エンドポイント方式へ切り替え、
+  Pusher secretを全クライアントから除去した。クライアントが持つ
+  のは公開設定（`ghost-band-config.js`: app key・cluster・認証
+  サーバーURL）だけで、`pusher-config.js` と見本は廃止。clone
+  したままsecret設定なしで使える。会議登録・コード再発行・
+  受付終了・参加コード検証・Pusherチャネル認証はエンドポイント
+  API経由になった。招待リンクは
+  `?meeting=<meetingId>&code=<6桁>` 形式（接続成功後に両方を
+  URLから除去）で、コードだけの手入力も従来どおり使える。
+  シグナリング暗号化は `meetingId + ':' + code` に束縛し、
+  再発行後も旧コードで参加した参加者の信号を復号できる。
+  参加失敗は理由を区別しない表示にし、エンドポイントに届かない
+  場合は手渡し方式へ誘導する。参加者ページ単一HTMLにもsecretは
+  入らなくなり、そのまま公開できる形になった。
+
+
 ### English
 
 - Added the authentication endpoint (`auth-worker/`, Cloudflare
@@ -12,8 +51,7 @@ All notable changes to Ghost-Band are documented here.
   server-side: meeting registration, join-code verification with
   brute-force lockout, Pusher channel auth signing, reissue and
   close. Design notes moved to `docs/auth-endpoint-design.md`.
-  The extension and participant page are unchanged in this step;
-  client migration and deployment come next. No version bump.
+  The extension and participant page were unchanged in that step.
 
 ### 日本語
 

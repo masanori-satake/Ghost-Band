@@ -48,7 +48,7 @@ ALLOWED_ROOT_ITEMS = {
     "popup.css",
     "popup.html",
     "popup.js",
-    "pusher-config.example.js",
+    "ghost-band-config.js",
     "pusher-signaling.js",
     "shapes.js",
     "webrtc.js",

@@ -1642,14 +1642,19 @@
   // alone cannot join. The code's short life is the qualification: a
   // valid join request immediately gets its own peer connection and
   // offer, without waiting for the host to approve anyone.
-  const PARTICIPANT_PAGE_URL = 'https://masanori-satake.github.io/meeting-pointer/';
+  const PARTICIPANT_PAGE_URL =
+    (window.GHOST_BAND_CONFIG &&
+      window.GHOST_BAND_CONFIG.participantPageUrl) ||
+    'https://masanori-satake.github.io/meeting-pointer/';
   // The invitation the host can paste to participants as-is. It must
   // say which page to open and where to type the code; the code alone
   // is not enough (a participant has no way to know the page exists).
   // Returns null while no code is issued or the code has expired.
   function buildInviteLink() {
     if (!acceptance || acceptance.gate.isExpired()) return null;
-    return PARTICIPANT_PAGE_URL + '?code=' + acceptance.code;
+    return PARTICIPANT_PAGE_URL + '?meeting=' +
+      encodeURIComponent(acceptance.meetingId) +
+      '&code=' + acceptance.code;
   }
 
   function buildInviteText() {
@@ -1708,7 +1713,7 @@
     // The bundled file carries placeholder settings; swap in this
     // host's current settings so the handed-over file can join.
     const html = window.MPPusherSignaling.injectConfigIntoStandalone(
-      await response.text(), window.MP_PUSHER_CONFIG);
+      await response.text(), window.GHOST_BAND_CONFIG);
     const blob = new Blob([html], { type: 'text/html' });
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1825,7 +1830,7 @@
     openAcceptanceButton.title = open
       ? '受付は既に開いています。招待リンクをコピーして送ってください'
       : !pusherConfigComplete
-        ? 'Pusher設定が未完了のため、受付を開始できません'
+        ? '接続設定が未完了のため、受付を開始できません'
         : '参加コードを発行して参加者の受付を開きます';
     reissueCodeButton.title = open
       ? '参加コードを新しく発行し直します'
@@ -1894,7 +1899,15 @@
       renderPusherDiagnostic();
     }
     try {
-      const bytes = await acceptance.client.send(payload);
+      // Existing participants hold the code they joined with; after
+      // a reissue, replies to them must stay encrypted under it.
+      let codeOverride = null;
+      if (payload.to) {
+        const peer = Array.from(peers.values()).find(
+          (p) => p.participantId === payload.to);
+        if (peer && peer.codeUsed) codeOverride = peer.codeUsed;
+      }
+      const bytes = await acceptance.client.send(payload, codeOverride);
       if (acceptance !== current) return false;
       if (payload.kind === 'answer') {
         acceptance.diag.offersSent++;
@@ -1919,7 +1932,7 @@
     }
   }
 
-  async function onSignal(payload) {
+  async function onSignal(payload, matchedCode) {
     if (!acceptance || !payload || !payload.kind) return;
     // Acceptance opened for a meeting that has since ended: the
     // code died with that meeting. (Acceptance opened after the
@@ -2026,6 +2039,7 @@
       }
       const peer = createPeer('pusher',
         String(payload.name || '名前入力中').slice(0, 40));
+      peer.codeUsed = matchedCode || acceptance.code;
       peer.participantId = participantId;
       peer.attemptId = attemptId;
       setPeerStatus(peer, 'waiting-offer',
@@ -2142,7 +2156,10 @@
   // subscribed points at different Pusher settings/channel.
   function sendPresence() {
     if (!acceptance || !acceptance.client) return;
-    acceptance.client.send({ kind: 'host-presence' }).then(() => {
+    const codes = acceptance.codes && acceptance.codes.length
+      ? acceptance.codes : [acceptance.code];
+    Promise.all(codes.map((code) =>
+      acceptance.client.send({ kind: 'host-presence' }, code))).then(() => {
       if (acceptance) {
         acceptance.diag.presenceSent =
           (acceptance.diag.presenceSent || 0) + 1;
@@ -2159,10 +2176,34 @@
         window.MPPusherSignaling.CONFIG_INCOMPLETE_MESSAGE;
       return null;
     }
-    const code = window.MPPusherSignaling.generateJoinCode();
-    const gate = window.MPPusherSignaling.createJoinGate({});
+    // The auth endpoint issues the meetingId, code, and host token;
+    // the secret never reaches this page.
+    let meeting;
+    try {
+      pusherStatusHoldUntil = Date.now() + 60000;
+      pusherStatus.textContent = '受付を開いています…';
+      meeting = await window.MPPusherSignaling.createMeeting();
+    } catch (e) {
+      pusherStatusHoldUntil = Date.now() + 60000;
+      pusherStatus.textContent = e && e.code === 'rate_limited'
+        ? '受付の作成が上限に達しました。しばらく待ってから' +
+          '開き直してください。急ぐ場合は、下の「予備（手渡し）」を' +
+          '使ってください。'
+        : '認証サーバーに届かないため、受付を開けませんでした。' +
+          'ネットワークを確認して開き直してください。' +
+          '繰り返す場合は、下の「予備（手渡し）」を使ってください。';
+      renderAcceptance();
+      return null;
+    }
+    const expiresAt = Date.parse(meeting.expiresAt) ||
+      (Date.now() + window.MPPusherSignaling.CODE_TTL_MS);
+    const gate = window.MPPusherSignaling.createJoinGate({ expiresAt });
     acceptance = {
-      code, gate, client: null, joining: new Map(), timer: null,
+      meetingId: meeting.meetingId,
+      hostToken: meeting.hostToken,
+      channel: meeting.channel,
+      code: meeting.code, codes: [meeting.code],
+      gate, client: null, joining: new Map(), timer: null,
       openedAt: Date.now(),
       diag: {
         subscribed: false, joinRequests: 0, lastJoinRequestAt: 0,
@@ -2175,7 +2216,10 @@
     renderAcceptance();
     try {
       acceptance.client = await window.MPPusherSignaling.createClient({
-        code,
+        meetingId: acceptance.meetingId,
+        channel: acceptance.channel,
+        code: acceptance.code,
+        token: acceptance.hostToken,
         selfId: window.MPPusherSignaling.randomId('host-'),
         onRawEvent: () => {
           if (!acceptance) return;
@@ -2204,9 +2248,9 @@
             acceptance.diag.subscribed = false;
             pusherStatusHoldUntil = Date.now() + 60000;
             pusherStatus.textContent =
-              'Pusherの認証に失敗しました。pusher-config.jsの' +
-              'secret、key、clusterが専用アプリ meeting-pointer の' +
-              '値と合っているか確認して、受付を開き直してください。' +
+              '認証に失敗しました。ネットワークを確認して、' +
+              '受付を開き直してください。繰り返す場合は、下の' +
+              '「予備（手渡し）」を使ってください。' +
               '下の「困ったときの情報」も確認してください。';
           } else if (type === 'client-events-disabled') {
             pusherStatusHoldUntil = Date.now() + 60000;
@@ -2238,7 +2282,10 @@
         },
       });
     } catch (e) {
+      const closing = acceptance;
       acceptance = null;
+      window.MPPusherSignaling.closeMeeting(
+        closing.meetingId, closing.hostToken).catch(() => {});
       renderAcceptance();
       pusherStatus.textContent =
         'Pusherに接続できませんでした: ' + (e && e.message || e);
@@ -2254,7 +2301,6 @@
       tick++;
       if (tick % 15 === 0) sendPresence();
       renderAcceptance();
-      // Notify participants once when the code expires, not every second.
       if (!expiryNotified && acceptance && acceptance.gate.isExpired()) {
         expiryNotified = true;
         notifyAcceptance();
@@ -2270,8 +2316,10 @@
     const closing = acceptance;
     acceptance = null;
     clearInterval(closing.timer);
-    // Tell anyone still waiting to connect, then disconnect from
-    // Pusher entirely.
+    // Stop new joins and re-authentication at the endpoint too.
+    // Failure must not block ending the meeting locally.
+    window.MPPusherSignaling.closeMeeting(
+      closing.meetingId, closing.hostToken).catch(() => {});
     for (const peer of peers.values()) {
       if (peer.method !== 'pusher' || peer.status === 'connected') {
         continue;
@@ -2279,7 +2327,7 @@
       closing.client.send({
         kind: 'join-rejected', to: peer.participantId,
         attemptId: peer.attemptId, reason: reason || 'closed',
-      }).catch(() => {});
+      }, peer.codeUsed || closing.code).catch(() => {});
     }
     setTimeout(() => closing.client.close(), 300);
     renderAcceptance();
@@ -2287,8 +2335,35 @@
   }
 
   async function reissueCode() {
-    closeAcceptance('expired');
-    await openAcceptance();
+    if (!acceptance) { await openAcceptance(); return; }
+    const current = acceptance;
+    let result;
+    try {
+      result = await window.MPPusherSignaling.reissueMeetingCode(
+        current.meetingId, current.hostToken);
+    } catch (e) {
+      pusherStatusHoldUntil = Date.now() + 60000;
+      pusherStatus.textContent =
+        'コードを再発行できませんでした。ネットワークを確認して、' +
+        'もう一度試してください。繰り返す場合は、受付を閉じて' +
+        '開き直すか、下の「予備（手渡し）」を使ってください。';
+      renderAcceptance();
+      return;
+    }
+    if (acceptance !== current) return;
+    // Old code is invalid at the endpoint immediately; signals from
+    // participants who already joined still decrypt under it.
+    current.code = result.code;
+    if (!current.codes.includes(result.code)) {
+      current.codes.push(result.code);
+    }
+    if (current.client) current.client.addCode(result.code, true);
+    const expiresAt = Date.parse(result.expiresAt) ||
+      (Date.now() + window.MPPusherSignaling.CODE_TTL_MS);
+    current.gate = window.MPPusherSignaling.createJoinGate({ expiresAt });
+    pusherStatusHoldUntil = 0;
+    renderAcceptance();
+    notifyAcceptance();
   }
 
   openAcceptanceButton.addEventListener('click', () => { openAcceptance(); });
@@ -2328,6 +2403,7 @@
     reissueCode,
     getAcceptance: () => acceptance ? {
       open: true,
+      meetingId: acceptance.meetingId,
       code: acceptance.code,
       expiresAt: acceptance.gate.expiresAt,
       attempts: acceptance.gate.attempts,

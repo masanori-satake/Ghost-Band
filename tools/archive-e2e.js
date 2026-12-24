@@ -934,7 +934,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
     // ?code removal via manual WebRTC route
     const part2 = await browser.newPage();
-    await part2.goto(`chrome-extension://${extId}/participant.html?code=123456`,
+    await part2.goto(`chrome-extension://${extId}/participant.html?pusherMock=1&meeting=mock-meeting&code=123456`,
       { waitUntil: 'load' });
     await sleep(800);
     check('code present before connect', part2.url().includes('code=123456'), part2.url());
@@ -949,17 +949,10 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         status: document.getElementById('connect-status').textContent,
       };
     });
-    // Bundled extension copy carries placeholder settings: the page
-    // must explain in everyday words and offer the public page,
-    // keeping the code, instead of internal setup details.
-    check('config warning in everyday words, no internals',
-      !cfgState.warnHidden && !/secret|Pusher/.test(cfgState.warnText) &&
-      !/secret|Pusher/.test(cfgState.status),
+    // Public settings only: no secret, no configuration warning.
+    check('no config warning with public settings',
+      cfgState.warnHidden && !/secret/.test(cfgState.status),
       JSON.stringify(cfgState));
-    check('rescue link goes to public participant page with code',
-      cfgState.rescueHref ===
-        'https://masanori-satake.github.io/meeting-pointer/?code=123456',
-      cfgState.rescueHref);
     check('rejoin button actually hidden before any local leave',
       cfgState.rejoinDisplay === 'none', cfgState.rejoinDisplay);
     const guideHref = await host.evaluate(() => {
@@ -1014,7 +1007,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       document.getElementById('pusher-join-status').textContent));
     console.log('host peers:', await host.evaluate(() =>
       document.getElementById('peer-list').textContent.slice(0, 500)));
-    check('?code removed after connect', !part2.url().includes('code='),
+    check('?code and ?meeting removed after connect',
+      !part2.url().includes('code=') && !part2.url().includes('meeting='),
       part2.url());
   } finally {
     await browser.close().catch(() => {});

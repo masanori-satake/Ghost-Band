@@ -132,34 +132,47 @@ export class AuthService {
       return { status: 403, body: { error: "forbidden" } };
     }
     const codeExpiresAt = now + this.limits.codeTtlMs;
-    let code = null;
-    for (let attempt = 0; attempt < 20 && code === null; attempt += 1) {
-      const candidate = randomJoinCode();
-      const claim = await this.ports.registry("claimReissue", {
-        meetingId,
-        newCodeIndexHash: await this.codeIndexHash(candidate),
-        slotExpiresAt: codeExpiresAt,
+    // 同時再発行では世代番号の古い適用が会議DOに拒否される。
+    // その場合は新しいコードで取り直し、索引と会議側を一致させる。
+    for (let round = 0; round < 5; round += 1) {
+      let code = null;
+      let reissueSeq = null;
+      for (let attempt = 0; attempt < 20 && code === null; attempt += 1) {
+        const candidate = randomJoinCode();
+        const claim = await this.ports.registry("claimReissue", {
+          meetingId,
+          newCodeIndexHash: await this.codeIndexHash(candidate),
+          slotExpiresAt: codeExpiresAt,
+          now,
+        });
+        if (claim.ok) {
+          code = candidate;
+          reissueSeq = claim.reissueSeq;
+        } else if (claim.reason === "capacity") {
+          return this.rateLimited(60 * 1000);
+        }
+      }
+      if (code === null) return this.rateLimited(60 * 1000);
+      const applied = await this.ports.meeting(meetingId, "applyReissue", {
+        hostTokenHash,
+        codeHash: await this.codeHash(meetingId, code),
+        codeExpiresAt,
         now,
+        reissueSeq,
       });
-      if (claim.ok) code = candidate;
-      else if (claim.reason === "capacity") return this.rateLimited(60 * 1000);
+      if (applied.ok) {
+        await this.logEvent("reissue", "ok", meetingId, ip);
+        return {
+          status: 200,
+          body: { code, expiresAt: new Date(codeExpiresAt).toISOString() },
+        };
+      }
+      if (applied.reason !== "stale") {
+        await this.ports.registry("closeMeeting", { meetingId });
+        return { status: 403, body: { error: "forbidden" } };
+      }
     }
-    if (code === null) return this.rateLimited(60 * 1000);
-    const applied = await this.ports.meeting(meetingId, "applyReissue", {
-      hostTokenHash,
-      codeHash: await this.codeHash(meetingId, code),
-      codeExpiresAt,
-      now,
-    });
-    if (!applied.ok) {
-      await this.ports.registry("closeMeeting", { meetingId });
-      return { status: 403, body: { error: "forbidden" } };
-    }
-    await this.logEvent("reissue", "ok", meetingId, ip);
-    return {
-      status: 200,
-      body: { code, expiresAt: new Date(codeExpiresAt).toISOString() },
-    };
+    return this.rateLimited(60 * 1000);
   }
 
   async close(meetingId, bearerToken, ip) {

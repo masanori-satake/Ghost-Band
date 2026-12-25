@@ -58,8 +58,14 @@ export class MeetingCore {
     return { ok: true, channel: this.state.channel };
   }
 
-  applyReissue({ hostTokenHash, codeHash, codeExpiresAt, now }) {
+  applyReissue({ hostTokenHash, codeHash, codeExpiresAt, now, reissueSeq }) {
     if (!this.checkHost({ hostTokenHash, now }).ok) return { ok: false };
+    // 同時再発行で新しい世代が先に適用されていたら、古い世代は
+    // 適用しない（登録DOの索引は新しいコードを指しているため）。
+    if (reissueSeq != null && reissueSeq <= (this.state.reissueSeq ?? 0)) {
+      return { ok: false, reason: "stale" };
+    }
+    if (reissueSeq != null) this.state.reissueSeq = reissueSeq;
     this.state.codeHash = codeHash;
     this.state.codeExpiresAt = codeExpiresAt;
     this.state.failureCount = 0;

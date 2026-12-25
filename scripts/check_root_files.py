@@ -50,6 +50,7 @@ ALLOWED_ROOT_ITEMS = {
     "popup.js",
     "ghost-band-config.js",
     "pusher-signaling.js",
+    "screenshot-transport.js",
     "shapes.js",
     "webrtc.js",
     # git-ignored local files that may exist in a working copy

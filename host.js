@@ -13,7 +13,6 @@
 (function () {
   'use strict';
 
-  const SCREENSHOT_MAX_WIDTH = 1600;
   const SCREENSHOT_JPEG_QUALITY = 0.65;
   const BACKPRESSURE_LIMIT = 1024 * 1024; // skip frames beyond this
 
@@ -1176,15 +1175,24 @@
   // channel; frames are dropped while the channel is backed up so latency
   // stays bounded. The local participant page still gets the original.
   const downscaleCanvas = document.createElement('canvas');
-  async function shrinkScreenshot(dataUrl) {
+  async function shrinkScreenshot(msg) {
     const img = new Image();
     await new Promise((resolve, reject) => {
       img.onload = resolve;
       img.onerror = reject;
-      img.src = dataUrl;
+      img.src = msg.dataUrl;
     });
-    const scale = Math.min(1, SCREENSHOT_MAX_WIDTH / img.naturalWidth);
-    downscaleCanvas.width = Math.round(img.naturalWidth * scale);
+    // The cap follows the captured CSS width (screenshot-transport.js):
+    // a fixed 1600px cap shrank fullscreen captures below the device
+    // pixels participants paint them across, so text blurred only
+    // when the host window was large. At or under the cap the frame
+    // goes as captured: re-encoding it anyway only added a third
+    // JPEG generation of blur.
+    const targetWidth = window.MPScreenshotTransport.transportWidth(
+      img.naturalWidth, msg.viewport);
+    if (targetWidth >= img.naturalWidth) return msg.dataUrl;
+    const scale = targetWidth / img.naturalWidth;
+    downscaleCanvas.width = targetWidth;
     downscaleCanvas.height = Math.round(img.naturalHeight * scale);
     downscaleCanvas.getContext('2d')
       .drawImage(img, 0, 0, downscaleCanvas.width, downscaleCanvas.height);
@@ -1203,7 +1211,7 @@
     }
     shrinkCacheSeq = typeof msg.frameSeq === 'number'
       ? msg.frameSeq : null;
-    shrinkCachePromise = shrinkScreenshot(msg.dataUrl);
+    shrinkCachePromise = shrinkScreenshot(msg);
     return shrinkCachePromise;
   }
 

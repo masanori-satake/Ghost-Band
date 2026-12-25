@@ -954,7 +954,7 @@
         const code = joinCodeValue();
         const pageUrl = (window.GHOST_BAND_CONFIG &&
           window.GHOST_BAND_CONFIG.participantPageUrl) ||
-          'https://masanori-satake.github.io/meeting-pointer/';
+          'https://masanori-satake.github.io/Ghost-Band/';
         rescue.href = pageUrl + (/^\d{6}$/.test(code)
           ? '?' + (inviteMeetingId
             ? 'meeting=' + encodeURIComponent(inviteMeetingId) + '&'

@@ -7,6 +7,25 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-26
+
+### English
+
+- Moved the participant page to this repository's GitHub Pages
+  (<https://masanori-satake.github.io/Ghost-Band/>). A new
+  `deploy-pages` workflow builds the single-file participant page
+  and publishes it; invite links and the participant page URL in
+  public settings now point to the new URL. The old URL
+  (meeting-pointer/) becomes a notice redirecting to the new one.
+
+### 日本語
+
+- 参加者ページをこのリポジトリのGitHub Pages
+  （<https://masanori-satake.github.io/Ghost-Band/>）へ移行した。
+  新規ワークフロー `deploy-pages` が単一HTMLを生成して公開し、
+  招待リンクと公開設定の参加者ページURLは新URLを指す。
+  旧URL（meeting-pointer/）は新URLへの案内へ置き換える。
+
 ## [0.6.0] - 2026-12-25
 
 ### English

@@ -74,6 +74,45 @@ secret 実値をリポジトリやチャットへ書かないこと。
 7. クライアント側は `ghost-band-config.js` の `authEndpoint` が
    このURLを指す形で切替済み（0.6.0）。
 
+## 旧secretの再発行（ローテーション）
+
+設計書 §7.5 の段階4。旧クライアント（0.5.x）と旧参加者ページに
+入っていた旧Pusher secretを無効化する。順序が大事で、最後に行う。
+
+前提: 新クライアント（0.6.0以降）と新参加者ページ
+（<https://masanori-satake.github.io/Ghost-Band/>）が配布済みで、
+実機で参加できることを確認済みであること。
+
+1. Pusherダッシュボードで対象アプリ（`meeting-pointer`）を開き、
+   App Keys の secret を再発行（regenerate）する。
+   **この瞬間に旧secretは無効になり、旧クライアント0.5.xと
+   旧参加者ページでは参加できなくなる。**
+2. 新しいsecretをエンドポイントへ登録する。値はプロンプトへ
+   貼る形で、コマンドライン引数・リポジトリ・チャットには書かない。
+
+   ```bash
+   cd auth-worker
+   wrangler secret put PUSHER_SECRET
+   ```
+
+3. 再デプロイする。
+
+   ```bash
+   wrangler deploy
+   ```
+
+4. 動作確認: 会議登録が返り、新クライアントで参加できることを
+   確かめる。
+
+   ```bash
+   curl -s -X POST https://ghost-band-auth.masanori-satake.workers.dev/v1/meetings
+   ```
+
+5. 旧secretで購読できないこと（旧クライアントで参加できない
+   こと）を確認する。これで公開済みの旧secretは無力化される。
+
+`PUSHER_KEY`（app key）と `CODE_PEPPER` は変更しない。
+
 ## ローカル開発
 
 ```bash

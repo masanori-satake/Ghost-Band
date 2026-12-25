@@ -16,8 +16,10 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
   クライアント切替済み（0.6.0）: secretはエンドポイント側だけにあり、
   クライアントは公開設定 `ghost-band-config.js` のみを持つ。
 - 参加者ページの公開URLは
-  <https://masanori-satake.github.io/meeting-pointer/>
-  （別リポジトリで公開中。このリポジトリのPagesへ移すかは未決）。
+  <https://masanori-satake.github.io/Ghost-Band/>
+  （このリポジトリのGitHub Pages。単一HTMLを生成して
+  `.github/workflows/deploy-pages.yml` で公開する。
+  旧URL meeting-pointer/ は新URLへの案内に置き換え済み）。
 
 ## secret
 

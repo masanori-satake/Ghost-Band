@@ -129,7 +129,10 @@ export class RegistryCore {
     }
     this.state.meetings[meetingId] = { codeIndexHash: newCodeIndexHash, slotExpiresAt };
     this.state.codeIndex[newCodeIndexHash] = meetingId;
-    return { ok: true };
+    // 同時再発行の順序付け用に単調増加の世代番号を返す。会議DO側は
+    // 古い世代の適用を拒否し、索引と会議側コードの食い違いを防ぐ。
+    this.state.reissueSeq = (this.state.reissueSeq ?? 0) + 1;
+    return { ok: true, reissueSeq: this.state.reissueSeq };
   }
 
   // 受付終了。枠・索引・その会議のトークンをすべて落とす（冪等）。

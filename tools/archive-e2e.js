@@ -960,7 +960,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       return a ? a.href : '';
     });
     check('host guide points at public participant page',
-      guideHref === 'https://masanori-satake.github.io/meeting-pointer/',
+      guideHref === 'https://masanori-satake.github.io/Ghost-Band/',
       guideHref);
     await part2.evaluate(() => {
       document.getElementById('manual-connect-panel').open = true;

@@ -1,0 +1,71 @@
+name: 'Pagesデプロイ (Deploy Pages)'
+
+# 参加者ページ（単一HTML）を生成して GitHub Pages へ公開する。
+# 共通 base-deploy-pages.yml は publish_dir をそのまま上げる形で
+# ビルド手順を持たないため、生成ステップを足した自前ワークフロー。
+# 公開URL: https://masanori-satake.github.io/Ghost-Band/
+# 前提: Settings -> Pages -> Build and deployment -> Source が
+# 「GitHub Actions」になっていること。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'participant.html'
+      - 'participant.css'
+      - 'participant.js'
+      - 'participant-identity.js'
+      - 'material-icons.js'
+      - 'shapes.js'
+      - 'archive.js'
+      - 'webrtc.js'
+      - 'pusher-signaling.js'
+      - 'ghost-band-config.js'
+      - 'tools/build-standalone.js'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: '参加者ページをGitHub Pagesへデプロイ (Deploy Participant Page)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: 'コードのチェックアウト (Checkout Code)'
+        uses: actions/checkout@v4
+
+      - name: 'Node.js環境のセットアップ (Setup Node.js)'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      - name: '参加者ページ単一HTMLの生成 (Build Participant Page)'
+        run: |
+          node tools/build-standalone.js
+          mkdir -p _site
+          cp participant-standalone.html _site/index.html
+
+      - name: 'GitHub Pages 設定 (Setup Pages)'
+        uses: actions/configure-pages@v5
+
+      - name: '成果物のアップロード (Upload Pages Artifact)'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '_site'
+
+      - name: 'GitHub Pages へのデプロイ (Deploy to GitHub Pages)'
+        id: deployment
+        uses: actions/deploy-pages@v4

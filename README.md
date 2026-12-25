@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.6.0-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.1-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">
@@ -41,7 +41,7 @@ traversal does not work.
 3. Share a tab from the Ghost-Band button, open the host (reception) page,
    and share the invite link or 6-digit code with participants.
 4. Participants open the participant page and enter the code:
-   <https://masanori-satake.github.io/meeting-pointer/>
+   <https://masanori-satake.github.io/Ghost-Band/>
 
 If the auth endpoint or Pusher is unreachable, a manual
 connection-code exchange is available as a fallback.
@@ -101,7 +101,7 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 3. Ghost-Bandボタンからタブを共有し、受付画面を開いて、招待リンク
    または6桁コードを参加者へ渡す。
 4. 参加者は参加者ページを開いてコードを入力する:
-   <https://masanori-satake.github.io/meeting-pointer/>
+   <https://masanori-satake.github.io/Ghost-Band/>
 
 認証サーバーやPusherに届かない環境では、予備として接続コードの
 手渡し方式があります。

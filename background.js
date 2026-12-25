@@ -3222,7 +3222,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({
           ok: true,
           show: isShareableUrl(tab && tab.url) &&
-            !/^https:\/\/masanori-satake\.github\.io\/meeting-pointer\//i
+            !/^https:\/\/masanori-satake\.github\.io\/(?:Ghost-Band|meeting-pointer)\//i
               .test((tab && tab.url) || ''),
           // The launcher hides only on an explicitly shared page.
           // On a page reached by navigating inside a shared tab it

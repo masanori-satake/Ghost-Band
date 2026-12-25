@@ -1645,7 +1645,7 @@
   const PARTICIPANT_PAGE_URL =
     (window.GHOST_BAND_CONFIG &&
       window.GHOST_BAND_CONFIG.participantPageUrl) ||
-    'https://masanori-satake.github.io/meeting-pointer/';
+    'https://masanori-satake.github.io/Ghost-Band/';
   // The invitation the host can paste to participants as-is. It must
   // say which page to open and where to type the code; the code alone
   // is not enough (a participant has no way to know the page exists).

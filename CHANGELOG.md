@@ -7,6 +7,27 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-26
+
+### English
+
+- Fixed blurry participant images when the host shared a fullscreen
+  (or otherwise large) window. Screenshots for network participants
+  were always shrunk to at most 1600px wide, below the device
+  pixels participants paint them across, so text was upscaled. The
+  transport width now follows the captured CSS width (×1.25,
+  bounded to 1600–2560px), and frames at or under the cap are sent
+  as captured without an extra JPEG re-encode.
+
+### 日本語
+
+- ホストが全画面（または大きなウィンドウ）を共有したとき、
+  参加者側の画像がぼやける問題を直した。ネットワーク参加者向け
+  静止画は常に幅1600px以下へ縮小されており、参加者側の表示
+  デバイスピクセル数より小さく引き伸ばされていた。送信幅は
+  撮影範囲のCSS幅×1.25（1600〜2560pxの範囲）に追随し、
+  上限以下なら撮影したまま送って再圧縮しない。
+
 ## [0.6.1] - 2026-12-26
 
 ### English

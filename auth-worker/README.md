@@ -87,6 +87,12 @@ secret 実値をリポジトリやチャットへ書かないこと。
    App Keys の secret を再発行（regenerate）する。
    **この瞬間に旧secretは無効になり、旧クライアント0.5.xと
    旧参加者ページでは参加できなくなる。**
+   新しい認証情報セット（keyとsecretの組）の追加ではない。
+   組を追加した場合はkeyも変わるため、クライアントと
+   `PUSHER_KEY` の両方を新しいkeyへ切り替えない限り
+   署名が合わない。再発行の前後で、ダッシュボードのkeyが
+   `ghost-band-config.js` の `pusherKey` と一致していることを
+   確かめる（keyは公開値なので見比べてよい）。
 2. 新しいsecretをエンドポイントへ登録する。値はプロンプトへ
    貼る形で、コマンドライン引数・リポジトリ・チャットには書かない。
 
@@ -112,6 +118,31 @@ secret 実値をリポジトリやチャットへ書かないこと。
    こと）を確認する。これで公開済みの旧secretは無力化される。
 
 `PUSHER_KEY`（app key）と `CODE_PEPPER` は変更しない。
+
+### 再発行後に `Invalid signature` になる場合
+
+参加者側で `Invalid signature: Expected HMAC SHA256 hex digest
+of ...` になる場合、エンドポイントが署名に使っているsecretが、
+クライアントのkeyと対になるPusher側secretと食い違っている。
+会議登録・コード検証・署名取得が返ることとは別問題で、
+署名の正しさはPusherへ購読して初めて分かる。順に確かめる。
+
+1. Pusherダッシュボードのkeyが `ghost-band-config.js` の
+   `pusherKey` と一致するか。違う場合は、新しい認証情報セットを
+   作っている。元の組のsecretを再発行するか、key側を
+   クライアントと `PUSHER_KEY` の両方で切り替える。
+2. `auth-worker` フォルダで `wrangler secret list` を実行し、
+   対象Worker（`ghost-band-auth`）に `PUSHER_SECRET` があるか。
+   別フォルダ・別Workerへ登録すると、このWorkerには旧secretが
+   残り、同じ症状になる。
+3. ダッシュボードで、そのkeyと対のsecretをコピーし直して
+   `wrangler secret put PUSHER_SECRET` を再実行する。
+   貼り付け時に前後の空白や改行、古い値を貼っていないか確かめる。
+   `wrangler secret put` は登録時点で新しい版として反映されるため、
+   その後の `wrangler deploy` で旧値に戻ることはない
+   （`wrangler.toml` にsecretの既定値は無い）。
+4. 新しい受付を開いて参加し直す。失敗した参加者ページは
+   再読み込みしてから試す。
 
 ## ローカル開発
 

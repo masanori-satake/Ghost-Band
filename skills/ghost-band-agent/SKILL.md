@@ -73,12 +73,34 @@ Ghost-Bandスキルを使って、次の会議に参加してください。
      （引用全体に引かれるため）。
      座標指定より引用吸着を優先すること（位置の推定は
      ずれる）。
+   - ページ全体ピックアップ: 「このページの中で"Mac"と
+     書かれている箇所をピックアップして、そこに
+     ハートマークをつけて」のような依頼は
+     `--target "Mac" --symbol heart --all`。引用なしで
+     対象ページ全体から語の全出現箇所を探し、表示範囲内の
+     箇所すべてに記号を置く（上限20個。表示範囲内に
+     20個を超える場合は置かず、総数を返す）。結果JSONには
+     総数（total）・置いた数（placedCount）・表示範囲外の数
+     （outOfViewCount）と、表示範囲外の箇所の位置
+     （candidates）が返る。表示範囲外がある場合は、ホストに
+     その箇所までスクロールしてもらって再依頼する
+     （同じ依頼の再実行では既に置いた記号に重ならない）。
+     一致が無ければ `word-not-found`、表示範囲内に無ければ
+     `word-not-in-view`、多すぎれば `word-too-many` が返る。
+   - 記号の大きさ: `--size` は共有画面の幅に対する割合
+     （0.02〜0.12）。座標指定の既定は0.08、引用吸着は0.05、
+     ページ全体ピックアップは複数置くため小さめの0.04が
+     既定。「小さなハートを付けて」は `--size 0.04`
+     （もっと小さくは0.03程度まで）。本文を隠しすぎない
+     よう、依頼に大きさの指定が無ければ既定のままにする。
    - 複数・自由な形: `--annotations <JSONファイル>`（配列。
      各要素は `{type, symbol?, text?, x, y, w, h, lineStyle?,
      arrow?, fx1, fy1, fx2, fy2}`。typeは symbol / sticky /
      marker / rect / ellipse / line。引用吸着の要素は
      `{type, quote, occurrence?, target?,
-     targetOccurrences?, symbol?, text?}`）
+     targetOccurrences?, symbol?, text?, size?}`。
+     ページ全体ピックアップの要素は
+     `{type: 'symbol', all: true, target, symbol?, size?}`）
 4. 出力JSONで、対象ページ（ページIDで特定できたか）と注釈ごとの
    受け付け結果を確認し、依頼者へ報告する。置いた位置と理由も
    一言添える。

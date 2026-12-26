@@ -2036,6 +2036,28 @@
     }, 5000);
   }
 
+  // The page list riding with an agent's join-accepted must be
+  // current: lastSharedTabsState only updates on state
+  // broadcasts, and a host page that missed one (frozen/discarded
+  // background tab, worker restart) acked with an empty list, so
+  // the agent failed with "対象ページが共有ページ一覧に
+  // ありません。共有中: " and only a retry worked (real device
+  // 2026-12-26, several times). Fetch fresh state at ack time;
+  // fall back to the cached list if the worker does not answer.
+  async function freshAgentPages() {
+    try {
+      const res = await chrome.runtime.sendMessage(
+        { type: 'get-state' });
+      if (res && res.ok && res.state) {
+        renderSharedTabs(res.state);
+        return window.MPAgentProtocol.summarizePages(
+          res.state.pages);
+      }
+    } catch (e) { /* fall through to the cached list */ }
+    return window.MPAgentProtocol.summarizePages(
+      lastSharedTabsState && lastSharedTabsState.pages);
+  }
+
   function handleAgentSignal(payload, matchedCode) {
     const peer = Array.from(peers.values()).find(
       (p) => p.signalOnly && p.method === 'pusher' &&
@@ -2076,13 +2098,18 @@
     // visual line. Expansions are announced with quote-anchored
     // so the agent can await each object's own accept/reject.
     for (const raw of rawObjects) {
-      if (!raw || !raw.quote) continue;
+      if (!raw || (!raw.quote && !raw.all)) continue;
       const protocol = window.MPAgentProtocol;
-      const request = protocol.sanitizeQuoteRequest(raw, identity);
+      // Page-wide word pickup ({target, all:true}, no quote)
+      // shares this search path: the word itself is the needle
+      // and every in-view occurrence gets a symbol.
+      const request = raw.all
+        ? protocol.sanitizeWordRequest(raw, identity)
+        : protocol.sanitizeQuoteRequest(raw, identity);
       if (!request) {
         // A target word that is not inside the quote gets its
         // own reason, not a bare rejection.
-        const targetMissing = raw.target &&
+        const targetMissing = !raw.all && raw.target &&
           !protocol.normalizeQuoteText(raw.quote).includes(
             protocol.normalizeQuoteText(raw.target));
         sendSignal({
@@ -2110,6 +2137,7 @@
           id: request.id,
           objectIds: prior.objects.map((o) => o.id),
           ...(prior.partial ? { partial: true } : {}),
+          ...(prior.extra || {}),
         }, matchedCode);
         for (const object of prior.objects) {
           notifyBackground({
@@ -2132,10 +2160,14 @@
       peer.agentQuoteInFlight.add(request.id);
       chrome.runtime.sendMessage({
         type: 'find-quote',
-        pageId: request.pageId, quote: request.quote,
-        target: request.target || '',
+        pageId: request.pageId,
+        quote: request.all ? request.target : request.quote,
+        target: request.all ? '' : (request.target || ''),
+        limit: request.all ? 100 : 20, all: !!request.all,
       }).then((res) => {
         const matches = res && res.ok ? res.matches : null;
+        const total = res && Number.isInteger(res.total)
+          ? res.total : (matches ? matches.length : 0);
         const reply = (event, extra) => sendSignal({
           kind: 'agent-event', to: peer.participantId,
           attemptId: peer.attemptId, event, id: request.id,
@@ -2148,7 +2180,51 @@
             ? { targetCount: (m.targets || []).length } : {}),
         }));
         if (!matches) {
-          reply('quote-not-found', { reason: 'page-unavailable' });
+          reply(request.all ? 'word-not-found' : 'quote-not-found',
+            { reason: 'page-unavailable' });
+          return;
+        }
+        if (request.all) {
+          const placed = protocol.wordObjectsFromMatches(
+            request, matches, identity, {
+              total,
+              inViewTotal: res && Number.isInteger(res.inViewTotal)
+                ? res.inViewTotal : undefined,
+              reservedIds: rawObjects
+                .map((raw) => raw && String(raw.id || ''))
+                .filter(Boolean),
+            });
+          const counts = {
+            target: request.target,
+            total: placed.total,
+            inViewCount: placed.inViewCount,
+            placedCount: placed.objects.length,
+            outOfViewCount: placed.outOfViewCount,
+            // Positions for a scroll + retry, capped so the
+            // signaling payload stays small.
+            candidates: placed.outOfView.slice(0, 20),
+            ...(placed.partial ? { partial: true } : {}),
+          };
+          if (placed.error) {
+            reply('word-' + placed.error, counts);
+            return;
+          }
+          if (!peer.agentAnchored) peer.agentAnchored = new Map();
+          peer.agentAnchored.set(request.id, {
+            objects: placed.objects,
+            partial: !!placed.partial,
+            extra: counts,
+          });
+          reply('quote-anchored', {
+            objectIds: placed.objects.map((o) => o.id),
+            ...counts,
+          });
+          for (const object of placed.objects) {
+            notifyBackground({
+              type: 'remote-message', peerId: peer.id,
+              msg: { type: 'object-upsert', object },
+            });
+          }
           return;
         }
         if (matches.length === 0) {
@@ -2225,7 +2301,8 @@
         sendSignal({
           kind: 'agent-event', to: peer.participantId,
           attemptId: peer.attemptId,
-          event: 'quote-not-found', id: request.id,
+          event: request.all ? 'word-not-found' : 'quote-not-found',
+          id: request.id,
           reason: 'page-unavailable',
         }, matchedCode);
       }).finally(() => {
@@ -2233,10 +2310,11 @@
       });
     }
     const objects = window.MPAgentProtocol.sanitizeAgentObjects(
-      rawObjects.filter((raw) => raw && !raw.quote), identity);
+      rawObjects.filter((raw) => raw && !raw.quote && !raw.all),
+      identity);
     const acceptedIds = new Set(objects.map((o) => o.id));
     for (const raw of rawObjects) {
-      if (raw && !raw.quote && raw.id &&
+      if (raw && !raw.quote && !raw.all && raw.id &&
           !acceptedIds.has(String(raw.id))) {
         sendSignal({
           kind: 'agent-event', to: peer.participantId,
@@ -2349,9 +2427,7 @@
             nameEntryMode: nameEntryMode || 'default',
             identityAssignment: existing.identityAssignment || null,
             pages: existing.signalOnly
-              ? window.MPAgentProtocol.summarizePages(
-                  lastSharedTabsState && lastSharedTabsState.pages)
-              : undefined,
+              ? await freshAgentPages() : undefined,
           }, matchedCode);
           return;
         }
@@ -2470,10 +2546,7 @@
         kind: 'join-accepted', to: participantId, attemptId,
         nameEntryMode: nameEntryMode || 'default',
         identityAssignment,
-        pages: signalOnly
-          ? window.MPAgentProtocol.summarizePages(
-              lastSharedTabsState && lastSharedTabsState.pages)
-          : undefined,
+        pages: signalOnly ? await freshAgentPages() : undefined,
       }, matchedCode);
     } else if (payload.kind === 'agent-annotations' ||
         payload.kind === 'agent-heartbeat' ||

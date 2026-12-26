@@ -1058,10 +1058,18 @@
   });
   const MAX_QUOTE_SEARCH_CHARS = 500000;
   const MAX_QUOTE_MATCHES = 20;
+  // Page-wide word pickup locates more occurrences (the host
+  // caps how many symbols it places); the total count is always
+  // reported, even past this locate cap.
+  const MAX_WORD_MATCHES = 100;
 
-  function findQuoteMatches(quote, target) {
+  function findQuoteMatches(quote, target, limit, all) {
     const needle = quote.replace(/\s+/g, ' ').trim();
-    if (needle.length < 2 || needle.length > 300) return [];
+    const matchCap = Math.min(MAX_WORD_MATCHES,
+      Math.max(1, Number(limit) || MAX_QUOTE_MATCHES));
+    if (needle.length < 1 || needle.length > 300) {
+      return { matches: [], total: 0, inViewTotal: 0 };
+    }
     // Optional target word inside the quote: its occurrences
     // within each match are reported so a symbol can point at
     // the word itself, not at the quote's start.
@@ -1118,11 +1126,29 @@
     }
     const size = captureSize();
     const matches = [];
+    let total = 0;
+    let inViewTotal = 0;
+    let keptInView = 0;
+    let keptOffView = 0;
+    let located = 0;
     let from = 0;
-    while (matches.length < MAX_QUOTE_MATCHES) {
+    while (true) {
       const at = text.indexOf(needle, from);
       if (at < 0) break;
       from = at + 1;
+      total++;
+      // Quote search locates only the first matches (candidates
+      // for disambiguation). Page-wide word pickup must locate
+      // every occurrence to know which are in view -- capping at
+      // the first 100 hid an in-view 101st occurrence and made
+      // the in-view count wrong. It keeps in-view matches (up
+      // to the cap) plus the first off-view ones, and counts
+      // the rest. A hard locate bound keeps a pathological page
+      // (thousands of occurrences) from building ranges forever;
+      // past it, occurrences are counted only.
+      if (!all && matches.length >= matchCap) continue;
+      if (all && located >= 5000) continue;
+      located++;
       const end = at + needle.length;
       const locate = (index, isEnd) => {
         for (let i = spans.length - 1; i >= 0; i--) {
@@ -1197,9 +1223,24 @@
       }
       match.context = text.slice(
         Math.max(0, at - 30), end + 30);
-      matches.push(match);
+      match.index = total;
+      if (all) {
+        if (match.inView) {
+          inViewTotal++;
+          if (keptInView < matchCap) {
+            keptInView++;
+            matches.push(match);
+          }
+        } else if (keptOffView < MAX_QUOTE_MATCHES) {
+          keptOffView++;
+          matches.push(match);
+        }
+      } else {
+        matches.push(match);
+      }
     }
-    return matches;
+    matches.sort((a, b) => a.index - b.index);
+    return { matches, total, inViewTotal };
   }
 
   port.onMessage.addListener((msg) => {
@@ -1220,17 +1261,19 @@
       // inView:false instead of being anchored off-screen, since
       // annotations do not follow page scroll.
       try {
+        const found = findQuoteMatches(String(msg.quote || ''),
+          String(msg.target || ''), msg.limit, !!msg.all);
         port.postMessage({
           type: 'find-quote-result',
           requestId: msg.requestId,
-          matches: findQuoteMatches(String(msg.quote || ''),
-            String(msg.target || '')),
+          matches: found.matches, total: found.total,
+          inViewTotal: found.inViewTotal,
         });
       } catch (e) {
         try {
           port.postMessage({
             type: 'find-quote-result',
-            requestId: msg.requestId, matches: [],
+            requestId: msg.requestId, matches: [], total: 0,
           });
         } catch (e2) { /* gone */ }
       }

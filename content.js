@@ -7,7 +7,7 @@
   if (window.__meetingPointerInjected) return;
   window.__meetingPointerInjected = true;
 
-  const LASER_FADE_MS = 1200;
+  const LASER_FADE_MS = window.MPShapes.LASER_FADE_MS;
 
   let canvas = null;
   let ctx = null;
@@ -1200,11 +1200,16 @@
     } else if (msg.type === 'laser') {
       if (!overlayVisible) return;
       const size = captureSize();
-      const points = (msg.points || []).map((p) => ({
-        x: p.x * size.width,
-        y: p.y * size.height,
-        t: p.t,
-      }));
+      // Arrival time drives fading, as on participant screens.
+      // Sender timestamps let delay/clock skew eat the fade, so
+      // the trail vanished almost as soon as it appeared here
+      // (real-device report 2026-12-26).
+      const points = window.MPShapes.normalizeLaserPoints(
+        msg.points, Date.now()).map((p) => ({
+          x: p.x * size.width,
+          y: p.y * size.height,
+          t: p.t,
+        }));
       let trail = laserTrails.find((t) => t.ownerId === msg.ownerId);
       if (!trail) {
         trail = { ownerId: msg.ownerId, color: msg.color, points: [] };

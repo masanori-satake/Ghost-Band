@@ -584,3 +584,11 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
   width: 36px; min-height: 36px; padding: 0;
   border-radius: 999px; background: transparent; color: inherit;
 }
+
+/* Annotation options keep their space whether or not a symbol/line
+   is selected, so the toolbar never shifts (layout-stable rule). */
+.annotation-options { display: inline-flex; align-items: center; gap: 4px; visibility: hidden; }
+.annotation-options.visible { visibility: visible; }
+.annotation-options .option-button { min-width: 44px; font-size: 18px; }
+.annotation-options .option-button.active { background: #0d8f9f; border-color: #0d8f9f; color: #fff; }
+.annotation-options select { min-height: 44px; border-radius: 4px; }

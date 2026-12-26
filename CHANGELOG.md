@@ -7,6 +7,40 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-26
+
+### English
+
+- Pointer trail: the host overlay aged points by the sender's
+  clock, so delay and clock skew ate the fade and the trail was
+  gone almost as soon as it appeared on the host screen. Every
+  screen now shares one fade duration (1.8s) and ages received
+  points from arrival time, preserving in-batch spacing.
+- Symbols: star/triangle merged into one "place symbol" button;
+  the symbol can be switched after placement, and resizing keeps
+  it square instead of stretching width and height independently.
+- Lines: new line annotation with solid/dashed/dotted styles and
+  no/one/both arrowheads, switchable after placement; endpoints
+  can be dragged to change direction and length.
+- Rect/ellipse/marker/line now require a minimum 12px drag, so a
+  stray click no longer leaves an annotation behind. Symbol and
+  sticky keep click placement.
+
+### 日本語
+
+- ポインター残像: ホスト側だけ送信者の時計でフェードを数えて
+  いたため、遅延や時計のずれで残像が一瞬で消えていた。全画面
+  で共通のフェード時間（1.8秒）にし、受け取った側は到着時刻
+  起点で数えるようにした。
+- 記号: 星／三角を「記号を配置」ボタンに統合。配置後に
+  ☆／△を切り替えられ、大きさ変更は縦横比を保つ。
+- 線: 実線／破線／点線と矢印なし／片方／両方を配置後に
+  切り替えられる線注釈を追加。両端ドラッグで向きと長さを
+  変えられる。
+- 四角・丸・マーカー・線は最小12pxのドラッグが無いと
+  配置されないようにし、誤クリックで描かれないようにした。
+  記号と付箋はクリック配置のまま。
+
 ## [0.6.7] - 2026-12-26
 
 ### English

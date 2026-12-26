@@ -37,6 +37,7 @@ ALLOWED_ROOT_ITEMS = {
     "background.js",
     "content.js",
     "host.css",
+    "host-display.js",
     "host.html",
     "host.js",
     "launcher.js",

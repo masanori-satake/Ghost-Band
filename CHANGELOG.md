@@ -7,6 +7,42 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-26
+
+### English
+
+- Fixed the participant-side "host is not displaying a shared tab"
+  notice and follow button while the host operates another window
+  (reception page, or a participant window in the same Chrome).
+  A shared page now counts as presented while it is the active tab
+  of a non-minimized window; window focus is no longer required,
+  so capture no longer pauses in that situation. The judgement and
+  the follow-button state table moved to `host-display.js` with
+  unit tests.
+- Removed a duplicated "stop sharing all tabs" button on the host
+  page (one enabled and one disabled copy were always shown).
+- Fixed window rows in "1. Start sharing" overflowing the section
+  with long tab titles; they now ellipsize inside the frame and
+  show the full title on hover.
+- Added `docs/real-device-checks.md`, classifying every remaining
+  real-device check into covered-by-tests vs. needs-the-real-device.
+
+### 日本語
+
+- ホストが別ウィンドウ（受付ページや、同じChromeの参加者
+  ウィンドウ）を操作している間、参加者側に「ホストは共有タブを
+  表示していません」が出て追従ボタンが無効になり、撮影も止まる
+  問題を直した。共有ページは、最小化されていないウィンドウの
+  前面タブである間は表示中として扱い、ウィンドウのフォーカスは
+  問わない。判定と追従ボタンの状態表は `host-display.js` へ
+  移し、単体テストで固定した。
+- ホスト画面で「全タブの共有を停止」が常に2つ（有効と無効）
+  表示されていた重複を除いた。
+- 「1. 共有開始」のウィンドウ行が長いタイトルで枠からはみ出す
+  問題を直した。枠内で省略表示し、ホバーで全文が見える。
+- 実機確認項目を「テストで実施済み」と「本人でないとできない」
+  に仕分けた `docs/real-device-checks.md` を追加した。
+
 ## [0.6.3] - 2026-12-26
 
 ### English

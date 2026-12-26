@@ -363,3 +363,18 @@ section h3 { margin: 8px 0 4px; }
 #participant-roster { min-height: 28px; margin: 4px 0; }
 #presence-history { margin: 4px 0; }
 ul { margin: 4px 0; }
+
+/* Window rows in 1. 共有開始 must never overflow the section:
+   the summary is a flex item (details > summary rule), so without
+   min-width:0 its long text pushed past the frame instead of
+   ellipsizing (real-device report 2026-12-26). */
+#shareable-tab-list, .shareable-window, .shareable-window details {
+  min-width: 0; max-width: 100%; box-sizing: border-box;
+}
+.shareable-window summary {
+  display: block; min-width: 0; max-width: 100%;
+  line-height: 44px; box-sizing: border-box;
+}
+.shareable-tab-row { min-width: 0; }
+.shareable-tab-row .shareable-tab-text { flex: 1 1 auto; min-width: 0; }
+.shareable-tab-row button { flex: none; }

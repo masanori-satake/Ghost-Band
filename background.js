@@ -11,6 +11,8 @@
 
 // Participant color assignment rules (palette, overflow colors).
 importScripts('participant-identity.js');
+// Host display judgement (which shared page is being presented).
+importScripts('host-display.js');
 
 const state = {
   sharing: false,
@@ -25,8 +27,9 @@ const state = {
   paused: false,
   overlayVisible: true,
   currentPageId: null, // page the host is currently presenting
-  // 'presenting' only while an explicitly shared page is active in
-  // the focused, non-minimized window. 'unshared' while the focused
+  // 'presenting' while an explicitly shared page is the active tab
+  // of a non-minimized window (focus not required; see
+  // host-display.js). 'unshared' while the focused
   // tab has shared pages but currently shows a page that was never
   // explicitly shared (Loop page list). Otherwise 'none': the host
   // may be looking at another tab/app, or every shared window may be
@@ -622,17 +625,16 @@ function splitViewIdOf(tab) {
 
 
 // --- host display judgement ---------------------------------------------
-// A shared tab counts as "host is displaying it" only when all three
-// hold: it is the active tab of its window, that window has focus,
-// and that window is not minimized. Tab.active alone is per-window,
-// so with several windows every window has an "active" tab even when
-// minimized or behind another app; marking one of those ホスト表示中
-// misleads participants about what the host is looking at.
+// A shared tab counts as "host is displaying it" while it is the
+// active tab of a non-minimized window. Focus is not required
+// (2026-12-26 real-device report): the host operating the reception
+// page in another window, or a participant window in the same
+// Chrome taking focus, used to flip participants to
+// ホストは共有タブを表示していません with capture paused even
+// though the shared tab stayed visible on screen. Minimized windows
+// still do not count, because captureVisibleTab would return a
+// stale frame. The pure selection rule lives in host-display.js.
 let focusedWindowId = null; // null = not yet known, -1 = no window focused
-
-function isHostDisplayableWindow(win) {
-  return !!win && win.focused && win.state !== 'minimized';
-}
 
 function applyHostDisplay(page, statusWhenNone, notPresentingReason) {
   // A refresh that started before sharing stopped must never
@@ -702,37 +704,64 @@ async function refreshHostDisplayOnce() {
   }
   let page = null;
   let statusWhenNone = 'none';
-  let notPresentingReason = 'window-unfocused';
+  let notPresentingReason = 'tab-not-active';
   try {
-    // Ask Chrome every time rather than trusting the cached event
-    // value: focus events can be missed while the worker sleeps, and
-    // getLastFocused reports focused=false when another app has focus.
-    const lastFocused = await chrome.windows.getLastFocused();
-    let windowId = lastFocused && lastFocused.focused ? lastFocused.id : -1;
-    focusedWindowId = windowId;
-    if (windowId != null && windowId !== -1) {
-      const win = await chrome.windows.get(windowId);
-      if (win && win.state === 'minimized') {
-        notPresentingReason = 'window-minimized';
-      } else if (isHostDisplayableWindow(win)) {
-        const tabs = await chrome.tabs.query({ windowId, active: true });
-        const tab = tabs && tabs[0];
-        notPresentingReason = tab && sharedTabs.has(tab.id)
-          ? 'unshared-page' : 'tab-not-active';
-        if (tab && sharedTabs.has(tab.id)) {
-          // Only an explicitly shared page may be presented. A page
-          // reached by navigating inside the tab (Loop's page list)
-          // is not added and never captured.
-          page = explicitPageForTab(tab);
-          if (page) {
-            page = ensurePage(tab, { explicit: true });
-            if (page.tabClosed || page.shareStopped) page = null;
-          } else {
-            statusWhenNone = 'unshared';
-            noteTabOnUnsharedPage(tab.id);
-          }
+    // Ask Chrome every time rather than trusting cached event
+    // values: focus events can be missed while the worker sleeps.
+    // Every window is considered, not only the focused one: a
+    // shared tab that stays the active tab of a non-minimized
+    // window is still being presented while the host operates the
+    // reception page (or a same-Chrome participant window) in
+    // another window (2026-12-26 real-device report).
+    const [windows, activeTabs, lastFocused] = await Promise.all([
+      chrome.windows.getAll(),
+      chrome.tabs.query({ active: true }),
+      chrome.windows.getLastFocused().catch(() => null),
+    ]);
+    const windowById = new Map((windows || []).map((w) => [w.id, w]));
+    focusedWindowId = lastFocused && lastFocused.focused
+      ? lastFocused.id : -1;
+    const candidates = [];
+    let focusedSharedTabOnUnsharedPage = null;
+    let sawMinimizedSharedTab = false;
+    for (const tab of activeTabs || []) {
+      if (!sharedTabs.has(tab.id)) continue;
+      const win = windowById.get(tab.windowId);
+      // Only an explicitly shared page may be presented. A page
+      // reached by navigating inside the tab (Loop's page list)
+      // is not added and never captured.
+      const explicit = explicitPageForTab(tab);
+      if (!explicit) {
+        if (tab.windowId === focusedWindowId) {
+          focusedSharedTabOnUnsharedPage = tab;
         }
+        continue;
       }
+      if (win && win.state === 'minimized') {
+        sawMinimizedSharedTab = true;
+      }
+      candidates.push({
+        pageId: explicit.pageId,
+        windowId: tab.windowId,
+        windowState: win ? win.state : null,
+        active: true,
+        tab,
+      });
+    }
+    const selectedId = MPHostDisplay.selectPresentingPageId(candidates, {
+      focusedWindowId,
+      currentPageId: state.currentPageId,
+    });
+    if (selectedId) {
+      const chosen = candidates.find((c) => c.pageId === selectedId);
+      page = ensurePage(chosen.tab, { explicit: true });
+      if (page.tabClosed || page.shareStopped) page = null;
+    } else if (focusedSharedTabOnUnsharedPage) {
+      statusWhenNone = 'unshared';
+      notPresentingReason = 'unshared-page';
+      noteTabOnUnsharedPage(focusedSharedTabOnUnsharedPage.id);
+    } else if (sawMinimizedSharedTab) {
+      notPresentingReason = 'window-minimized';
     }
   } catch (e) {
     page = null;
@@ -1516,15 +1545,13 @@ async function captureOnce() {
     }
     page.url = tab.url || page.url;
     page.title = tab.title || page.title;
-    // Same condition as the ホスト表示中 mark: the window must be
-    // focused and not minimized. captureVisibleTab would otherwise
-    // keep returning a minimized/unfocused window's last frame.
+    // Same condition as the ホスト表示中 mark: the window must not
+    // be minimized (captureVisibleTab would return a stale frame).
+    // Focus is not required: the shared tab stays presented while
+    // the host operates another window (2026-12-26).
     let hostWindow = null;
     try { hostWindow = await chrome.windows.get(page.windowId); } catch (e) {}
-    const lastFocused = await chrome.windows.getLastFocused()
-      .catch(() => null);
-    if (!isHostDisplayableWindow(hostWindow) || !lastFocused ||
-        !lastFocused.focused || lastFocused.id !== page.windowId) {
+    if (!hostWindow || hostWindow.state === 'minimized') {
       if (applyHostDisplay(null)) broadcastState();
       return;
     }

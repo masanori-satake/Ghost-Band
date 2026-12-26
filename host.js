@@ -546,7 +546,8 @@
       summary.textContent = kind + '（' + windowTabs.length + 'タブ' +
         (marks.length ? '、' + marks.join('、') : '') + '）: ' +
         activeTab.title;
-      summary.title = '開くと、このウィンドウのタブが表示されます';
+      summary.title = summary.textContent +
+        '\n開くと、このウィンドウのタブが表示されます';
       const ul = document.createElement('ul');
       ul.className = 'shareable-window-tabs';
       for (const tab of windowTabs) ul.appendChild(shareableTabRow(tab));

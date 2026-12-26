@@ -2297,14 +2297,19 @@
     //   ended / left                -> disabled
     const sameAsHost = presenting &&
       viewingPageId === effectiveHostPageId();
-    followButton.disabled = !presenting || sameAsHost;
-    followButton.classList.toggle('active', presenting &&
-      (followMode || sameAsHost));
-    followButton.classList.toggle('waiting', followMode && !presenting && sharing);
-    window.MPIcons.setButton(followButton, 'follow', presenting
-      ? (followMode ? 'ホストに追従中'
-        : sameAsHost ? 'ホストと同じページ' : 'ホストに追従')
-      : (followMode && sharing ? 'ホストに追従（待機中）' : 'ホストに追従'));
+    // The state table itself lives in host-display.js so unit
+    // tests pin every combination (2026-12-26).
+    const follow = window.MPHostDisplay.followButtonState({
+      sharing,
+      presenting,
+      sameAsHost,
+      followMode,
+      hostDisplayStatus,
+    });
+    followButton.disabled = follow.disabled;
+    followButton.classList.toggle('active', follow.active);
+    followButton.classList.toggle('waiting', follow.waiting);
+    window.MPIcons.setButton(followButton, 'follow', follow.label);
     followButton.title = presenting
       ? (sameAsHost
         ? (followMode
@@ -2317,13 +2322,7 @@
           ? 'ホストは共有していないページを表示しているため、追従できません'
           : 'ホストが共有タブを表示していないため、追従できません')
         : '共有が終了しているため、追従できません');
-    followStatus.textContent = presenting
-      ? ''
-      : (sharing
-        ? (hostDisplayStatus === 'unshared'
-          ? 'ホストは別ページ（未共有）'
-          : 'ホストは共有タブを表示していません')
-        : '');
+    followStatus.textContent = follow.statusText;
     followStatus.title = presenting ? ''
       : '最後の共有ページに留まっています。ホストが戻ると追従を再開します';
     followStatus.hidden = false;

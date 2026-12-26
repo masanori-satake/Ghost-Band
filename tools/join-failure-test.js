@@ -32,6 +32,8 @@ function check(name, condition, detail) {
 
 const hostJs = read('host.js');
 const participantJs = read('participant.js');
+const participantHtml = read('participant.html');
+const participantCss = read('participant.css');
 const webrtcJs = read('webrtc.js');
 
 check('host rejects a same-browser second join explicitly',
@@ -59,6 +61,25 @@ check('no-candidate failure is not blamed on the code',
 check('name gate does not wait forever without an assignment',
   participantJs.includes('identityAssignmentKnown = true;\n' +
     '              renderNameGate();'));
+
+check('connection status sits in the top toolbar',
+  participantHtml.indexOf('id="status-text"') <
+    participantHtml.indexOf('id="connect-status"') &&
+  participantHtml.indexOf('id="connect-status"') <
+    participantHtml.indexOf('id="connect-panel"'));
+check('connect panel disappears while connected',
+  participantJs.includes('connectPanel.hidden = true;') &&
+  participantJs.includes('connectPanel.hidden = false;'));
+check('usage help floats over the stage, hidden by default',
+  participantHtml.includes('id="hint-button"') &&
+  /<section id="hint" hidden/.test(participantHtml) &&
+  participantHtml.indexOf('id="hint"') <
+    participantHtml.indexOf('</main>') &&
+  /#hint \{\s*position: absolute;/.test(participantCss) &&
+  /#hint-button \{\s*position: absolute;/.test(participantCss));
+check('usage help has an obvious way to close',
+  participantHtml.includes('id="hint-close-button"') &&
+  participantJs.includes("e.key === 'Escape'"));
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

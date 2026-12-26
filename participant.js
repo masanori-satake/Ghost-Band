@@ -964,6 +964,7 @@
     }
     if (!pusherConfigComplete) {
       connectPanel.open = true;
+      revealManualConnectPanel();
       pusherJoinStatus.textContent =
         window.MPPusherSignaling.CONFIG_INCOMPLETE_MESSAGE;
       setConnectStatus('未接続（この参加ページでは参加できません）');
@@ -1005,6 +1006,15 @@
 
   // Raw browser errors ("Failed to fetch") tell the participant
   // nothing. Translate the known shapes into a next action.
+  // The hand-off path is insurance, not a normal route: it stays
+  // hidden until the normal route fails, then appears as guidance.
+  function revealManualConnectPanel() {
+    const manual = document.getElementById('manual-connect-panel');
+    if (!manual) return;
+    manual.hidden = false;
+    manual.open = true;
+  }
+
   function friendlyJoinError(e) {
     const message = String(e && e.message || e || '');
     if (e && e.code === 'join_failed') {
@@ -1021,7 +1031,7 @@
     if (e && e.code === 'endpoint_unreachable') {
       return '認証サーバーに届かないため、参加コードで参加できません' +
         'でした。ネットワークを確認して、もう一度試してください。' +
-        '繰り返す場合は、下の「手渡し（予備）」を使ってください。';
+        '繰り返す場合は、下に表示した「手渡し（予備）」を使ってください。';
     }
     if (/failed to fetch|networkerror|load failed/i.test(message)) {
       return 'ホストへ接続情報を送れませんでした。' +
@@ -1129,9 +1139,10 @@
             pusherJoinStatus.textContent =
               '認証に失敗しました。ページを再読み込みし、ホストから' +
               '新しい招待リンクをもらって開き直してください。' +
-              '繰り返す場合は、下の「手渡し（予備）」を使うか、' +
+              '繰り返す場合は、下に表示した「手渡し（予備）」を使うか、' +
               '診断表示をホストに伝えてください。';
             setConnectStatus('未接続');
+            revealManualConnectPanel();
             closePusherClient();
             resetJoinCodeEntry();
           } else if (type === 'client-events-disabled') {
@@ -1313,8 +1324,7 @@
     } catch (e) {
       pusherJoinStatus.textContent = friendlyJoinError(e);
       if (e && e.code === 'endpoint_unreachable') {
-        const manual = document.getElementById('manual-connect-panel');
-        if (manual) manual.open = true;
+        revealManualConnectPanel();
       }
       setConnectStatus('未接続');
       setPusherJoinBusy(false);

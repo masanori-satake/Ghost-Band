@@ -7,6 +7,34 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-26
+
+### English
+
+- The hand-off (manual code exchange) path is now insurance that
+  stays off the normal screen: the participant panel and the host
+  section start hidden and appear only when the normal route fails
+  (endpoint unreachable, authentication failure, or acceptance
+  failure). The participant-page file download likewise stays
+  inside the collapsed guide; the public URL is canonical.
+- Documented the premise that the auth endpoint (workers.dev) is
+  reachable and joining needs no cumbersome exchange; if that
+  premise fails, stopping development/distribution is to be
+  considered instead of promoting the hand-off path. Inventory in
+  `docs/simplification-inventory.md`.
+
+### 日本語
+
+- 接続コード手渡し方式を、通常画面に出ない保険にした。
+  参加者側パネルとホスト側の節は初期非表示で、通常経路が
+  失敗したとき（エンドポイント不達・認証失敗・受付失敗）に
+  だけ案内として現れる。参加者ページファイルのダウンロードも
+  折りたたんだ手順の中だけに置き、公開URLを正とした。
+- 認証エンドポイント（workers.dev）へアクセスでき、会議開始時に
+  煩雑なやり取りが不要であることを前提とする決定を文書化した。
+  前提が崩れる場合は手渡しを本命化せず、開発／配布の停止を
+  検討する。棚卸しは `docs/simplification-inventory.md`。
+
 ## [0.6.4] - 2026-12-26
 
 ### English

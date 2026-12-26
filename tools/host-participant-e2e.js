@@ -1,0 +1,329 @@
+// Pseudo host + participant E2E: one real extension host tab and
+// one real participant page in the same Chromium, covering the
+// flows that used to be found only on a real device:
+//   share start -> participant join -> sticky place/edit (the
+//   editor must not look like a second sticky) -> move/delete ->
+//   auth-page transition to an unshared page (host bar and
+//   participant badge/banner must agree with the real state) ->
+//   add the landed page -> annotate it -> agent-kind join ->
+//   stop the tab -> end everything.
+// Visual checks are DOM geometry/computed style and canvas
+// pixels; what a human eye would call "looks doubled" beyond
+// that (shadow softness, colour taste) is not judged here.
+//   PUPPETEER_CORE=/path/to/puppeteer-core CHROME=/path/to/chrome \
+//     node tools/host-participant-e2e.js
+// Real WebRTC/Pusher and the auth endpoint are not covered:
+// the participant joins over the local port, exactly what the
+// background sees from a relayed remote participant.
+'use strict';
+const http = require('http');
+const puppeteer = require(process.env.PUPPETEER_CORE || 'puppeteer-core');
+
+const EXT = require('path').join(__dirname, '..');
+let passed = 0; const failures = [];
+function check(name, cond, extra) {
+  if (cond) { passed++; console.log('ok -', name); }
+  else { failures.push(name); console.log('FAIL -', name, extra || ''); }
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function waitFor(label, fn, timeoutMs) {
+  const deadline = Date.now() + (timeoutMs || 8000);
+  let last;
+  while (Date.now() < deadline) {
+    last = await fn().catch(() => null);
+    if (last) return last;
+    await sleep(150);
+  }
+  console.log('waitFor timeout:', label);
+  return last;
+}
+
+(async () => {
+  const server = http.createServer((req, res) => {
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    const titles = {
+      '/a': '会議ページA', '/auth': '認証中', '/b': '会議ページB',
+    };
+    const title = titles[req.url] || '会議ページA';
+    res.end('<!DOCTYPE html><title>' + title + '</title>' +
+      '<body style="background:#fff;color:#111;margin:0">' +
+      '<div style="height:900px"><h1>' + title + '</h1>' +
+      '<p>本文テキストです。</p></div></body>');
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const urlA = `http://127.0.0.1:${port}/a`;
+  const urlAuth = `http://127.0.0.1:${port}/auth`;
+  const urlB = `http://127.0.0.1:${port}/b`;
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CHROME || undefined,
+    headless: 'new',
+    args: ['--no-sandbox', '--disable-dev-shm-usage',
+      `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`,
+      '--window-size=1400,1000'],
+  });
+  try {
+    let extId = null;
+    for (let i = 0; i < 50 && !extId; i++) {
+      for (const t of browser.targets()) {
+        const m = /chrome-extension:\/\/([a-z]+)\//.exec(t.url());
+        if (m) extId = m[1];
+      }
+      if (!extId) await sleep(200);
+    }
+    check('extension loaded', !!extId);
+
+    const target = await browser.newPage();
+    await target.goto(urlA, { waitUntil: 'load' });
+    const host = await browser.newPage();
+    await host.goto(`chrome-extension://${extId}/host.html`,
+      { waitUntil: 'load' });
+    await sleep(700);
+    const bg = (msg) => host.evaluate(
+      async (m) => chrome.runtime.sendMessage(m), msg);
+    const bgState = async () => (await bg({ type: 'get-state' })).state;
+
+    const startRes = await host.evaluate(async (u) => {
+      const list = await chrome.runtime.sendMessage(
+        { type: 'list-shareable-tabs' });
+      const tab = list.tabs.find(t => t.url === u);
+      if (!tab) return { ok: false };
+      return chrome.runtime.sendMessage(
+        { type: 'start-sharing', tabId: tab.tabId });
+    }, urlA);
+    check('host starts sharing page A', !!(startRes && startRes.ok));
+    await target.bringToFront(); await sleep(800);
+
+    // --- participant joins -------------------------------------
+    const part = await browser.newPage();
+    await part.setViewport({ width: 1400, height: 1000 });
+    await part.evaluateOnNewDocument(() => {
+      const preset = JSON.stringify({
+        ownerId: 'p-e2e-1', name: '佐竹', color: '#e53935',
+        nameCustom: true, kind: 'human',
+      });
+      const origGet = Storage.prototype.getItem;
+      const origSet = Storage.prototype.setItem;
+      Storage.prototype.getItem = function (key) {
+        if (key === 'meeting-pointer-identity') return preset;
+        return origGet.call(this, key);
+      };
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'meeting-pointer-identity') return;
+        return origSet.call(this, key, value);
+      };
+    });
+    await part.goto(`chrome-extension://${extId}/participant.html`,
+      { waitUntil: 'load' });
+    await waitFor('name gate', () => part.evaluate(() =>
+      !document.getElementById('name-gate').hidden &&
+      !document.getElementById('name-gate-button').disabled));
+    await part.evaluate(() => {
+      document.getElementById('name-gate-input').value = '佐竹';
+      document.getElementById('name-gate-button').click();
+    });
+    const joined = await waitFor('participant can annotate', () =>
+      part.evaluate(() => window.MPParticipant.getState().canAnnotate));
+    check('participant joins and can annotate', !!joined);
+    const pState = () => part.evaluate(
+      () => window.MPParticipant.getState());
+    const overlayBox = () => part.evaluate(() => {
+      const r = document.getElementById('overlay')
+        .getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+
+    // --- sticky place + edit: no doubled frame ------------------
+    await part.evaluate(() =>
+      document.querySelector('[data-tool="sticky"]').click());
+    const box = await overlayBox();
+    await part.mouse.click(box.x + box.w * 0.3, box.y + box.h * 0.3);
+    const editorShown = await waitFor('sticky editor', () =>
+      part.evaluate(() =>
+        !document.getElementById('sticky-editor').hidden));
+    check('sticky editor opens on placement', !!editorShown);
+    await part.keyboard.type('このページはやっぱり大事');
+    const geom = await part.evaluate(() => {
+      const st = window.MPParticipant.getState();
+      const obj = st.objects.find(o => o.type === 'sticky');
+      const ed = document.getElementById('sticky-editor');
+      const r = ed.getBoundingClientRect();
+      const cs = getComputedStyle(ed);
+      const ov = document.getElementById('overlay')
+        .getBoundingClientRect();
+      return {
+        obj, edRect: { x: r.x, y: r.y, w: r.width, h: r.height },
+        ovRect: { x: ov.x, y: ov.y, w: ov.width, h: ov.height },
+        bg: cs.backgroundColor, borderTop: cs.borderTopWidth,
+        shadow: cs.boxShadow,
+      };
+    });
+    const stickyPx = {
+      x: geom.ovRect.x + geom.obj.x * geom.ovRect.w,
+      y: geom.ovRect.y + geom.obj.y * geom.ovRect.h,
+      w: geom.obj.w * geom.ovRect.w,
+      h: geom.obj.h * geom.ovRect.h,
+    };
+    check('editor width equals sticky width (no second frame)',
+      Math.abs(geom.edRect.w - stickyPx.w) < 1.5,
+      JSON.stringify({ ed: geom.edRect, stickyPx }));
+    check('editor starts below the sticky header',
+      geom.edRect.y > stickyPx.y + 10 &&
+      geom.edRect.y < stickyPx.y + 24,
+      JSON.stringify({ ed: geom.edRect, stickyPx }));
+    check('editor bottom equals sticky bottom',
+      Math.abs((geom.edRect.y + geom.edRect.h) -
+        (stickyPx.y + stickyPx.h)) < 1.5);
+    check('editor has no own background/border/shadow',
+      (geom.bg === 'rgba(0, 0, 0, 0)' || geom.bg === 'transparent') &&
+      geom.borderTop === '0px' && geom.shadow === 'none',
+      JSON.stringify(geom));
+    await part.keyboard.down('Control');
+    await part.keyboard.press('Enter');
+    await part.keyboard.up('Control');
+    const committed = await waitFor('sticky committed', async () => {
+      const st = await pState();
+      const obj = st.objects.find(o => o.type === 'sticky');
+      return obj && obj.text.includes('大事') && obj;
+    });
+    check('sticky text committed', !!committed);
+    const hostAnns = await bg({ type: 'list-annotations' });
+    check('host received the sticky',
+      (hostAnns.annotations || []).some(
+        a => a.type === 'sticky' && a.text.includes('大事')));
+
+    // --- move + delete ------------------------------------------
+    const before = (await pState()).objects
+      .find(o => o.type === 'sticky');
+    await part.evaluate(() =>
+      document.querySelector('[data-tool="select"]').click());
+    const box2 = await overlayBox();
+    const cx = box2.x + box2.w * (before.x + before.w / 2);
+    const cy = box2.y + box2.h * (before.y + before.h / 2);
+    await part.mouse.move(cx, cy);
+    await part.mouse.down();
+    await part.mouse.move(cx + 60, cy + 40, { steps: 6 });
+    await part.mouse.up();
+    const moved = await waitFor('sticky moved', async () => {
+      const obj = (await pState()).objects
+        .find(o => o.type === 'sticky');
+      return obj && Math.abs(obj.x - before.x) > 0.01 && obj;
+    });
+    check('sticky can be moved', !!moved);
+    await part.keyboard.press('Delete');
+    const deleted = await waitFor('sticky deleted', async () =>
+      !(await pState()).objects.some(o => o.type === 'sticky'));
+    check('sticky can be deleted', !!deleted);
+
+    // --- auth transition to an unshared page --------------------
+    await target.bringToFront();
+    await target.goto(urlAuth, { waitUntil: 'load' });
+    await target.bringToFront(); await sleep(800);
+    const barAuth = await waitFor('host bar on auth page', () =>
+      target.evaluate(() => {
+        const label = document.getElementById(
+          'meeting-pointer-indicator-label');
+        const add = document.getElementById(
+          'meeting-pointer-add-page-button');
+        if (!label || !add) return null;
+        return {
+          label: label.textContent, labelTitle: label.title,
+          addText: add.textContent, addTitle: add.title,
+          addVisible: add.offsetParent !== null ||
+            getComputedStyle(add).display !== 'none',
+        };
+      }));
+    check('host bar says meeting continues, page unshared',
+      !!barAuth && barAuth.label.includes('会議は共有中') &&
+      barAuth.label.includes('このページは未共有'),
+      JSON.stringify(barAuth));
+    check('host bar warns about transient auth pages',
+      !!barAuth && /認証途中/.test(
+        barAuth.labelTitle + barAuth.addTitle));
+    const partMoved = await waitFor('participant moved banner',
+      async () => {
+        const st = await pState();
+        return st.commentsBannerText.includes('未共有のページ') &&
+          st;
+      });
+    check('participant banner explains the move',
+      !!partMoved, JSON.stringify(partMoved &&
+        partMoved.commentsBannerText));
+    const badge = await part.evaluate(() =>
+      Array.from(document.querySelectorAll('.tab-badge'))
+        .map(b => b.textContent));
+    check('participant old page badge reads ホスト移動済み',
+      badge.includes('ホスト移動済み'), JSON.stringify(badge));
+    check('participant cannot annotate the moved-away page',
+      !(await pState()).canAnnotate);
+
+    await target.goto(urlB, { waitUntil: 'load' });
+    await target.bringToFront(); await sleep(800);
+    await target.evaluate(() => document.getElementById(
+      'meeting-pointer-add-page-button').click());
+    const onB = await waitFor('participant sees page B', async () => {
+      const st = await pState();
+      return st.pages.some(p => p.url === urlB) &&
+        st.canAnnotate && st;
+    });
+    check('adding the landed page shares it; annotate resumes',
+      !!onB);
+    const barB = await target.evaluate(() => {
+      const label = document.getElementById(
+        'meeting-pointer-indicator-label');
+      return label && label.textContent;
+    });
+    check('host bar back to 共有中 on page B',
+      !!barB && barB.includes('共有中') &&
+      !barB.includes('未共有'), barB);
+
+    // --- agent-kind join over the local port --------------------
+    const agentRes = await host.evaluate(async () => {
+      return await new Promise((resolve) => {
+        const port = chrome.runtime.connect({ name: 'participant' });
+        const msgs = [];
+        port.onMessage.addListener((msg) => {
+          msgs.push(msg.type);
+          if (msg.type === 'identity-assignment' ||
+              msg.type === 'join-rejected') {
+            resolve({ msgs, assignment: msg.assignment || null,
+              reason: msg.reason || null });
+          }
+        });
+        port.postMessage({
+          type: 'identity-claim',
+          identity: {
+            ownerId: 'agent-e2e-1', name: '佐竹のエージェント',
+            color: '#00838f', nameCustom: true, kind: 'agent',
+          },
+        });
+        setTimeout(() => resolve({ msgs, timeout: true }), 5000);
+      });
+    });
+    check('agent-kind participant is admitted (setting on)',
+      !!agentRes.assignment, JSON.stringify(agentRes));
+
+    // --- stop the tab, then end everything ----------------------
+    const stBefore = await bgState();
+    const tabId = stBefore.pages.find(p => p.url === urlB).tabId;
+    await bg({ type: 'stop-sharing-tab', tabId });
+    const stopped = await waitFor('participant sees stop', async () => {
+      const st = await pState();
+      return st.pages.some(p => p.url === urlB && p.shareStopped) &&
+        st;
+    });
+    check('stopping the tab marks its pages 共有停止', !!stopped);
+    await bg({ type: 'stop-sharing' });
+    const ended = await waitFor('participant sees end', async () => {
+      const st = await pState();
+      return !st.sharing && st;
+    });
+    check('ending everything reaches the participant', !!ended);
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+  console.log(`host-participant-e2e: ${passed} passed, ` +
+    `${failures.length} failed`);
+  if (failures.length) process.exit(1);
+})().catch((e) => { console.error(e); process.exit(1); });

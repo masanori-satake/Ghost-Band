@@ -229,15 +229,16 @@ button:disabled { opacity: 0.45; cursor: default; }
   position: absolute;
   z-index: 5;
   resize: none;
-  border: 2px solid #0d8f9f;
-  border-radius: 2px;
-  padding: 22px 8px 8px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 0;
+  padding: 6px 8px 8px;
   font-size: 14px;
   line-height: 1.45;
   font-family: sans-serif;
   color: #263238;
-  background: rgba(255, 248, 225, 0.97);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  background: transparent;
+  box-shadow: none;
   outline: none;
 }
 #placeholder {
@@ -344,7 +345,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 #viewer-panel { background:rgba(33,31,38,.88); color:var(--md-on-surface); border:1px solid rgba(230,225,229,.18); padding:6px 10px; }
 .mp-viewer-chip { background:rgba(230,225,229,.16); color:var(--md-on-surface); padding:3px 10px 3px 7px; }
 .mp-viewer-chip.elsewhere { background:rgba(230,225,229,.08); color:rgba(230,225,229,.62); }
-#sticky-editor { border-color:var(--md-primary); border-radius:8px; }
+#sticky-editor { border: none; border-radius: 0; }
 #placeholder,#hint { color:var(--md-on-surface-variant); }
 .connect-body textarea { border-radius:12px; background:var(--md-surface); color:var(--md-on-surface); border:1px solid var(--md-outline); }
 

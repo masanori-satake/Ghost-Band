@@ -1,0 +1,39 @@
+name: '疑似ホスト・参加者E2E (Host/Participant E2E)'
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: '疑似ホスト・参加者E2E'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+      # puppeteer-core only (no browser download): the runner's
+      # preinstalled Chrome loads the extension. Kept out of
+      # package.json so the shipped extension stays dependency
+      # free and npm test stays browserless.
+      - name: Install puppeteer-core
+        run: npm install --no-save --prefix "$RUNNER_TEMP/gb-e2e" puppeteer-core@23
+      - name: Run host/participant E2E
+        env:
+          PUPPETEER_CORE: ${{ runner.temp }}/gb-e2e/node_modules/puppeteer-core
+        run: |
+          export CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          echo "CHROME=$CHROME"
+          timeout 240 node tools/host-participant-e2e.js

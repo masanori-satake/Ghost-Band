@@ -2871,6 +2871,7 @@
         canvasW: w,
         selected: obj.id === selectedId,
         selectedOther: obj.id === inspectedOtherId,
+        hideStickyText: obj.id === editingStickyId,
       });
     }
     const now = Date.now();
@@ -3286,12 +3287,20 @@
 
   // --- sticky note text editing -----------------------------------------
   function positionStickyEditor(obj) {
+    // The editor overlays only the sticky body, at exactly the
+    // sticky's size. It used to cover the whole sticky with a
+    // minimum 140x90 box, its own border, background and shadow,
+    // so the canvas sticky peeked out behind it and the pair
+    // looked like two overlapping stickies (2026-12-26).
     const { w, h } = stageSize();
-    stickyEditor.style.left = obj.x * w + 'px';
-    stickyEditor.style.top = obj.y * h + 'px';
-    stickyEditor.style.width = Math.max(140, obj.w * w) + 'px';
-    stickyEditor.style.height = Math.max(90, obj.h * h) + 'px';
-    stickyEditor.style.fontSize = Math.round(14 * Math.min(zoom, 2)) + 'px';
+    const rect = toPx(obj);
+    const headerH = window.MPShapes.stickyHeaderH(rect);
+    stickyEditor.style.left = rect.x + 'px';
+    stickyEditor.style.top = (rect.y + headerH) + 'px';
+    stickyEditor.style.width = rect.w + 'px';
+    stickyEditor.style.height = Math.max(0, rect.h - headerH) + 'px';
+    stickyEditor.style.fontSize =
+      Math.max(11, Math.min(16, rect.w / 13)) + 'px';
   }
 
   function openStickyEditor(obj) {
@@ -3300,6 +3309,7 @@
     positionStickyEditor(obj);
     stickyEditor.value = obj.text || '';
     stickyEditor.hidden = false;
+    draw();
     stickyEditor.focus();
     stickyEditor.setSelectionRange(stickyEditor.value.length, stickyEditor.value.length);
   }

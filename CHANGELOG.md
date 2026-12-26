@@ -21,6 +21,23 @@ All notable changes to Ghost-Band are documented here.
   banner explains the host moved to an unshared page, this
   page cannot be annotated (saving still works), and the new
   page appears once the host shares it.
+- Fixed the participant sticky editor looking like a second
+  sticky stacked on the first: it covered the whole sticky
+  with a minimum-size box, its own border, background and
+  shadow. It now overlays only the body at exactly the
+  sticky's size, transparent and frameless, and the stored
+  text is not drawn underneath while editing.
+- A full navigation (auth redirect) to an unshared page now
+  gets the unshared-page bar on the landed page; before, the
+  overlay script was gone with the old document and there was
+  no on-page way to add the page.
+- Added a pseudo host + participant E2E
+  (tools/host-participant-e2e.js, 22 checks) covering share,
+  join, sticky place/edit/move/delete, the auth transition,
+  adding the landed page, agent-kind join, tab stop and full
+  end. It runs in CI (.github/workflows/e2e.yml) with the
+  runner's Chrome; puppeteer-core is installed there only, so
+  the extension stays dependency-free.
 
 ### 日本語
 
@@ -33,6 +50,21 @@ All notable changes to Ghost-Band are documented here.
   「ホスト移動済み」と出て、バナーで未共有ページへ移動した
   こと、このページは注釈不可・保存可であること、ホストが
   新しいページを共有すると表示されることが分かる。
+- 参加者側の付箋編集欄が、もう1枚の付箋が重なっている
+  ように見える問題を直した。編集欄が付箋全体を最小サイズの
+  枠・背景・影付きで覆っていたためで、今は本文部分だけに
+  付箋と同寸で重なり、枠も背景も影もなく、編集中は本体の
+  文字を二重に描かない。
+- 認証リダイレクトのような全画面遷移で未共有ページへ移った
+  とき、遷移先にも未共有バー（追加・停止）が出るように
+  した。従来は旧文書と一緒に表示用スクリプトが消え、ページ
+  上で追加する手段がなかった。
+- 疑似ホスト・参加者E2E（tools/host-participant-e2e.js、
+  22件）を追加した。共有開始、参加、付箋の配置・編集・
+  移動・削除、認証遷移、遷移先の追加共有、エージェント
+  参加、タブ停止、全終了を通す。CI（e2e.yml）でランナーの
+  Chromeを使って回し、puppeteer-coreはそこでだけ入れる
+  ため拡張本体は依存なしのまま。
 
 ## [0.6.21] - 2026-12-26
 

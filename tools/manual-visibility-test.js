@@ -1,4 +1,4 @@
-// The hand-off path is insurance: hidden in normal use, revealed
+// The hand-off path is a fallback: hidden in normal use, revealed
 // only when the normal route fails. These static checks pin that
 // contract so the fallback does not creep back into the normal
 // screen. The hand-off exchange itself is covered by archive-e2e.

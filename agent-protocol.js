@@ -1,4 +1,4 @@
-// Agent (signal-only) participation protocol, shared by the host page
+// Agent participation protocol (no shared image is sent), shared by the host page
 // and the agent client (skills/ghost-band-agent/scripts/agent-join.mjs).
 //
 // Why signal-only: an agent often runs where WebRTC cannot gather
@@ -579,7 +579,7 @@
       title: page.title || '',
       url: page.url || '',
       shared: !!page.shared,
-      commentsEnabled: !!page.commentsEnabled,
+      annotationsEnabled: !!page.annotationsEnabled,
       isCurrent: !!page.isCurrent,
     }));
   }
@@ -630,9 +630,12 @@
   // host signaling socket died); some means the host is there but
   // the join request was not answered. Rejection reasons map to
   // the same wording the participant page uses.
+  // Copy of MPShapes.JOIN_REJECT_TEXT (shapes.js is the original;
+  // the agent client does not load it). A unit test keeps the two
+  // identical, like SYMBOL_IDS.
   const JOIN_REJECT_TEXT = {
-    expired: '参加コードの期限が切れています。' +
-      'ホストに新しい参加コードをもらってください。',
+    expired: 'この招待リンク／参加コードの期限が切れています。' +
+      'ホストに新しい招待リンクをもらってください。',
     attempts: '参加の試行回数が上限に達しました。' +
       'ホストにコードを再発行してもらってください。',
     closed: 'ホストが受付を閉じました。' +
@@ -640,8 +643,10 @@
     'meeting-ended': '会議が終了したため、この参加コードは' +
       '無効になりました。ホストから新しい参加コードを' +
       'もらってください。',
-    'already-joined': '同じ参加者として既に参加しています。' +
-      '先に参加中のタブで退出してから、もう一度参加してください。',
+    'already-joined': 'このブラウザは既にこの会議に参加しています。' +
+      '別の参加者として入る場合は、別のブラウザやプロファイルから' +
+      '参加してください。入り直す場合は、先に参加中のタブで' +
+      '退出してから、もう一度コードを入力してください。',
     'agent-not-allowed': 'ホストが「エージェントの参加」を' +
       'オフにしています。ホストにオンにしてもらってから、' +
       'もう一度参加してください。',
@@ -654,7 +659,7 @@
           JOIN_REJECT_TEXT[info.reason];
       }
       if (String(info.reason).startsWith('signaling-')) {
-        return '参加できませんでした。信号チャネルへの接続が' +
+        return '参加できませんでした。接続用のチャネルへの接続が' +
           '切れました（' + info.reason + '）。' +
           'ネットワークを確認して、もう一度参加してください。';
       }
@@ -664,14 +669,14 @@
     }
     if (!info.presenceCount) {
       return '参加が時間内に終わりませんでした。' +
-        'コードの検証は通過していますが、ホストの生存信号が' +
-        '届いていません。受付が開いているか、ホストページが' +
+        'コードの検証は通過していますが、ホストの応答信号が' +
+        '届いていません。受付が開いているか、受付画面が' +
         '開いたままか確認してください。';
     }
     return '参加が時間内に終わりませんでした。' +
-      'ホストの生存信号は届いています（' + info.presenceCount +
+      'ホストの応答信号は届いています（' + info.presenceCount +
       '件）が、参加申し込みへの応答がありません。' +
-      'ホスト画面の診断表示を確認してください。';
+      '受付画面の「困ったときの情報」を確認してください。';
   }
 
   // Agent-client bookkeeping for annotation acknowledgements.
@@ -738,7 +743,7 @@
     summarizePages,
     pickTargetPage,
     existingPeerAction,
-    joinFailureText,
+    joinFailureText, JOIN_REJECT_TEXT,
     annotationSettled,
     unsettledAnnotations,
     annotationOutcome,

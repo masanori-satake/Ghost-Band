@@ -89,7 +89,7 @@ check('record HTML lists annotations with state', () => {
   assert.ok(html.includes('前回以前から引き継ぎ'));
   assert.ok(html.includes('時刻不明'));
   assert.ok(html.includes('画像なしページ'));
-  assert.ok(html.includes('画面画像は保存されていません'));
+  assert.ok(html.includes('静止画は保存されていません'));
 });
 check('annotation SVG fades resolved and dashes carried', () => {
   const resolved = MPArchive.annotationSvg(archive.annotations[0]);
@@ -145,11 +145,12 @@ function fakeCtx() {
   };
   return { ctx, calls };
 }
-for (const type of ['rect', 'ellipse', 'marker', 'star', 'triangle', 'sticky']) {
+for (const type of ['rect', 'ellipse', 'marker', 'symbol', 'sticky', 'line']) {
   check('resolved ' + type + ' strokes faded with tag', () => {
     const { ctx, calls } = fakeCtx();
     globalThis.MPShapes.drawObject(ctx,
-      { type, color: '#e53935', ownerName: '赤いキツネ', text: 'メモ',
+      { type, symbol: 'star', fx1: 0, fy1: 0, fx2: 1, fy2: 1,
+        color: '#e53935', ownerName: '赤いキツネ', text: 'メモ',
         resolved: true, carriedOver: true },
       { x: 10, y: 30, w: 120, h: 80 }, { label: true });
     const strokes = calls.filter((c) =>
@@ -168,7 +169,8 @@ for (const type of ['rect', 'ellipse', 'marker', 'star', 'triangle', 'sticky']) 
   check('unresolved ' + type + ' strokes at full alpha, no tag', () => {
     const { ctx, calls } = fakeCtx();
     globalThis.MPShapes.drawObject(ctx,
-      { type, color: '#e53935', ownerName: '赤いキツネ', text: 'メモ',
+      { type, symbol: 'star', fx1: 0, fy1: 0, fx2: 1, fy2: 1,
+        color: '#e53935', ownerName: '赤いキツネ', text: 'メモ',
         resolved: false, carriedOver: false },
       { x: 10, y: 30, w: 120, h: 80 }, { label: true });
     const strokes = calls.filter((c) =>

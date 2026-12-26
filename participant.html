@@ -27,17 +27,17 @@
     <input id="name-input" type="text" maxlength="24" aria-label="あなたの名前">
   </div>
   <div class="group tools tool-group" role="toolbar" aria-label="描く">
-    <button data-tool="laser" class="tool icon-only active" data-icon="laser" title="ポインター（ドラッグで軌跡を描きます）" aria-label="ポインター（ドラッグで軌跡を描きます）">ポインター</button>
+    <button data-tool="pointer" class="tool icon-only active" data-icon="pointer" title="ポインター（ドラッグで軌跡を描きます）" aria-label="ポインター（ドラッグで軌跡を描きます）">ポインター</button>
     <button data-tool="rect" class="tool icon-only" data-icon="rect" title="四角（ドラッグで描きます）" aria-label="四角（ドラッグで描きます）">四角</button>
     <button data-tool="ellipse" class="tool icon-only" data-icon="ellipse" title="丸（ドラッグで描きます）" aria-label="丸（ドラッグで描きます）">丸</button>
-    <button data-tool="marker" class="tool icon-only" data-icon="marker" title="マーカー（ドラッグで帯を描きます）" aria-label="マーカー（ドラッグで帯を描きます）">マーカー</button>
+    <button data-tool="marker" class="tool icon-only" data-icon="marker" title="マーカー（ドラッグで塗ります）" aria-label="マーカー（ドラッグで塗ります）">マーカー</button>
     <span class="tool-split" id="symbol-tool-split">
-      <button data-tool="symbol" id="symbol-tool-button" class="tool icon-only" title="記号を配置（クリックまたはドラッグで置きます。連続して置けます）" aria-label="記号を配置">記号を配置</button>
+      <button data-tool="symbol" id="symbol-tool-button" class="tool icon-only" title="記号（クリックまたはドラッグで置きます。連続して置けます）" aria-label="記号">記号</button>
       <button id="symbol-tool-menu-button" class="tool-menu-button" title="配置する記号を選ぶ" aria-label="配置する記号を選ぶ" aria-haspopup="true" aria-expanded="false">▾</button>
       <span id="symbol-tool-menu" class="tool-menu symbol-menu" hidden role="menu" aria-label="配置する記号を選ぶ"></span>
     </span>
     <span class="tool-split" id="line-tool-split">
-      <button data-tool="line" id="line-tool-button" class="tool icon-only" title="線を引く（ドラッグで引きます。連続して引けます）" aria-label="線を引く">線</button>
+      <button data-tool="line" id="line-tool-button" class="tool icon-only" title="線（ドラッグで引きます。連続して引けます）" aria-label="線">線</button>
       <button id="line-tool-menu-button" class="tool-menu-button" title="配置する線の種類と矢印を選ぶ" aria-label="配置する線の種類と矢印を選ぶ" aria-haspopup="true" aria-expanded="false">▾</button>
       <span id="line-tool-menu" class="tool-menu line-menu" hidden role="menu" aria-label="配置する線の種類と矢印を選ぶ">
         <label>線の種類
@@ -95,11 +95,11 @@
     <button id="zoom-in-button" data-icon="zoomIn" title="拡大（300%まで）" aria-label="拡大">＋</button>
   </div>
   <div class="group tool-group" role="group" aria-label="保存・依頼">
-    <button id="viewer-toggle-button" class="active icon-only" aria-label="見ている人を表示／非表示" data-icon="group" title="この画面を見ている人の名前チップを表示／非表示">見ている人</button>
+    <button id="viewer-toggle-button" class="active icon-only" aria-label="見ている人を表示／非表示" data-icon="group" title="この画面を見ている人の表示を表示／非表示">見ている人</button>
     <button id="agent-request-button" class="tonal icon-only" aria-label="エージェントに依頼" data-icon="agent" title="エージェントとのチャットに貼る依頼文の雛形をコピー">エージェントに依頼</button>
     <button id="export-pdf-button" class="outlined" data-icon="download" title="全ページの画面と注釈一覧を記録として開き、印刷ダイアログからPDFに保存します">PDF保存</button>
     <button id="export-png-button" class="outlined" data-icon="image" title="今見ているページの画面と注釈を合成したPNGを保存します（LoopやTeamsへ貼る用）">PNG保存</button>
-    <button id="export-markdown-button" class="outlined" data-icon="sticky" title="注釈を文章としてMarkdownで保存します（議事メモへ貼る用）">Markdown保存</button>
+    <button id="export-markdown-button" class="outlined" data-icon="sticky" title="注釈を文章としてMarkdownで保存します（会議メモとして貼る用）">Markdown保存</button>
   </div>
   <div class="group status">
     <span id="status-text">接続中…</span>
@@ -124,7 +124,7 @@
       画面と注釈は、ホストと直接やり取りします。</p>
     </details>
     <p id="signaling-config-warning" class="signaling-config-warning" hidden role="alert">
-      この参加ページでは参加できません。
+      この参加者ページでは参加できません。
       <a id="pusher-config-rescue-link"
         href="https://masanori-satake.github.io/Ghost-Band/"
         target="_blank" rel="noopener">招待リンクのページを開く</a>
@@ -151,18 +151,18 @@
     </details>
     <details id="manual-connect-panel" hidden>
       <summary title="招待リンクが使えないときの予備">ⓘ 手渡し（予備）</summary>
-      <p>「招待コードを作る」を押し、出てきた招待コードをホストへ送ってください。
-      ホストから返信コードが返ってきたら、下の欄に貼って
-      「返信コードを受け付けて接続する」を押してください。</p>
-      <button id="make-answer-button" class="tonal" data-icon="link" title="ホストへ送る招待コードを作ります">招待コードを作る</button>
-      <label>招待コード（ホストへ送る）
-        <textarea id="answer-code" rows="3" readonly></textarea>
+      <p>「接続申込コードを作る」を押し、出てきた接続申込コードをホストへ送ってください。
+      ホストから接続承認コードが返ってきたら、下の欄に貼って
+      「接続承認コードを受け付けて接続する」を押してください。</p>
+      <button id="make-request-button" class="tonal" data-icon="link" title="ホストへ送る接続申込コードを作ります">接続申込コードを作る</button>
+      <label>接続申込コード（ホストへ送る）
+        <textarea id="request-code" rows="3" readonly></textarea>
       </label>
-      <button id="copy-answer-button" class="outlined" data-icon="copy" title="招待コードをコピーします" disabled>招待コードをコピー</button>
-      <label>返信コード（ホストから受け取る）
-        <textarea id="invite-code" rows="3" placeholder="MP1. で始まるコードを貼ってください"></textarea>
+      <button id="copy-request-button" class="outlined" data-icon="copy" title="接続申込コードをコピーします" disabled>接続申込コードをコピー</button>
+      <label>接続承認コード（ホストから受け取る）
+        <textarea id="approval-code" rows="3" placeholder="GB1. で始まるコードを貼ってください"></textarea>
       </label>
-      <button id="accept-answer-button" class="filled" data-icon="link" title="ホストから受け取った返信コードで接続します">返信コードを受け付けて接続する</button>
+      <button id="accept-approval-button" class="filled" data-icon="link" title="ホストから受け取った接続承認コードで接続します">接続承認コードを受け付けて接続する</button>
     </details>
     <button id="rejoin-local-button" class="tonal" data-icon="join"
       title="同じChromeで会議に再参加します" hidden>同じChromeで再参加する</button>
@@ -175,14 +175,14 @@
   <span id="follow-status" role="status" aria-live="polite"></span>
   <button id="follow-button" class="active" data-icon="follow"
     aria-describedby="follow-status"
-    title="ホストが表示しているタブに追従します">ホストに追従</button>
+    title="ホストが表示しているページに追従します">ホストに追従</button>
 </div>
 <div id="session-banner" hidden role="status" aria-live="polite">
   <strong id="session-banner-title"></strong>
   <span id="session-banner-detail"></span>
 </div>
 <div id="hidden-banner" hidden title="注釈は保持されています">注釈は非表示中</div>
-<div id="comments-banner" hidden>このページはコメントを受け付けていません（注釈はできません）</div>
+<div id="annotations-banner" hidden>このページは注釈を受け付けていません</div>
 <div id="copy-toast" hidden role="status"></div>
 <main id="stage-shell">
   <div id="stage-wrap">
@@ -230,9 +230,9 @@
     <h3>画面の拡大</h3>
     <ul>
       <li>100%で共有画面全体が収まります。300%まで拡大できます
-        （Ctrl＋ホイール／ピンチ）。</li>
+        （Ctrl+ホイール／ピンチ）。</li>
       <li>倍率表示を押すと100%に戻ります。</li>
-      <li>拡大中はスクロール、Alt＋ドラッグ、
+      <li>拡大中はスクロール、Alt+ドラッグ、
         中ボタンドラッグで表示位置を動かせます。</li>
     </ul>
   </section>

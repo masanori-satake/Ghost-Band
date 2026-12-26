@@ -8,8 +8,9 @@
 // qualification to join: a valid join request is answered with a WebRTC
 // offer automatically, with no host approval step. Nothing connects to
 // Pusher until the host
-// explicitly shows the code. Fallback: manual invite/answer code
-// exchange by copy/paste, where accepting the answer is the approval.
+// explicitly shows the code. Fallback: manual request/approval
+// code exchange by copy/paste, where accepting the request is
+// the approval.
 (function () {
   'use strict';
 
@@ -74,19 +75,23 @@
   function updateNextStep() {
     if (!nextStepEl) return;
     const sharing = !!(lastSharedTabsState && lastSharedTabsState.sharing);
+    const stage = window.MPShapes.nextStepStage({
+      sharing, archiveUnsaved, archiveObjectCount,
+      invited: !!acceptance,
+    });
     let text; let detail;
-    if (!sharing && archiveUnsaved && archiveObjectCount > 0) {
+    if (stage === 'resume') {
       text = '次: 4. 再開・保存・破棄のどれか';
       detail = '4.で「再開する」「保存する」「破棄する」のどれかを' +
         '選んでください（選ばずに新しい共有を始めても、' +
         '前回の注釈は引き継がれません）';
-    } else if (!sharing) {
+    } else if (stage === 'start') {
       text = '次: 1. 共有開始';
       detail = '1. 共有するタブを選んで共有を開始してください';
-    } else if (!acceptance) {
+    } else if (stage === 'invite') {
       text = '次: 2. 受付を開いて招待リンクを送る';
       detail = '2.「受付を開く」を押して招待リンクを送ってください' +
-        '（共有中画面右上の「招待リンク」からでもできます）';
+        '（共有中表示の「招待リンク」からでもできます）';
     } else {
       text = '会議中（終了は 3. 全タブの共有を停止）';
       detail = '会議中です。終わったら 3.「全タブの共有を停止」を押してください';
@@ -95,10 +100,9 @@
     nextStepEl.title = detail;
   }
   let lastSharedTabsState = null;
-  let armedStopTabId = null;
-  let armedStopTabTimer = null;
-  let armedStopAll = false;
-  let armedStopAllTimer = null;
+  const stopArmer = window.MPShapes.createStopArmer(() => {
+    if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
+  });
   const nameEntryModeInputs = Array.from(
     document.querySelectorAll('input[name="name-entry-mode"]'));
   let nameEntryMode = null; // host setting, synced from the background
@@ -113,14 +117,6 @@
   let presenceToastTimer = null;
   let presenceEvents = [];
 
-  const PRESENCE_TEXT = {
-    joined: 'が参加しました',
-    rejoined: 'が再参加しました',
-    left: 'が退席しました',
-    disconnected: 'との接続が切れました',
-    'meeting-ended': 'は会議終了に伴い切断されました',
-  };
-
   function renderParticipantRoster(participants) {
     if (!participantRoster) return;
     participantRoster.textContent = '';
@@ -133,10 +129,8 @@
       name.textContent = person.name;
       const status = document.createElement('span');
       status.className = 'roster-status';
-      status.textContent = person.status === 'connected' ? '接続中'
-        : person.status === 'left' ? '退席'
-          : person.status === 'meeting-ended' ? '会議終了で切断'
-            : '切断';
+      status.textContent =
+        window.MPShapes.rosterStatusLabel(person.status, false);
       li.append(dot, name, status);
       participantRoster.appendChild(li);
     }
@@ -161,7 +155,7 @@
         hour: '2-digit', minute: '2-digit', second: '2-digit',
       });
       li.append(time, document.createTextNode(
-        ev.name + (PRESENCE_TEXT[ev.kind] || '')));
+        ev.name + (window.MPShapes.presenceText(ev.kind, false))));
       presenceHistory.appendChild(li);
     }
     const latest = presenceEvents[presenceEvents.length - 1];
@@ -169,7 +163,7 @@
     if (latest.seq > lastPresenceSeq) {
       lastPresenceSeq = latest.seq;
       presenceToast.textContent =
-        latest.name + (PRESENCE_TEXT[latest.kind] || '');
+        latest.name + (window.MPShapes.presenceText(latest.kind, false));
       presenceToast.hidden = false;
       clearTimeout(presenceToastTimer);
       presenceToastTimer = setTimeout(() => {
@@ -177,8 +171,8 @@
       }, 8000);
     }
   }
-  const newInviteButton = document.getElementById('new-invite-button');
-  // The hand-off section is insurance, not a normal route: it stays
+  const newManualButton = document.getElementById('new-manual-button');
+  // The hand-off section is a fallback, not a normal route: it stays
   // hidden until the normal acceptance route fails.
   function revealManualSection() {
     const section = document.getElementById('manual-section');
@@ -243,51 +237,14 @@
   // list). Pages never explicitly shared have no entry at all.
   // Clicking a title brings that tab (and its window) to the front;
   // a closed tab is shown but cannot be clicked.
-  function sharedTabRows(pages) {
-    const byTab = new Map();
-    for (const page of pages || []) {
-      const prev = byTab.get(page.tabId);
-      if (!prev || page.isTabCurrent ||
-          (!prev.isTabCurrent && page.tabShared)) {
-        byTab.set(page.tabId, page);
-      }
-    }
-    return Array.from(byTab.values());
-  }
-
-  function setSharedTabsStatus(text, isError) {
-    sharedTabsStatus.textContent = text;
-    sharedTabsStatus.classList.toggle('error', !!isError);
-  }
-
-  function clearArmedStopTab() {
-    armedStopTabId = null;
-    clearTimeout(armedStopTabTimer);
-    armedStopTabTimer = null;
-  }
-
-  function clearArmedStopAll() {
-    armedStopAll = false;
-    clearTimeout(armedStopAllTimer);
-    armedStopAllTimer = null;
-  }
-
   async function stopOneSharedTab(page, activeCount) {
-    if (armedStopTabId !== page.tabId) {
-      clearArmedStopAll();
-      armedStopTabId = page.tabId;
-      clearTimeout(armedStopTabTimer);
-      armedStopTabTimer = setTimeout(() => {
-        clearArmedStopTab();
-        if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
-      }, 3000);
+    if (!stopArmer.press('tab:' + page.tabId)) {
       setSharedTabsStatus(activeCount > 1
         ? 'このタブだけ共有を止めます。もう一度押すと停止します。'
         : 'このタブが最後の共有タブです。もう一度押すと共有を終了します。', false);
       if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
       return;
     }
-    clearArmedStopTab();
     try {
       const res = await chrome.runtime.sendMessage({
         type: 'stop-sharing-tab', tabId: page.tabId,
@@ -306,21 +263,13 @@
   }
 
   async function stopAllSharedTabs(activeCount) {
-    if (!armedStopAll) {
-      clearArmedStopTab();
-      armedStopAll = true;
-      clearTimeout(armedStopAllTimer);
-      armedStopAllTimer = setTimeout(() => {
-        clearArmedStopAll();
-        if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
-      }, 3000);
+    if (!stopArmer.press('all')) {
       setSharedTabsStatus(
         '現在共有中の' + activeCount +
         'タブすべてを止めます。もう一度押すと共有を終了します。', false);
       if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
       return;
     }
-    clearArmedStopAll();
     try {
       const res = await chrome.runtime.sendMessage({ type: 'stop-sharing' });
       if (res && res.state) renderSharedTabs(res.state);
@@ -351,19 +300,11 @@
     title.className = 'shared-tab-title';
     title.textContent = page.title || page.url;
     button.appendChild(title);
-    const badges = [];
-    if (active && page.isCurrent) badges.push(['ホスト表示中', 'host-current']);
-    if (page.objectCount) badges.push(['注釈' + page.objectCount, '']);
-    if (active && !page.commentsEnabled) badges.push(['コメント不可', '']);
-    if (page.tabClosed) badges.push(['閉じたタブ', 'inactive-badge']);
-    else if (!active) badges.push(['共有停止済み', 'inactive-badge']);
-    else if (page.navigatedAway) {
-      badges.push(['ホストは別ページ（未共有）', '']);
-    }
-    if (active && page.split) badges.push(['分割表示', '']);
-    if ((page.tabPageCount || 1) > 1) {
-      badges.push(['同じタブ内ページ' + page.tabPageCount + '件', '']);
-    }
+    const badges = window.MPShapes.sharedTabMarks(page, active)
+      .map((text) => [text,
+        text === 'ホストが表示中' ? 'host-current'
+          : (text === '閉じたタブ' || text === '共有停止済み')
+            ? 'inactive-badge' : '']);
     for (const [text, cls] of badges) {
       const badge = document.createElement('span');
       badge.className = 'shared-tab-badge' + (cls ? ' ' + cls : '');
@@ -398,19 +339,15 @@
     li.appendChild(button);
 
     if (active) {
-      const armed = armedStopTabId === page.tabId;
+      const armed = stopArmer.isArmed('tab:' + page.tabId);
       const stopButton = document.createElement('button');
       stopButton.className =
         'stop-one-tab danger-outlined' + (armed ? ' armed' : '');
       stopButton.dataset.stopTabId = String(page.tabId);
-      window.MPIcons.setButton(stopButton, 'stop', armed
-        ? (activeCount > 1
-          ? '本当にこのタブだけ停止？'
-          : '本当に共有を終了？')
-        : (activeCount > 1 ? 'このタブだけ停止' : 'このタブの共有を停止'));
-      stopButton.title = activeCount > 1
-        ? '他のタブの共有は続けたまま、このタブだけ止めます'
-        : '最後の共有タブなので、共有全体が終了します';
+      window.MPIcons.setButton(stopButton, 'stop',
+        window.MPShapes.stopTabButtonLabel(armed, activeCount));
+      stopButton.title =
+        window.MPShapes.stopTabButtonTitle(activeCount);
       stopButton.addEventListener('click', () =>
         stopOneSharedTab(page, activeCount));
       li.appendChild(stopButton);
@@ -420,26 +357,19 @@
 
   function renderSharedTabs(state) {
     lastSharedTabsState = state;
-    const rows = sharedTabRows(state.pages);
     // `tabShared` is the background's authoritative flag: the tab
     // still has an explicitly shared page in the session, even while
     // the host is on an unshared page in that tab. Stopped and
     // closed tabs remain known only so their annotations stay
     // visible/exportable; they must not look currently shared.
-    const activeRows = rows.filter(
-      (page) => page.tabShared && !page.tabClosed);
-    const inactiveRows = rows.filter(
-      (page) => !page.tabShared || page.tabClosed);
-    if (armedStopTabId != null &&
-        !activeRows.some((page) => page.tabId === armedStopTabId)) {
-      clearArmedStopTab();
-    }
-    if (!activeRows.length) clearArmedStopAll();
+    const { active: activeRows, inactive: inactiveRows } =
+      window.MPShapes.classifySharedTabs(state.pages);
+    if (!activeRows.length) stopArmer.clear();
 
     activeSharedTabsHeading.textContent =
       '共有中（' + activeRows.length + '）';
     inactiveSharedTabsHeading.textContent =
-      '共有外（' + inactiveRows.length + '）';
+      '共有していないタブ（' + inactiveRows.length + '）';
     sharedTabsEmpty.hidden = activeRows.length > 0;
     inactiveTabsEmpty.hidden = inactiveRows.length > 0;
 
@@ -459,10 +389,10 @@
       ? '現在共有中のタブをすべて止めて共有を終了します'
       : '共有中のタブが無いため、止めるものはありません';
     updateNextStep();
-    window.MPIcons.setButton(stopAllSharingButton, 'stop', armedStopAll
+    window.MPIcons.setButton(stopAllSharingButton, 'stop', stopArmer.isArmed('all')
       ? '本当に全タブの共有を停止？'
       : '全タブの共有を停止');
-    stopAllSharingButton.classList.toggle('armed', armedStopAll);
+    stopAllSharingButton.classList.toggle('armed', stopArmer.isArmed('all'));
   }
 
   // Window groups the host has opened in the shareable-tab list.
@@ -577,17 +507,6 @@
   }
 
   // --- session archive: save / record / resume -----------------------
-  function downloadBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }
-
   async function fetchArchive() {
     const res = await chrome.runtime.sendMessage({ type: 'get-archive' });
     if (!res || !res.ok) {
@@ -631,8 +550,7 @@
       dot.className = 'roster-color-dot';
       dot.style.background = obj.color || '#757575';
       const text = document.createElement('span');
-      const typeLabel = (window.MPArchive &&
-        window.MPArchive.TYPE_LABELS[obj.type]) || obj.type;
+      const typeLabel = window.MPArchive.typeLabel(obj);
       text.textContent =
         (obj.ownerName || '名前未定') + '・' + typeLabel +
         (obj.text ? '「' + obj.text + '」' : '') +
@@ -709,7 +627,7 @@
   saveArchiveButton.addEventListener('click', async () => {
     try {
       const { archive, archiveRev } = await fetchArchive();
-      downloadBlob(
+      window.MPArchive.downloadBlob(
         new Blob([JSON.stringify(archive, null, 2)],
           { type: 'application/json' }),
         window.MPArchive.archiveFilename(archive, 'json'));
@@ -802,7 +720,7 @@
   exportRecordButton.addEventListener('click', async () => {
     try {
       const { archive } = await fetchArchive();
-      downloadBlob(
+      window.MPArchive.downloadBlob(
         new Blob([window.MPArchive.buildRecordHtml(archive)],
           { type: 'text/html' }),
         window.MPArchive.archiveFilename(archive, 'html'));
@@ -849,7 +767,7 @@
         tryPrint();
       }
       if (!win) {
-        downloadBlob(new Blob([html], { type: 'text/html' }),
+        window.MPArchive.downloadBlob(new Blob([html], { type: 'text/html' }),
           window.MPArchive.archiveFilename(archive, 'html'));
         archiveStatus.textContent =
           '新しいタブを開けなかったため、記録HTMLをダウンロード' +
@@ -869,12 +787,12 @@
   exportMarkdownButton.addEventListener('click', async () => {
     try {
       const { archive } = await fetchArchive();
-      downloadBlob(
+      window.MPArchive.downloadBlob(
         new Blob([window.MPArchive.buildMarkdown(archive)],
           { type: 'text/markdown' }),
         window.MPArchive.archiveFilename(archive, 'md'));
       archiveStatus.textContent =
-        'Markdownの議事メモを書き出しました。';
+        'Markdownの会議メモを書き出しました。';
     } catch (e) {
       archiveStatus.textContent =
         '書き出せませんでした: ' + (e && e.message || e);
@@ -1005,18 +923,13 @@
       } else if (msg.type === 'state') {
         const s = msg.state;
         nameEntryMode = s.settings && s.settings.nameEntryMode || null;
-        for (const input of nameEntryModeInputs) {
-          input.checked = input.value === nameEntryMode;
-          input.disabled = !nameEntryMode;
-        }
+        window.MPShapes.syncNameEntryInputs(
+          nameEntryModeInputs, nameEntryMode);
         agentParticipation = s.settings
           ? s.settings.agentParticipation : null;
-        if (agentParticipationCheckbox) {
-          agentParticipationCheckbox.checked =
-            agentParticipation !== false;
-          agentParticipationCheckbox.disabled =
-            agentParticipation == null;
-        }
+        window.MPShapes.syncAgentParticipationCheckbox(
+          agentParticipationCheckbox, agentParticipation);
+        renderAcceptance();
         // Another host page may have flipped it off: this page's
         // agent peers must disconnect too, not only the page
         // whose checkbox was touched.
@@ -1028,37 +941,9 @@
         renderParticipantRoster(s.participants);
         const captureDiag = document.getElementById('capture-diagnostic');
         if (captureDiag && s.captureStats) {
-          const st = s.captureStats;
-          const notPresenting = {
-            'window-unfocused': 'ウィンドウにフォーカスが無いため停止中',
-            'window-minimized': 'ウィンドウが最小化されているため停止中',
-            'tab-not-active': '別のタブを表示しているため停止中',
-            'unshared-page': '共有していないページを表示しているため停止中',
-            'no-shared-tab': '共有タブが無いため停止中',
-          }[st.notPresentingReason];
-          const reason = {
-            'not-presenting': notPresenting ||
-              '共有タブを表示していないため停止中',
-            split: '分割表示のため停止中',
-            mismatch: 'スクロール直後のずれで一時停止中',
-            'snapshot-timeout': '注釈の取得待ちで一時停止中',
-            error: '取り込みエラーで一時停止中',
-          }[st.pausedReason] || '取り込み中';
-          captureDiag.textContent = '画面の取り込み: ' + reason +
-            '／送信 ' + (st.sent || 0) + '回' +
-            '／見送り ' + ((st.droppedMismatch || 0) +
-              (st.droppedSnapshotTimeout || 0)) + '回' +
-            '／修復して送信 ' + (st.repairedMismatch || 0) + '回' +
-            '／連続見送り ' + (st.consecutiveDrops || 0) + '回' +
-            '／直近のずれ率 ' +
-              Math.round((st.lastMismatchRatio || 0) * 100) + '%' +
-            '／最終送信 ' + (st.lastSentAt
-              ? new Date(st.lastSentAt).toLocaleTimeString('ja-JP')
-              : 'まだ') +
-            '／直近の取り込み ' + (st.lastCaptureMs != null
-              ? st.lastCaptureMs + 'ms' : 'まだ') +
-            '／固まり復旧 ' + (st.watchdogResets || 0) + '回' +
-            '／差し引き時間切れ ' + (st.subtractTimeouts || 0) + '回';
+          captureDiag.textContent =
+            window.MPShapes.captureDiagnosticText(s.captureStats,
+              { hostDetail: true });
         }
         captureWarning.hidden = false;
         captureWarning.textContent = s.captureWarning
@@ -1405,9 +1290,9 @@
     peer.titleEl.textContent =
       '参加者 ' + peer.seq + (peer.name ? '（' + peer.name + '）' : '') +
       '［' + (peer.signalOnly
-        ? 'エージェント・信号のみ'
+        ? 'エージェント（画面は送りません）'
         : peer.method === 'pusher'
-          ? '参加コード' : '接続コード手渡し方式（予備）') + '］';
+          ? '参加コード' : '手渡し（予備）') + '］';
     peer.statusEl.textContent = '状態: ' + peer.statusText;
     peer.statusEl.classList.toggle('connected', peer.status === 'connected');
     if (peer.diagEl) {
@@ -1584,7 +1469,7 @@
       setPeerStatus(peer, 'disconnected',
         '切断されました（ブラウザやタブを閉じたか、ネットワーク' +
         '切断の可能性があります）。参加者の画面が戻れば自動で' +
-        '再接続します。戻らない場合は、新しい招待コードを作って' +
+        '再接続します。戻らない場合は、新しい接続申込コードを作って' +
         '参加者へ送り直してください。');
       notifyBackground({
         type: 'remote-close', peerId: id, reason: 'disconnected',
@@ -1622,28 +1507,28 @@
     return window.MPWebRTC.encodeCode(peer.pc.localDescription);
   }
 
-  function createInvite() {
+  function createManualPeer() {
     const peer = createPeer('manual');
     setPeerStatus(peer, 'waiting-offer',
-      'コード待ち（参加者が作った招待コードを貼ってください）');
+      'コード待ち（参加者が作った接続申込コードを貼ってください）');
     return peer;
   }
 
   async function acceptOfferCode(peer, code) {
     const desc = await window.MPWebRTC.decodeCode(code);
     if (desc.type !== 'offer') {
-      throw new Error('これは招待コードではありません（参加者ページが出したコードを貼ってください）');
+      throw new Error('これは接続申込コードではありません（参加者ページが出したコードを貼ってください）');
     }
-    const answerCode = await makeAnswerCode(peer, desc);
+    const approvalCode = await makeAnswerCode(peer, desc);
     setPeerStatus(peer, 'connecting',
-      '返信コードを作りました。参加者へ送り返してください。' +
+      '接続承認コードを作りました。参加者へ送り返してください。' +
       '直接接続を確立しています…');
     startPeerConnectWatch(peer);
-    return answerCode;
+    return approvalCode;
   }
 
   async function acceptOffer(peer) {
-    const code = peer.inviteEl.value.trim();
+    const code = peer.requestEl.value.trim();
     if (!code) return;
     if (peer.meetingEnded || peer.status === 'closed') {
       setPeerStatus(peer, 'closed',
@@ -1652,50 +1537,16 @@
       return;
     }
     try {
-      // Accepting the participant's invite code here is the host's
+      // Accepting the participant's request code here is the host's
       // approval to join.
-      peer.answerEl.value = await acceptOfferCode(peer, code);
+      peer.approvalEl.value = await acceptOfferCode(peer, code);
     } catch (e) {
       setPeerStatus(peer, 'waiting-offer',
-        'コード待ち（招待コードを受け付けられませんでした: ' +
+        'コード待ち（接続申込コードを受け付けられませんでした: ' +
         (e && e.message || e) + '）');
     }
   }
 
-
-  // Copy with a verified result. navigator.clipboard can reject when
-  // the page is not focused or permission is denied, and the old code
-  // swallowed that, so "コピーしました" could show without copying.
-  // Returns true only when a copy actually happened.
-  async function copyTextVerified(text, selectFallback) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
-      throw new Error('clipboard unavailable');
-    } catch (e) {
-      if (selectFallback) selectFallback();
-      try {
-        return document.execCommand('copy');
-      } catch (e2) {
-        return false;
-      }
-    }
-  }
-  function flashCopyResult(button, ok, originalLabel) {
-    const icon = button.dataset.icon || 'copy';
-    window.MPIcons.setButton(button, ok ? 'check' : icon,
-      ok ? 'コピーしました' : 'コピーできませんでした');
-    // Same timing rule as the invite panel's auto-close: success
-    // feedback is brief, failure stays readable longer because
-    // the fallback (select + Ctrl+C) still needs doing.
-    const ms = window.MPShapes.copyAutoCloseMs(ok, true) || 5000;
-    clearTimeout(button._copyFlashTimer);
-    button._copyFlashTimer = setTimeout(() => {
-      window.MPIcons.setButton(button, icon, originalLabel);
-    }, ms);
-  }
 
   function buildPeerCard(peer) {
     const card = document.createElement('section');
@@ -1709,42 +1560,42 @@
     diag.className = 'note peer-diagnostic';
     diag.hidden = true;
 
-    const inviteLabel = document.createElement('label');
-    inviteLabel.textContent = '招待コード（参加者から受け取って貼る）';
-    const invite = document.createElement('textarea');
-    invite.rows = 3;
-    invite.placeholder = 'MP1. で始まるコードを貼ってください';
-    invite.className = 'invite-code';
+    const requestLabel = document.createElement('label');
+    requestLabel.textContent = '接続申込コード（参加者から受け取って貼る）';
+    const request = document.createElement('textarea');
+    request.rows = 3;
+    request.placeholder = 'GB1. で始まるコードを貼ってください';
+    request.className = 'request-code';
 
-    const answerLabel = document.createElement('label');
-    answerLabel.textContent = '返信コード（参加者へ送り返す）';
-    const answer = document.createElement('textarea');
-    answer.rows = 3;
-    answer.className = 'answer-code';
-    answer.readOnly = true;
+    const approvalLabel = document.createElement('label');
+    approvalLabel.textContent = '接続承認コード（参加者へ送り返す）';
+    const approval = document.createElement('textarea');
+    approval.rows = 3;
+    approval.className = 'approval-code';
+    approval.readOnly = true;
 
     const row = document.createElement('div');
     row.className = 'row';
     const copyButton = document.createElement('button');
       copyButton.className = 'outlined';
-    window.MPIcons.setButton(copyButton, 'copy', '返信コードをコピー');
-    copyButton.title = '返信コードをコピーします';
+    window.MPIcons.setButton(copyButton, 'copy', '接続承認コードをコピー');
+    copyButton.title = '接続承認コードをコピーします';
     copyButton.addEventListener('click', async () => {
-      const ok = await copyTextVerified(answer.value, () => answer.select());
-      flashCopyResult(copyButton, ok, '返信コードをコピー');
+      const ok = await window.MPShapes.copyText(approval.value, () => approval.select());
+      window.MPShapes.flashCopyResult(copyButton, ok, '接続承認コードをコピー', window.MPIcons.setButton);
       if (!ok) {
-        answer.focus();
-        answer.select();
+        approval.focus();
+        approval.select();
         setPeerStatus(peer, peer.status,
-          'コピーできませんでした。選択した返信コードを' +
+          'コピーできませんでした。選択した接続承認コードを' +
           'Ctrl+Cでコピーしてください。');
       }
     });
     const connectButton = document.createElement('button');
       connectButton.className = 'filled';
     window.MPIcons.setButton(connectButton, 'accept',
-      '返信コードを作る（参加を承認）');
-    connectButton.title = '招待コードを受け付けて返信コードを作ります';
+      '接続承認コードを作る（参加を承認）');
+    connectButton.title = '接続申込コードを受け付けて接続承認コードを作ります';
     connectButton.addEventListener('click', () => acceptOffer(peer));
     const disconnectButton = document.createElement('button');
       disconnectButton.className = 'danger-outlined';
@@ -1762,15 +1613,15 @@
     });
     if (peer.method === 'manual') {
       row.append(copyButton, connectButton, disconnectButton);
-      card.append(title, status, diag, inviteLabel, invite, answerLabel, answer, row);
-      peer.inviteEl = invite;
-      peer.answerEl = answer;
+      card.append(title, status, diag, requestLabel, request, approvalLabel, approval, row);
+      peer.requestEl = request;
+      peer.approvalEl = approval;
       peer.connectButton = connectButton;
     } else {
       const note = document.createElement('p');
       note.className = 'note';
       note.textContent = peer.signalOnly
-        ? 'エージェント参加です。画面は送らず、注釈だけを' +
+        ? 'エージェントの参加です。画面は送らず、注釈だけを' +
           '受け付けます。'
         : '参加コードで自動的につながります。';
       row.append(disconnectButton);
@@ -1895,9 +1746,9 @@
   copyInviteButton.addEventListener('click', async () => {
     const text = buildInviteText();
     if (!text) return;
-    const ok = await copyTextVerified(
+    const ok = await window.MPShapes.copyText(
       text, () => invitePreview.select());
-    flashCopyResult(copyInviteButton, ok, '招待文をコピー');
+    window.MPShapes.flashCopyResult(copyInviteButton, ok, '招待文をコピー', window.MPIcons.setButton);
     inviteStatusHoldUntil = Date.now() + 10000;
     inviteStatus.textContent = ok
       ? '招待文をコピーしました'
@@ -1912,11 +1763,11 @@
     copyInviteLinkButton.addEventListener('click', async () => {
       const link = buildInviteLink();
       if (!link) return;
-      const ok = await copyTextVerified(link, () => {
+      const ok = await window.MPShapes.copyText(link, () => {
         invitePreview.value = link;
         invitePreview.select();
       });
-      flashCopyResult(copyInviteLinkButton, ok, '招待リンクをコピー');
+      window.MPShapes.flashCopyResult(copyInviteLinkButton, ok, '招待リンクをコピー', window.MPIcons.setButton);
       inviteStatusHoldUntil = Date.now() + 10000;
       inviteStatus.textContent = ok
         ? '招待リンクをコピーしました（有効期限10分）'
@@ -1943,20 +1794,20 @@
     }
     const d = acceptance.diag;
     pusherDiagnostic.textContent = '情報: Pusher=' +
-      (d.subscribed ? '購読済み' : '未購読') +
+      (d.subscribed ? '接続済み' : '未接続') +
       ' / 設定=' + (d.fingerprint || '?') +
-      ' / 受信信号=' + (d.rawReceived || 0) + '件' +
+      ' / 受け取った信号=' + (d.rawReceived || 0) + '件' +
       ' / 参加申し込み=' + d.joinRequests + '件（最終 ' +
       timeText(d.lastJoinRequestAt) + '）' +
-      ' / 応答作成=' + (d.offersCreated || 0) + '件' +
-      ' / 応答送信=' + d.offersSent + '件（試行' +
+      ' / 応答を作った回数=' + (d.offersCreated || 0) + '件' +
+      ' / 応答を送った回数=' + d.offersSent + '件（試行' +
       (d.offerSendAttempts || 0) + '回、最終 ' +
       timeText(d.lastOfferSentAt) +
       (d.lastOfferBytes ? '、' + d.lastOfferBytes + 'バイト' : '') + '）' +
       ' / 参加者接続情報=' + d.answersReceived + '件' +
       ' / 復号失敗=' + (d.decryptErrors || 0) + '件' +
       (d.unknownSignals
-        ? ' / 対象外信号=' + d.unknownSignals + '件（最終 ' +
+        ? ' / 対象外の信号=' + d.unknownSignals + '件（最終 ' +
           (d.lastUnknownKind || '?') + '）' : '') +
       (d.lastError ? ' / 最終エラー: ' + d.lastError : '');
     pusherDiagnostic.hidden = false;
@@ -1991,8 +1842,8 @@
     if (!open) {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = pusherConfigComplete
-          ? '受付: 閉'
-          : '受付: 開始できません（設定未完了）';
+          ? '受付は閉じています'
+          : '受付を開始できません（設定未完了）';
       }
       joinCodeEl.textContent = '';
       joinCodeExpiry.textContent = '';
@@ -2003,7 +1854,10 @@
     const remainMs = acceptance.gate.expiresAt - Date.now();
     if (remainMs <= 0) {
       if (Date.now() >= pusherStatusHoldUntil) {
-        pusherStatus.textContent = '受付: コード期限切れ（再発行）';
+        pusherStatus.textContent =
+          '受付中（参加コード期限切れ・再発行してください）' +
+          (agentParticipation === false
+            ? '（エージェントの参加はオフ）' : '');
         pusherStatus.title =
           '接続済みの参加者はそのまま使えます';
       }
@@ -2012,10 +1866,12 @@
       const min = Math.floor(remainMs / 60000);
       const sec = Math.floor((remainMs % 60000) / 1000);
       if (Date.now() >= pusherStatusHoldUntil) {
-        pusherStatus.textContent = acceptance.diag.subscribed
-            ? '受付: 開（申込 ' + acceptance.diag.joinRequests +
+        pusherStatus.textContent = (acceptance.diag.subscribed
+            ? '受付中（申し込み ' + acceptance.diag.joinRequests +
               '件）'
-            : '受付: 開いています…';
+            : '受付を開いています…') +
+          (agentParticipation === false
+            ? '（エージェントの参加はオフ）' : '');
       }
       joinCodeExpiry.textContent =
         '（あと' + min + ':' + String(sec).padStart(2, '0') + '）';
@@ -2504,13 +2360,7 @@
       closeAcceptance('meeting-ended');
       return;
     }
-    // Participant pages before 2026-12-22 sent the identity claim
-    // as a second `kind` key, overwriting 'join-request' with
-    // 'human'/'agent'; accept that shape too so a cached old
-    // participant page can still join.
-    const isJoinRequest = payload.kind === 'join-request' ||
-      ((payload.kind === 'human' || payload.kind === 'agent') &&
-        payload.participantId && payload.attemptId);
+    const isJoinRequest = payload.kind === 'join-request';
     if (isJoinRequest) {
       acceptance.diag.joinRequests++;
       acceptance.diag.lastJoinRequestAt = Date.now();
@@ -2655,11 +2505,9 @@
           type: 'reserve-participant-color',
           claim: {
             ownerId: participantId,
-            preferredColor: payload.preferredColor || payload.color,
+            preferredColor: payload.preferredColor,
             name: payload.nameCustom ? payload.preferredName : null,
-            kind: payload.participantKind ||
-              (payload.kind === 'human' || payload.kind === 'agent'
-                ? payload.kind : null),
+            kind: payload.participantKind || null,
             method: 'pusher',
           },
         });
@@ -2707,7 +2555,7 @@
           },
         });
         setPeerStatus(peer, 'connected',
-          '接続中（エージェント・信号のみ）');
+          '接続中（エージェント（画面は送りません））');
         startSignalHeartbeatWatch(peer);
         pusherStatus.textContent =
           'エージェント「' + peer.name + '」が参加しました。';
@@ -3119,8 +2967,8 @@
       selection.removeAllRanges();
       selection.addRange(range);
     };
-    const ok = await copyTextVerified(acceptance.code, selectCode);
-    flashCopyResult(copyJoinCodeButton, ok, '参加コードをコピー');
+    const ok = await window.MPShapes.copyText(acceptance.code, selectCode);
+    window.MPShapes.flashCopyResult(copyJoinCodeButton, ok, '参加コードをコピー', window.MPIcons.setButton);
     if (!ok) {
       selectCode();
       pusherStatusHoldUntil = Date.now() + 10000;
@@ -3131,11 +2979,11 @@
   });
   renderAcceptance();
 
-  newInviteButton.addEventListener('click', () => { createInvite(); });
+  newManualButton.addEventListener('click', () => { createManualPeer(); });
 
   // Exposed for automated checks.
   window.MPHost = {
-    createInvite,
+    createManualPeer,
     acceptOffer,
     openAcceptance,
     closeAcceptance,
@@ -3161,14 +3009,14 @@
     getPeers: () => Array.from(peers.values()).map((p) => ({
       id: p.id, status: p.status, name: p.name, method: p.method,
       participantId: p.participantId || null,
-      inviteCode: p.inviteEl ? p.inviteEl.value : '',
+      requestCode: p.requestEl ? p.requestEl.value : '',
     })),
   };
 
   stopAllSharingButton.addEventListener('click', () => {
     const rows = lastSharedTabsState
-      ? sharedTabRows(lastSharedTabsState.pages)
-        .filter((page) => page.tabShared && !page.tabClosed)
+      ? window.MPShapes.classifySharedTabs(
+          lastSharedTabsState.pages).active
       : [];
     if (rows.length) stopAllSharedTabs(rows.length);
   });

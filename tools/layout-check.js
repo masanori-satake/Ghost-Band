@@ -68,7 +68,7 @@ function stable(name, a, b, ids) {
       'stop-all-sharing-button', 'save-archive-button', 'resume-session-button',
       'discard-session-button', 'archive-section', 'presence-section'];
     const POP_IDS = ['start-button', 'host-button', 'participant-button',
-      'comments-button', 'toggle-button', 'stop-button', 'clear-button'];
+      'annotations-button', 'toggle-button', 'stop-button', 'clear-button'];
     const PART_IDS = ['toolbar', 'disconnect-button', 'export-pdf-button',
       'roster-bar', 'page-bar', 'stage-shell'];
     const hostIdle = await host.evaluate(POS(HOST_IDS));

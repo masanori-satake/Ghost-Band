@@ -2,12 +2,12 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>Ghost-Band ホスト</title>
+<title>Ghost-Band 受付画面</title>
 <link rel="stylesheet" href="host.css">
 </head>
 <body>
 <header id="host-header">
-  <h1 title="会議の間、このページは開いたままにしてください（閉じると参加者は切断されます）">Ghost-Band ホスト</h1>
+  <h1 title="会議の間、このページは開いたままにしてください（閉じると参加者は切断されます）">Ghost-Band 受付画面</h1>
   <p id="host-status">状態を確認中…</p>
   <p id="next-step" role="status" aria-live="polite"></p>
 </header>
@@ -41,11 +41,6 @@
     <button id="copy-invite-button" class="tonal" data-icon="copy" title="参加者へ送る招待文をコピーします" disabled>招待文をコピー</button>
   </div>
   <p id="invite-status" class="invite-status" role="status"></p>
-  <label class="check-label"
-    title="オンの間、エージェントが参加コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（人間の参加者はそのままです）">
-    <input type="checkbox" id="agent-participation-checkbox" checked>
-    エージェントの参加
-  </label>
   <div class="row secondary-row">
     <button id="copy-join-code-button" class="outlined" data-icon="copy" title="6桁の参加コードをコピーします" disabled>参加コードをコピー</button>
     <button id="reissue-code-button" class="outlined" data-icon="refresh" title="参加コードを新しく発行し直します" disabled>コードを再発行</button>
@@ -66,7 +61,7 @@
       <li>参加コードの有効期限は10分です。期限後は使えません。
         コードを知っていることが参加の資格で、ホストの承認操作はありません</li>
       <li>参加者ページは公開URLが正です。URLが開けない環境向けの
-        保険として、下のボタンで参加者ページのファイル
+        予備として、下のボタンで参加者ページのファイル
         <code>participant-standalone.html</code> をダウンロードし、
         Teamsチャットなどで参加者へ送ることもできます</li>
     </ol>
@@ -113,11 +108,11 @@
       <button id="save-archive-button" class="filled" data-icon="download"
         title="画面・注釈・参加者の一覧を、次回再開できるファイルに保存します">保存する</button>
       <button id="export-record-button" class="tonal" data-icon="image"
-        title="画面画像に注釈を重ねた記録HTMLを書き出します">記録HTML保存</button>
+        title="静止画に注釈を重ねた記録HTMLを書き出します">記録HTML保存</button>
       <button id="export-pdf-button" class="tonal" data-icon="download"
         title="記録を開き、印刷ダイアログからPDFに保存します">PDF保存</button>
       <button id="export-markdown-button" class="tonal" data-icon="sticky"
-        title="注釈を文章としてMarkdownで書き出します（議事メモへ貼る用）">Markdown保存</button>
+        title="注釈を文章としてMarkdownで書き出します（会議メモとして貼る用）">Markdown保存</button>
       <button id="resume-session-button" class="tonal" data-icon="refresh"
         title="前回のページを開いた状態で押すと、残っている注釈を引き継いで共有を再開します">再開する</button>
       <button id="discard-session-button" class="danger-outlined" data-icon="delete"
@@ -130,7 +125,7 @@
         accept=".json,application/json">
     </label>
     <button id="clear-carried-button" class="danger-outlined" data-icon="delete"
-      title="前回以前から引き継いだ注釈をまとめて消します" disabled>引き継ぎを消す</button>
+      title="前回以前から引き継いだ注釈をまとめて消します" disabled>前回以前の注釈を消す</button>
   </div>
   <label class="check-label">
     <input type="checkbox" id="show-resolved-checkbox" checked>
@@ -158,8 +153,13 @@
 <section id="name-entry-section">
   <details>
   <summary><h2>設定</h2></summary>
+  <label class="check-label"
+    title="オンの間、エージェントが参加コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
+    <input type="checkbox" id="agent-participation-checkbox" checked>
+    エージェントの参加
+  </label>
   <p class="note">
-    参加者は、ホスト画面が見える前に名前を確定します。
+    参加者は、共有画面が見える前に名前を確定します。
     変更は、その後に参加する人に適用され、次回も保持されます。
     既に参加している人の名前は変わりません。
   </p>
@@ -176,17 +176,17 @@
 
 <section id="manual-section" hidden>
   <details>
-  <summary><h2>予備（手渡し）</h2></summary>
+  <summary><h2>手渡し（予備）</h2></summary>
   <p class="note">
     招待リンクが使えない場合の予備です。コードは会議の参加者以外に
     渡さないでください。
   </p>
-  <button id="new-invite-button" class="tonal" data-icon="join" title="接続コード手渡し方式の受付枠を1つ作ります">参加者を受け付ける枠を作る</button>
+  <button id="new-manual-button" class="tonal" data-icon="join" title="手渡しで参加者1人分の入力欄を作ります">参加者1人分の入力欄を作る</button>
   <p class="note">
-    手順: 1.「参加者を受け付ける枠を作る」を押す →
-    2. 参加者が作った招待コードを受け取り、枠に貼る →
-    3.「返信コードを作る（参加を承認）」を押し、返信コードを
-    参加者へ送り返す。参加者が複数いる場合は人数分の枠を作ってください。
+    手順: 1.「参加者1人分の入力欄を作る」を押す →
+    2. 参加者が作った接続申込コードを受け取り、入力欄に貼る →
+    3.「接続承認コードを作る（参加を承認）」を押し、接続承認コードを
+    参加者へ送り返す。参加者が複数いる場合は人数分の入力欄を作ってください。
   </p>
   </details>
 </section>

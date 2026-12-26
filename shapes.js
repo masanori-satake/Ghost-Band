@@ -6,9 +6,9 @@
   // One fade duration for every screen (participant local, other
   // participants, host overlay). 1200ms read as a flash on the host
   // because the host used to age points by the sender's clock; see
-  // normalizeLaserPoints. 1800ms keeps a "here!" gesture readable
+  // normalizePointerPoints. 1800ms keeps a "here!" gesture readable
   // while the host's eyes move to it.
-  const LASER_FADE_MS = 1800;
+  const POINTER_FADE_MS = 1800;
 
   // Re-anchor received points to arrival time, preserving the
   // spacing inside the batch: the newest point starts fading now,
@@ -16,7 +16,7 @@
   // sender sees locally. Using the sender's timestamps as-is (the
   // old host behaviour) let network delay and clock skew eat the
   // fade, so the trail was gone almost as soon as it appeared.
-  function normalizeLaserPoints(points, now) {
+  function normalizePointerPoints(points, now) {
     const list = (points || []).filter((p) => p &&
       typeof p.x === 'number' && typeof p.y === 'number');
     if (!list.length) return [];
@@ -356,10 +356,8 @@
       ctx.globalAlpha = 0.35 * baseAlpha;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       ctx.globalAlpha = baseAlpha;
-    } else if (obj.type === 'symbol' || obj.type === 'star' ||
-        obj.type === 'triangle') {
-      const kind = symbolKind(
-        obj.type === 'symbol' ? obj.symbol : obj.type);
+    } else if (obj.type === 'symbol') {
+      const kind = symbolKind(obj.symbol);
       // Square on screen regardless of the stored box: symbols do
       // not stretch independently in width and height.
       const side = Math.min(rect.w, rect.h);
@@ -509,7 +507,7 @@
 
   // points: [{x, y, t}] in canvas pixels with timestamps; now: ms.
   // Trail fades out over fadeMs.
-  function drawLaser(ctx, points, color, now, fadeMs) {
+  function drawPointer(ctx, points, color, now, fadeMs) {
     if (!points || points.length < 2) return;
     ctx.save();
     ctx.lineCap = 'round';
@@ -535,6 +533,270 @@
       ctx.fill();
     }
     ctx.restore();
+  }
+
+
+  // --- shared UI logic (host page / popup / participant / content) ---
+  // These surfaces show the same meeting from different seats; the
+  // judgement and wording live here once so a mark never means one
+  // thing on one screen and another thing on the next. DOM building
+  // and styling stay with each surface.
+
+  const JOIN_REJECT_TEXT = {
+    expired: 'この招待リンク／参加コードの期限が切れています。' +
+      'ホストに新しい招待リンクをもらってください。',
+    attempts: '参加の試行回数が上限に達しました。' +
+      'ホストにコードを再発行してもらってください。',
+    closed: 'ホストが受付を閉じました。' +
+      '受付が開いたら、コードを入力し直してください。',
+    'meeting-ended': '会議が終了したため、この参加コードは' +
+      '無効になりました。ホストから新しい参加コードを' +
+      'もらってください。',
+    'already-joined': 'このブラウザは既にこの会議に参加しています。' +
+      '別の参加者として入る場合は、別のブラウザやプロファイルから' +
+      '参加してください。入り直す場合は、先に参加中のタブで' +
+      '退出してから、もう一度コードを入力してください。',
+    'agent-not-allowed': 'ホストが「エージェントの参加」を' +
+      'オフにしています。ホストにオンにしてもらってから、' +
+      'もう一度参加してください。',
+  };
+
+  // detailed: participant-facing notices explain a disconnect;
+  // the host roster history stays terse.
+  function presenceText(kind, detailed) {
+    if (kind === 'disconnected' && detailed) {
+      return 'との接続が切れました（ブラウザを閉じたか、' +
+        'ネットワーク切断の可能性があります）';
+    }
+    return {
+      joined: 'が参加しました',
+      rejoined: 'が再参加しました',
+      left: 'が退席しました',
+      disconnected: 'との接続が切れました',
+      'meeting-ended': 'は会議終了に伴い切断されました',
+    }[kind] || '';
+  }
+
+  function rosterStatusLabel(status, parenthesized) {
+    const label = status === 'connected' ? '接続中'
+      : status === 'left' ? '退席'
+        : status === 'meeting-ended' ? '会議終了で切断'
+          : status === 'disconnected' ? '切断' : '';
+    if (!label) return '';
+    return parenthesized
+      ? (status === 'connected' ? '' : '（' + label + '）')
+      : label;
+  }
+
+  // One row per shared tab: the page the tab currently shows, or
+  // the latest explicitly shared page while the host is elsewhere
+  // in that tab.
+  function sharedTabRows(pages) {
+    const byTab = new Map();
+    for (const page of pages || []) {
+      const prev = byTab.get(page.tabId);
+      if (!prev || page.isTabCurrent ||
+          (!prev.isTabCurrent && page.tabShared)) {
+        byTab.set(page.tabId, page);
+      }
+    }
+    return Array.from(byTab.values());
+  }
+
+  function classifySharedTabs(pages) {
+    const rows = sharedTabRows(pages);
+    return {
+      rows,
+      active: rows.filter((page) => page.tabShared && !page.tabClosed),
+      inactive: rows.filter((page) => !page.tabShared || page.tabClosed),
+    };
+  }
+
+  // Marks shown on a shared-tab row, identical on host and popup.
+  function sharedTabMarks(page, active) {
+    const marks = [];
+    if (active && page.isCurrent) marks.push('ホストが表示中');
+    if (page.objectCount) marks.push('注釈' + page.objectCount);
+    if (active && !page.annotationsEnabled) marks.push('注釈受付停止');
+    if (page.tabClosed) marks.push('閉じたタブ');
+    else if (!active) marks.push('共有停止済み');
+    else if (page.navigatedAway) marks.push('ホストは別ページ（未共有）');
+    if (active && page.split) marks.push('分割表示');
+    if ((page.tabPageCount || 1) > 1) {
+      marks.push('同じタブ内ページ' + page.tabPageCount + '件');
+    }
+    return marks;
+  }
+
+  function stopTabButtonLabel(armed, activeCount) {
+    return armed
+      ? (activeCount > 1 ? '本当にこのタブだけ停止？' : '本当に共有を終了？')
+      : (activeCount > 1 ? 'このタブだけ停止' : 'このタブの共有を停止');
+  }
+
+  function stopTabButtonTitle(activeCount) {
+    return activeCount > 1
+      ? '他のタブの共有は続けたまま、このタブだけ止めます'
+      : '最後の共有タブなので、共有全体が終了します';
+  }
+
+  // Two-step stop: first press arms (label changes), second press
+  // within 3s confirms. One armer serves both the per-tab buttons
+  // and stop-all, so arming one disarms the other.
+  function createStopArmer(onExpire) {
+    let armedKey = null;
+    let timer = null;
+    function clear() {
+      armedKey = null;
+      if (timer != null) clearTimeout(timer);
+      timer = null;
+    }
+    return {
+      isArmed(key) { return armedKey === key; },
+      clear,
+      // Returns true when this press confirmed.
+      press(key) {
+        if (armedKey === key) { clear(); return true; }
+        clear();
+        armedKey = key;
+        timer = setTimeout(() => {
+          clear();
+          if (onExpire) onExpire();
+        }, 3000);
+        return false;
+      },
+    };
+  }
+
+  // Copy with a verified result: true only when a copy happened.
+  // selectFallback (optional) selects the source text first so the
+  // execCommand path and a manual Ctrl+C both have something.
+  async function copyText(text, selectFallback) {
+    if (!text) return false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard &&
+          navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      throw new Error('clipboard unavailable');
+    } catch (e) { /* fall through */ }
+    if (selectFallback) {
+      try { selectFallback(); } catch (e) { /* ignore */ }
+      try { return document.execCommand('copy'); } catch (e) { return false; }
+    }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      (document.body || document.documentElement).appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Brief success / longer failure feedback on the copy button.
+  function flashCopyResult(button, ok, originalLabel, setButton) {
+    const icon = button.dataset.icon || 'copy';
+    setButton(button, ok ? 'check' : icon,
+      ok ? 'コピーしました' : 'コピーできませんでした');
+    const ms = copyAutoCloseMs(ok, true) || 5000;
+    clearTimeout(button._copyFlashTimer);
+    button._copyFlashTimer = setTimeout(() => {
+      setButton(button, icon, originalLabel);
+    }, ms);
+  }
+
+  // Who is looking at this page vs another shared page.
+  function viewerGroups(entries, pageId, ownId) {
+    const here = [];
+    const elsewhere = [];
+    for (const entry of entries || []) {
+      if (ownId && entry.ownerId === ownId) continue;
+      if (pageId && entry.pageId === pageId) here.push(entry);
+      else elsewhere.push(entry);
+    }
+    return { here, elsewhere };
+  }
+
+  function syncNameEntryInputs(inputs, mode) {
+    for (const input of inputs || []) {
+      input.checked = input.value === mode;
+      input.disabled = !mode;
+    }
+  }
+
+  function syncAgentParticipationCheckbox(checkbox, enabled) {
+    if (!checkbox) return;
+    checkbox.checked = enabled !== false;
+    checkbox.disabled = enabled == null;
+  }
+
+  // The one next stage, shared by host and popup; wording is
+  // each surface's own (numbered steps vs one line).
+  function nextStepStage(input) {
+    const s = input || {};
+    if (!s.sharing && s.archiveObjectCount > 0 && s.archiveUnsaved) {
+      return 'resume';
+    }
+    if (!s.sharing) return 'start';
+    if (!s.invited) return 'invite';
+    return 'meeting';
+  }
+
+
+  // 「困ったときの情報」の画面取り込み行。ホストと参加者で同じ
+  // 項目名を使う（参加者がそのままホストへ伝えられるように）。
+  // extra: 参加者側だけの受信回数など、途中に挟む文字列。
+  function captureDiagnosticText(stats, options) {
+    const st = stats || {};
+    const opts = options || {};
+    const hostPrefix = opts.hostPrefix ? 'ホストの' : '';
+    const notPresenting = {
+      'window-unfocused': hostPrefix +
+        'ウィンドウにフォーカスが無いため停止中',
+      'window-minimized': hostPrefix +
+        'ウィンドウが最小化されているため停止中',
+      'tab-not-active': (opts.hostPrefix ? 'ホストが' : '') +
+        '別のタブを表示しているため停止中',
+      'unshared-page': (opts.hostPrefix ? 'ホストが' : '') +
+        '共有していないページを表示しているため停止中',
+      'no-shared-tab': '共有タブが無いため停止中',
+    }[st.notPresentingReason];
+    const reason = {
+      'not-presenting': notPresenting ||
+        (opts.hostPrefix ? 'ホストが' : '') +
+          '共有タブを表示していないため停止中',
+      split: '分割表示のため停止中',
+      mismatch: 'スクロール直後のずれで一時停止中',
+      'snapshot-timeout': '注釈の取得待ちで一時停止中',
+      error: '取り込みエラーで一時停止中',
+    }[st.pausedReason] || '取り込み中';
+    const time = (at) => at
+      ? new Date(at).toLocaleTimeString('ja-JP') : 'まだ';
+    let text = '画面の取り込み: ' + reason +
+      '／送った回数 ' + (st.sent || 0) + '回' +
+      (opts.extra || '') +
+      '／送らなかった回数 ' + ((st.droppedMismatch || 0) +
+        (st.droppedSnapshotTimeout || 0)) + '回' +
+      '／直して送った回数 ' + (st.repairedMismatch || 0) + '回' +
+      '／続けて送らなかった回数 ' + (st.consecutiveDrops || 0) + '回' +
+      '／直近のずれ ' +
+        Math.round((st.lastMismatchRatio || 0) * 100) + '%' +
+      '／最後に送った時刻 ' + time(st.lastSentAt);
+    if (opts.hostDetail) {
+      text += '／直近の取り込み時間 ' + (st.lastCaptureMs != null
+          ? st.lastCaptureMs + 'ms' : 'まだ') +
+        '／固まりから復旧した回数 ' + (st.watchdogResets || 0) + '回' +
+        '／注釈の差し引きが時間切れになった回数 ' +
+          (st.subtractTimeouts || 0) + '回';
+    }
+    return text;
   }
 
   // Host bar wording for the two sharing levels. A tab can be
@@ -570,11 +832,11 @@
     }
     const parts = [
       s.overlayVisible ? '注釈表示' : '注釈を隠しています',
-      s.commentsEnabled ? 'コメント受付中' : 'コメント受付停止',
+      s.annotationsEnabled ? '注釈受付中' : '注釈受付停止',
     ];
     return {
       label: '● 共有中（' + parts.join('・') + '）',
-      labelTitle: 'クリックで、このタブのコメント受付を切り替えます',
+      labelTitle: 'クリックで、このタブの注釈受付を切り替えます',
       addVisible: false,
       addLabel: 'このページも共有する',
       inviteVisible: true,
@@ -591,13 +853,19 @@
 
   global.MPShapes = {
     drawObject,
-    stickyHeaderH, drawLaser, LASER_FADE_MS, normalizeLaserPoints,
+    stickyHeaderH, drawPointer, POINTER_FADE_MS, normalizePointerPoints,
     symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
     labelRect, labelBearerIds,
     SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,
     DRAG_SEND_INTERVAL_MS, dragSendDue,
     SUBTRACT_OPAQUE_ALPHA, subtractPixelKind, SUBTRACT_DILATE_PX,
     indicatorLabels,
+    JOIN_REJECT_TEXT, presenceText, rosterStatusLabel,
+    sharedTabRows, classifySharedTabs, sharedTabMarks,
+    stopTabButtonLabel, stopTabButtonTitle, createStopArmer,
+    copyText, flashCopyResult, viewerGroups,
+    syncNameEntryInputs, syncAgentParticipationCheckbox,
+    nextStepStage, captureDiagnosticText,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPShapes;

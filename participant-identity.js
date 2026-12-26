@@ -38,8 +38,13 @@
     return PALETTE.find((entry) => entry.color === normalized) || null;
   }
 
-  function isAutoName(name) {
-    return PALETTE.some((entry) => entry.name === name);
+  // Name-entry mode: 'default' (prefilled) or 'blank' (must type).
+  // The background falls back to 'default' for stored settings;
+  // the participant page falls back to null (not yet known) so the
+  // name gate waits instead of guessing.
+  function normalizeNameEntryMode(mode, fallback) {
+    if (mode === 'blank' || mode === 'default') return mode;
+    return fallback === undefined ? 'default' : fallback;
   }
 
   function hslToHex(h, s, l) {
@@ -112,7 +117,7 @@
     PALETTE,
     normalizeColor,
     paletteEntry,
-    isAutoName,
+    normalizeNameEntryMode,
     chooseAssignment,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,7 @@
-// Ghost-Band session archive: pure helpers shared by the host page
-// (record HTML export) and the Node test suite. The background worker
-// builds and imports the archive itself; this file only formats it.
+// Ghost-Band 会議の保存ファイル (archive): helpers shared by the
+// background worker (build / import), the host page, the
+// participant page and the Node test suite. The user-facing name
+// is 「会議の保存ファイル」; `archive` is the internal name.
 //
 // Archive format v1 (single JSON, screenshots as base64 data URLs):
 // { format:'ghost-band-archive', version:1, startedAt, endedAt,
@@ -17,9 +18,9 @@
 
   const TYPE_LABELS = {
     rect: '四角', ellipse: '丸', marker: 'マーカー',
-    star: '星', triangle: '三角', sticky: '付箋',
-    symbol: '記号', line: '線',
+    sticky: '付箋', symbol: '記号', line: '線',
   };
+  const ANNOTATION_TYPES = Object.keys(TYPE_LABELS);
 
   // Symbol glyphs/labels live in shapes.js (loaded before this
   // file in both pages; required directly under Node tests).
@@ -27,15 +28,13 @@
     (typeof require !== 'undefined' ? require('./shapes.js') : null);
 
   function symbolOf(obj) {
-    const id = obj.type === 'symbol' ? obj.symbol : obj.type;
-    return Shapes ? Shapes.symbolKind(id)
+    return Shapes ? Shapes.symbolKind(obj.symbol)
       : { id: 'star', label: '星', mode: 'fill', fillAlpha: 0.85,
           path: '' };
   }
 
   function typeLabel(obj) {
-    if (obj.type === 'symbol' || obj.type === 'star' ||
-        obj.type === 'triangle') {
+    if (obj.type === 'symbol') {
       return symbolOf(obj).label;
     }
     if (obj.type === 'line') {
@@ -66,18 +65,71 @@
 
   function validateArchive(data) {
     if (!data || typeof data !== 'object') {
-      return { ok: false, error: 'アーカイブの形式が違います（JSONオブジェクトではありません）。' };
+      return { ok: false, error: '会議の保存ファイルの形式が違います。保存したJSONファイルを選んでください。' };
     }
     if (data.format !== FORMAT) {
-      return { ok: false, error: 'Ghost-Bandのアーカイブではありません。保存したJSONファイルを選んでください。' };
+      return { ok: false, error: 'Ghost-Bandの保存ファイルではありません。保存したJSONファイルを選んでください。' };
     }
     if (data.version !== VERSION) {
-      return { ok: false, error: 'アーカイブの版（' + data.version + '）に対応していません。' };
+      return { ok: false, error: '保存ファイルの版（' + data.version + '）に対応していません。' };
     }
-    if (!Array.isArray(data.pages) || !Array.isArray(data.annotations)) {
-      return { ok: false, error: 'アーカイブにページ／注釈の一覧がありません。' };
+    if (!Array.isArray(data.pages) || !Array.isArray(data.annotations) ||
+        !Array.isArray(data.participants)) {
+      return { ok: false, error: '保存ファイルにページ／注釈／参加者の一覧がありません。' };
+    }
+    for (const page of data.pages) {
+      if (!page || !page.pageId || !page.canonicalUrl) {
+        return { ok: false, error: '保存ファイルのページ情報が不足しています。' };
+      }
+    }
+    for (const obj of data.annotations) {
+      if (!obj || !ANNOTATION_TYPES.includes(obj.type)) {
+        return { ok: false, error: '保存ファイルに未知の注釈の種類が含まれています。' };
+      }
+      if (obj.type === 'line' &&
+          ![obj.fx1, obj.fy1, obj.fx2, obj.fy2]
+            .every((v) => typeof v === 'number')) {
+        return { ok: false, error: '保存ファイルの線の情報が不足しています。' };
+      }
     }
     return { ok: true };
+  }
+
+  // One annotation in save-file shape. The background worker and
+  // the participant page both build archives; this conversion is
+  // the single place a field is added or renamed.
+  function archiveAnnotation(obj) {
+    return {
+      id: obj.id,
+      pageId: obj.pageId,
+      ownerId: obj.ownerId,
+      ownerName: obj.ownerName || null,
+      color: obj.color || null,
+      type: obj.type,
+      x: obj.x, y: obj.y, w: obj.w, h: obj.h,
+      text: obj.text || '',
+      symbol: obj.symbol || null,
+      lineStyle: obj.lineStyle || null,
+      arrow: obj.arrow || null,
+      fx1: obj.fx1, fy1: obj.fy1, fx2: obj.fx2, fy2: obj.fy2,
+      groupId: obj.groupId || null,
+      createdAt: obj.createdAt || null,
+      resolved: !!obj.resolved,
+      resolvedBy: obj.resolvedBy || null,
+      resolvedAt: obj.resolvedAt || null,
+      carriedOver: !!obj.carriedOver,
+    };
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
   function archiveFilename(archive, ext) {
@@ -151,8 +203,7 @@
         (obj.arrow === 'end' || obj.arrow === 'both'
           ? arrowHead(x2, y2, x1, y1) : '') +
         (obj.arrow === 'both' ? arrowHead(x1, y1, x2, y2) : '');
-    } else if (obj.type === 'symbol' || obj.type === 'star' ||
-        obj.type === 'triangle') {
+    } else if (obj.type === 'symbol') {
       // Same 100x100 path as the canvas, centred square in the box.
       const kind = symbolOf(obj);
       const side = Math.min(w, h);
@@ -175,7 +226,7 @@
         '<rect x="' + x + '" y="' + y + '" width="' + w +
         '" height="' + Math.min(28, h * 0.18) + '" fill="' + color +
         '"' + opacity + '/>';
-    } else { // rect and anything unknown
+    } else if (obj.type === 'rect') {
       shape = '<rect x="' + x + '" y="' + y + '" width="' + w +
         '" height="' + h + '" fill-opacity="0.12"' + common + '/>';
     }
@@ -319,7 +370,7 @@
             label: obj.type === 'sticky' || !bearers ||
               bearers.has(obj.id),
           })).join('') + '</svg></div>'
-        : '<p class="note">このページの画面画像は保存されていません。</p>';
+        : '<p class="note">このページの静止画は保存されていません。</p>';
       const rows = groupedOnce(objs).map((obj) =>
         '<tr' + (obj.resolved ? ' class="resolved"' : '') + '><td>' +
         '<span class="swatch" style="background:' +
@@ -373,7 +424,7 @@
           '</thead><tbody>' + rosterRows + '</tbody></table>'
         : '<p class="note">参加者の記録はありません。</p>') +
       '\n' + pageSections +
-      '\n<p class="note">Ghost-Bandのセッションアーカイブから書き出した記録です。' +
+      '\n<p class="note">Ghost-Bandの会議の保存ファイルから書き出した記録です。' +
       '画面は会議終了時点の最後の静止画で、注釈はその上に重ねて表示しています。</p>\n' +
       (options && options.autoPrint
         ? '<script>window.addEventListener("load",function(){' +
@@ -441,8 +492,9 @@
   }
 
   const api = {
-    FORMAT, VERSION, TYPE_LABELS, escapeHtml, timeText,
-    validateArchive, archiveFilename, annotationSvg, buildRecordHtml,
+    FORMAT, VERSION, TYPE_LABELS, ANNOTATION_TYPES, escapeHtml,
+    timeText, typeLabel, validateArchive, archiveAnnotation,
+    downloadBlob, archiveFilename, annotationSvg, buildRecordHtml,
     buildMarkdown,
   };
   global.MPArchive = api;

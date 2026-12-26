@@ -116,7 +116,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 0 6px; border-radius: 8px;
   background: #e8b33d; color: #263238;
 }
-#page-list .page-tab.comments-disabled .tab-title,
+#page-list .page-tab.annotations-disabled .tab-title,
 #page-list .page-tab.tab-closed .tab-title { opacity: 0.65; }
 #page-list .page-tab.share-stopped .tab-title { opacity: 0.65; }
 #page-list .page-tab.navigated-away .tab-title { opacity: 0.65; }
@@ -143,7 +143,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   background: #f9a825; color: #263238; text-align: center;
   padding: 6px; font-size: 14px; font-weight: bold;
 }
-#comments-banner {
+#annotations-banner {
   background: #78909c; color: #102027; text-align: center;
   padding: 6px; font-size: 14px; font-weight: bold;
 }
@@ -338,7 +338,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 #session-banner { background:var(--md-surface-container-high); color:var(--md-on-surface); }
 #session-banner-detail { color:var(--md-on-surface-variant); }
 #hidden-banner { background:#ffdfa0; color:#261900; }
-#comments-banner { background:#c9c5d0; color:#1d1b20; }
+#annotations-banner { background:#c9c5d0; color:#1d1b20; }
 #copy-toast { background:var(--md-primary-container); color:var(--md-on-primary-container); }
 #stage-wrap { background:#0f0e13; border-radius:20px; }
 #stage { background:#1d1b20; border-radius:12px; overflow:hidden; }
@@ -490,11 +490,11 @@ button { min-height: 44px; padding: 8px 14px; }
 #roster-bar { min-height: 28px; display: flex; align-items: center; gap: 6px; }
 #page-bar { min-height: 52px; display: flex; align-items: center; gap: 8px; }
 #follow-status { display: inline-block; min-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#session-banner, #hidden-banner, #comments-banner { position: fixed; left: 50%; transform: translateX(-50%); z-index: 60; max-width: min(720px, 92vw); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); text-align: center; }
+#session-banner, #hidden-banner, #annotations-banner { position: fixed; left: 50%; transform: translateX(-50%); z-index: 60; max-width: min(720px, 92vw); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); text-align: center; }
 #session-banner { top: 120px; padding: 10px 20px; }
 #session-banner-title { display: inline; font-size: 16px; }
 #session-banner-detail { display: inline; font-size: 14px; margin-left: 8px; }
-#hidden-banner, #comments-banner { bottom: 24px; padding: 8px 16px; }
+#hidden-banner, #annotations-banner { bottom: 24px; padding: 8px 16px; }
 #presence-notice { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 60; }
 #pusher-join-status { min-height: 1.5em; }
 details.info { display: inline-block; }
@@ -517,7 +517,7 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
 
 /* Page tab contrast (real device 2026-12-23): the viewing tab
    turned white on hover while its text stayed light, and the
-   comments-disabled title faded into the dark tab. State is
+   annotations-disabled title faded into the dark tab. State is
    carried by the badges, not by fading the title. */
 #page-list .page-tab.viewing:hover {
   background: #4a4668; color: var(--md-on-primary-container);
@@ -529,7 +529,7 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
 #page-list .page-tab.viewing .tab-badge {
   background: rgba(255,255,255,0.18);
 }
-#page-list .page-tab.comments-disabled .tab-badge:last-child {
+#page-list .page-tab.annotations-disabled .tab-badge:last-child {
   background: #5f2120; color: #f9dedc;
 }
 

@@ -7,6 +7,33 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.22] - 2026-12-26
+
+### English
+
+- When a shared tab passes through an auth page to a new,
+  unshared page, both sides now say what happened and what
+  comes next. The host bar's tooltip warns not to add a
+  transient auth page and to wait for the transition to
+  finish; adding the landed page shares it as before. On the
+  participant side the old page tab badge reads
+  「ホスト移動済み」 instead of a bare 「移動済み」, and the
+  banner explains the host moved to an unshared page, this
+  page cannot be annotated (saving still works), and the new
+  page appears once the host shares it.
+
+### 日本語
+
+- 共有中のタブが認証ページを経て未共有の別ページへ遷移
+  したとき、ホスト側・参加者側とも、何が起きて次にどうなる
+  かが分かる表示になった。ホスト側は認証途中のような
+  一時的なページを追加せず遷移後に押す案内をホバーで示し、
+  遷移後のページは「このページも共有する」で従来どおり
+  共有できる。参加者側の旧ページタブは「移動済み」ではなく
+  「ホスト移動済み」と出て、バナーで未共有ページへ移動した
+  こと、このページは注釈不可・保存可であること、ホストが
+  新しいページを共有すると表示されることが分かる。
+
 ## [0.6.21] - 2026-12-26
 
 ### English

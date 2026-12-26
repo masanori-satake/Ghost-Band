@@ -2427,7 +2427,7 @@
         : 'ホストが表示しているタブに追従します')
       : (sharing
         ? (hostDisplayStatus === 'unshared'
-          ? 'ホストは共有していないページを表示しているため、追従できません'
+          ? 'ホストは未共有のページを表示しています。ホストがそのページを共有するか、共有ページへ戻ると追従を再開します'
           : 'ホストが共有タブを表示していないため、追従できません')
         : '共有が終了しているため、追従できません');
     followStatus.textContent = follow.statusText;
@@ -2497,7 +2497,7 @@
       if (page.navigatedAway && !page.tabClosed && !page.shareStopped) {
         const badge = document.createElement('span');
         badge.className = 'tab-badge';
-        badge.textContent = '移動済み';
+        badge.textContent = 'ホスト移動済み';
         button.appendChild(badge);
       }
       // Several app pages inside one browser tab (Loop's page list)
@@ -2547,7 +2547,10 @@
         page.navigatedAway));
     if (page && page.navigatedAway && !page.tabClosed &&
         !page.shareStopped && sessionStatus === 'active') {
-      commentsBanner.textContent = 'ホストは別ページへ移動（注釈不可・保存可）';
+      commentsBanner.textContent =
+        'ホストは未共有のページへ移動しました' +
+        '（このページは注釈不可・保存可。ホストが新しいページを' +
+        '共有すると、そちらが表示されます）';
     } else if (page && page.shareStopped && !page.tabClosed &&
         sessionStatus === 'active') {
       commentsBanner.textContent = '共有停止（注釈不可・保存可）';

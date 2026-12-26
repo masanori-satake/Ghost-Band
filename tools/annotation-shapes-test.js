@@ -512,6 +512,19 @@ check('indicator labels name both sharing levels', () => {
     path.join(__dirname, '..', 'content.js'), 'utf8');
   assert.ok(content.includes('MPShapes.indicatorLabels'));
   assert.ok(!content.includes("'このページは未共有'"));
+  assert.match(suspended.labelTitle, /認証途中/);
+  // Participant side of the same transition (auth page, then a
+  // new unshared page): the old page tab and banner must say
+  // the host moved to an unshared page and what happens next,
+  // not a bare 「移動済み」.
+  const participant = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  assert.ok(participant.includes("'ホスト移動済み'"));
+  assert.ok(!participant.includes("badge.textContent = '移動済み'"));
+  assert.ok(participant.includes(
+    'ホストは未共有のページへ移動しました'));
+  assert.ok(participant.includes(
+    'ホストが新しいページを')); 
 });
 
 console.log(passed + ' passed');

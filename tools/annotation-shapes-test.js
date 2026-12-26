@@ -524,7 +524,7 @@ check('indicator labels name both sharing levels', () => {
   assert.ok(participant.includes(
     'ホストは未共有のページへ移動しました'));
   assert.ok(participant.includes(
-    'ホストが新しいページを')); 
+    'ホストが新しいページを'));
 });
 
 console.log(passed + ' passed');

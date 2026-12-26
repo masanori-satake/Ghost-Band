@@ -200,14 +200,24 @@
         // Rough text width in viewBox units (26px font); only
         // used to decide whether the left side has room.
         const estW = String(obj.ownerName).length * 26;
-        label = x - estW - 8 >= 0
-          ? '<text x="' + (x - 8) + '" y="' + ly +
+        if (x - estW - 8 >= 0) {
+          label = '<text x="' + (x - 8) + '" y="' + ly +
             '" font-size="26" text-anchor="end" fill="' + color +
             '"' + opacity + '>' + escapeHtml(obj.ownerName) +
-            '</text>'
-          : '<text x="' + Math.min(1000, x + w + 8) + '" y="' + ly +
+            '</text>';
+        } else if (x + w + 8 + estW <= 1000) {
+          label = '<text x="' + (x + w + 8) + '" y="' + ly +
             '" font-size="26" fill="' + color + '"' + opacity +
             '>' + escapeHtml(obj.ownerName) + '</text>';
+        } else {
+          // Neither side fits: above, clamped inside the figure,
+          // matching shapes.js labelRect.
+          const lx = Math.max(0, Math.min(x, 1000 - estW));
+          label = '<text x="' + lx + '" y="' +
+            Math.max(14, y - 6) + '" font-size="26" fill="' +
+            color + '"' + opacity + '>' +
+            escapeHtml(obj.ownerName) + '</text>';
+        }
       } else {
         label = '<text x="' + x + '" y="' + Math.max(14, y - 6) +
           '" font-size="26" fill="' + color + '"' + opacity + '>' +
@@ -239,9 +249,36 @@
             o.groupId === obj.groupId &&
             (o.ownerId || '') === (obj.ownerId || ''))
         : obj;
-      out.push(bearer || obj);
+      const members = objs.filter((o) =>
+        o.groupId === obj.groupId &&
+        (o.ownerId || '') === (obj.ownerId || '') &&
+        (o.pageId || '') === (obj.pageId || ''));
+      const resolvedCount = members.filter(
+        (o) => o.resolved).length;
+      // The group's state is the whole group's, not the bearer
+      // line's: resolved only when every line is, mixed otherwise
+      // (the count rides along for the record text).
+      out.push({
+        ...(bearer || obj),
+        resolved: resolvedCount === members.length,
+        groupResolvedCount: resolvedCount,
+        groupTotal: members.length,
+      });
     }
     return out;
+  }
+
+  function stateText(obj) {
+    if (obj.groupTotal > 1 &&
+        obj.groupResolvedCount > 0 &&
+        obj.groupResolvedCount < obj.groupTotal) {
+      return '一部解決済み（' + obj.groupResolvedCount + '/' +
+        obj.groupTotal + '行）';
+    }
+    return obj.resolved
+      ? '解決済み（' + (obj.resolvedBy || '') + ' ' +
+        timeText(obj.resolvedAt) + '）'
+      : '未解決';
   }
 
   const PRESENCE_LABELS = {
@@ -277,7 +314,10 @@
           escapeHtml(page.screenshot) + '">' +
           '<svg viewBox="0 0 1000 1000" preserveAspectRatio="none">' +
           objs.map((obj) => annotationSvg(obj, {
-            label: !bearers || bearers.has(obj.id),
+            // Sticky notes keep their label in SVG: unlike the
+            // canvas header, the SVG shape carries no name text.
+            label: obj.type === 'sticky' || !bearers ||
+              bearers.has(obj.id),
           })).join('') + '</svg></div>'
         : '<p class="note">このページの画面画像は保存されていません。</p>';
       const rows = groupedOnce(objs).map((obj) =>
@@ -288,10 +328,7 @@
         escapeHtml(typeLabel(obj)) + '</td><td>' +
         escapeHtml(obj.text || '') + '</td><td>' +
         escapeHtml(timeText(obj.createdAt)) + '</td><td>' +
-        (obj.resolved
-          ? '解決済み（' + escapeHtml(obj.resolvedBy || '') + ' ' +
-            escapeHtml(timeText(obj.resolvedAt)) + '）'
-          : '未解決') +
+        escapeHtml(stateText(obj)) +
         (obj.carriedOver ? '・前回以前から引き継ぎ' : '') +
         '</td></tr>').join('\n');
       return '<section><h2>' + (index + 1) + '. ' +
@@ -383,10 +420,7 @@
         return;
       }
       for (const obj of groupedOnce(objs)) {
-        const state = obj.resolved
-          ? '解決済み（' + (obj.resolvedBy || '') + ' ' +
-            timeText(obj.resolvedAt) + '）'
-          : '未解決';
+        const state = stateText(obj);
         lines.push('- [' + (obj.resolved ? 'x' : ' ') + '] ' +
           (obj.ownerName || '名前未定') + '・' +
           (typeLabel(obj)) + '・' + state +

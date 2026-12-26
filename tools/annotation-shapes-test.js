@@ -435,6 +435,37 @@ check('record labels grouped lines once, beside the text', () => {
   assert.strictEqual(
     md.split('佐竹のエージェント').length - 1, 1,
     'one minutes line for the group');
+  // Neither side fits (full-width line near the left edge): the
+  // SVG label goes above, clamped inside the figure, not off it.
+  const wide = MPArchive.annotationSvg({
+    type: 'line', color: '#e53935', ownerName: '佐竹のエージェント',
+    fx1: 0, fy1: 0.5, fx2: 1, fy2: 0.5,
+    x: 0.04, y: 0.2, w: 0.96, h: 0.004,
+  });
+  assert.ok(!wide.includes('<text x="1000"'), wide);
+  assert.ok(wide.includes('佐竹のエージェント'), wide);
+  // Mixed resolution is reported as mixed, not as the bearer
+  // line's state.
+  archive.annotations[0].resolved = true;
+  archive.annotations[0].resolvedBy = '佐竹';
+  archive.annotations[0].resolvedAt = 2000;
+  const mixedHtml = MPArchive.buildRecordHtml(archive, {});
+  assert.ok(mixedHtml.includes('一部解決済み（1/2行）'), 'html mixed');
+  const mixedMd = MPArchive.buildMarkdown(archive);
+  assert.ok(mixedMd.includes('一部解決済み（1/2行）'), 'md mixed');
+  assert.ok(mixedMd.includes('- [ ]'), 'not checked off');
+  // Sticky notes keep their owner name in the record figure.
+  const stickyArchive = {
+    ...archive,
+    annotations: [{ id: 'n1', pageId: 'p1', ownerId: 'u1',
+      ownerName: '佐竹のエージェント', color: '#e53935',
+      type: 'sticky', text: 'メモ',
+      x: 0.3, y: 0.2, w: 0.2, h: 0.16, createdAt: 1000 }],
+  };
+  const stickyHtml = MPArchive.buildRecordHtml(stickyArchive, {});
+  assert.ok(
+    stickyHtml.split('佐竹のエージェント').length - 1 >= 2,
+    'sticky label in figure and table');
 });
 
 console.log(passed + ' passed');

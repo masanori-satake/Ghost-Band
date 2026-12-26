@@ -2096,6 +2096,29 @@
         }, matchedCode);
         continue;
       }
+      // A re-sent request whose acknowledgement was lost: replay
+      // the original expansion instead of searching again. A
+      // fresh search could derive different ids (the retry batch
+      // reserves fewer ids) and overwrite a sibling, or report
+      // quote-not-in-view for an annotation already placed.
+      const prior = peer.agentAnchored &&
+        peer.agentAnchored.get(request.id);
+      if (prior) {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId, event: 'quote-anchored',
+          id: request.id,
+          objectIds: prior.objects.map((o) => o.id),
+          ...(prior.partial ? { partial: true } : {}),
+        }, matchedCode);
+        for (const object of prior.objects) {
+          notifyBackground({
+            type: 'remote-message', peerId: peer.id,
+            msg: { type: 'object-upsert', object },
+          });
+        }
+        continue;
+      }
       chrome.runtime.sendMessage({
         type: 'find-quote',
         pageId: request.pageId, quote: request.quote,
@@ -2168,6 +2191,11 @@
           });
           return;
         }
+        if (!peer.agentAnchored) peer.agentAnchored = new Map();
+        peer.agentAnchored.set(request.id, {
+          objects: anchored.objects,
+          partial: !!anchored.partial,
+        });
         if (anchored.objects.length > 1 ||
             anchored.objects[0].id !== request.id ||
             anchored.partial) {

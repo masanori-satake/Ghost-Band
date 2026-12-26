@@ -506,6 +506,16 @@ async function main() {
       'utf8');
     assert.ok(script.includes('unsettledAnnotations'));
     assert.ok(script.includes('置かれている可能性'));
+    // Host replays the original expansion on a re-sent quote
+    // request (no re-search, same derived ids), and the
+    // background acknowledges an identical re-send of a stored
+    // annotation instead of rejecting it after a tab switch.
+    const host = fs.readFileSync(
+      path.join(__dirname, '..', 'host.js'), 'utf8');
+    assert.ok(host.includes('peer.agentAnchored'));
+    const bg = fs.readFileSync(
+      path.join(__dirname, '..', 'background.js'), 'utf8');
+    assert.ok(bg.includes('identical re-send'));
   });
 
   await check('agent script rejects a bad code without network', () => {

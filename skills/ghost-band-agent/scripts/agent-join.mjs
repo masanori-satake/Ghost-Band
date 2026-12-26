@@ -336,14 +336,21 @@ async function main() {
         () => objects.every((o) =>
           Protocol.annotationSettled(o, results, expansions)),
         '注釈の受け付け確認',
-        () => expansions.size
-          ? '注釈の受け付け確認が時間内に終わりませんでした。' +
-            '配置先は特定できているため、置かれている可能性が' +
-            'あります。画面を確認してから、必要ならもう一度' +
-            '依頼してください（同じ注釈が重なる場合があります）。'
-          : '注釈の受け付け確認が時間内に終わりませんでした。' +
-            '置かれている可能性もあるため、画面を確認してから' +
-            'もう一度依頼してください。');
+        () => {
+          const pending = Protocol.unsettledAnnotations(
+            objects, results, expansions);
+          const anchored = pending.filter(
+            (o) => expansions.has(o.id)).length;
+          return '注釈の受け付け確認が時間内に終わりません' +
+            'でした（未確認 ' + pending.length + '件' +
+            (anchored
+              ? '、うち配置先を特定できたもの ' + anchored + '件'
+              : '') +
+            '）。置かれている可能性もあるため、画面を確認して' +
+            'からもう一度依頼してください' +
+            (anchored ? '（同じ注釈が重なる場合があります）' : '') +
+            '。';
+        });
     } finally {
       clearInterval(retry);
       clearInterval(heartbeat);

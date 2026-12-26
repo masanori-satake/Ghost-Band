@@ -2475,6 +2475,24 @@ function handleParticipantMessage(msg, port) {
       } catch (e) { /* port gone */ }
       return;
     }
+    // An identical re-send of an already-stored annotation (its
+    // acknowledgement was lost and the sender retried) is not a
+    // new placement: acknowledge the stored object instead of
+    // running the page-acceptance check, which would reject it
+    // merely because the host has since switched tabs -- and the
+    // sender would report a placed annotation as rejected.
+    if (existingObj && ['pageId','ownerId','ownerName','color',
+        'type','x','y','w','h','text','symbol','lineStyle',
+        'arrow','fx1','fy1','fx2','fy2','groupId'].every((key) =>
+        (existingObj[key] || null) === (msg.object[key] || null))) {
+      try {
+        port.postMessage({
+          type: 'object-upsert', object: existingObj,
+          generation: objectGeneration,
+        });
+      } catch (e) { /* port gone */ }
+      return;
+    }
     const page = pages.get(msg.object.pageId);
     if (!state.sharing || !page || !page.commentsEnabled || page.tabClosed ||
         page.shareStopped || !page.explicitShared ||

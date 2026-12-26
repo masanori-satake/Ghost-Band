@@ -8,6 +8,9 @@ const path = require('path');
 const MPShapes = require('../shapes.js');
 const MPArchive = require('../archive.js');
 
+// Canvas Path2D stand-in: records the SVG path string handed over.
+global.Path2D = class { constructor(d) { this.d = d; } };
+
 let passed = 0;
 function check(name, fn) {
   fn();
@@ -20,7 +23,8 @@ function fakeCtx() {
   const ctx = { calls };
   for (const name of ['save', 'restore', 'beginPath', 'closePath',
     'moveTo', 'lineTo', 'stroke', 'fill', 'fillRect', 'strokeRect',
-    'ellipse', 'arc', 'clip', 'rect', 'fillText', 'setLineDash']) {
+    'ellipse', 'arc', 'clip', 'rect', 'fillText', 'setLineDash',
+    'translate', 'scale']) {
     ctx[name] = (...args) => calls.push([name, ...args]);
   }
   ctx.measureText = (text) => ({ width: String(text).length * 6 });
@@ -62,12 +66,106 @@ check('symbol draws square even from a stretched box', () => {
   MPShapes.drawObject(ctx,
     { type: 'symbol', symbol: 'triangle', color: '#e53935' },
     { x: 0, y: 0, w: 200, h: 80 }, {});
-  const moves = ctx.calls.filter((c) => c[0] === 'moveTo');
-  const lines = ctx.calls.filter((c) => c[0] === 'lineTo');
-  // side = min(200, 80) = 80, centred at (100, 40)
-  assert.deepStrictEqual(moves[0], ['moveTo', 100, 0]);
-  assert.deepStrictEqual(lines[0], ['lineTo', 140, 80]);
-  assert.deepStrictEqual(lines[1], ['lineTo', 60, 80]);
+  // side = min(200, 80) = 80, centred at (100, 40): the 100x100
+  // glyph box is translated to (60, 0) and scaled by 0.8.
+  assert.ok(ctx.calls.some((c) =>
+    c[0] === 'translate' && c[1] === 60 && c[2] === 0));
+  assert.ok(ctx.calls.some((c) =>
+    c[0] === 'scale' && Math.abs(c[1] - 0.8) < 1e-9 &&
+    Math.abs(c[2] - 0.8) < 1e-9));
+  const fills = ctx.calls.filter((c) => c[0] === 'fill');
+  assert.strictEqual(fills[0][1].d,
+    MPShapes.symbolKind('triangle').path);
+});
+
+check('symbol kinds cover meeting meanings by shape alone', () => {
+  const ids = MPShapes.SYMBOLS.map((s) => s.id);
+  assert.deepStrictEqual(ids, ['star', 'triangle', 'pin', 'check',
+    'cross', 'question', 'exclaim', 'heart', 'circle', 'square',
+    'arrow']);
+  for (const kind of MPShapes.SYMBOLS) {
+    assert.ok(kind.label, kind.id);
+    assert.ok(kind.path.startsWith('M'), kind.id);
+    assert.ok(['fill', 'stroke', 'fill-stroke'].includes(kind.mode),
+      kind.id);
+    // Every kind draws on canvas without throwing.
+    const ctx = fakeCtx();
+    MPShapes.drawObject(ctx,
+      { type: 'symbol', symbol: kind.id, color: '#e53935' },
+      { x: 0, y: 0, w: 56, h: 56 }, {});
+    assert.ok(ctx.calls.some((c) => c[0] === 'stroke'), kind.id);
+  }
+  // Unknown kinds fall back to star instead of breaking drawing.
+  assert.strictEqual(MPShapes.symbolKind('nope').id, 'star');
+  assert.strictEqual(MPShapes.symbolKind(undefined).id, 'star');
+});
+
+check('stage fits available box at zoom 1, no dead space', () => {
+  // Host 1536x864 in a 1880x880 stage area: height is the limit,
+  // the image touches top/bottom and keeps its aspect.
+  const fit = MPShapes.fitStageSize(
+    { w: 1536, h: 864 }, { w: 1880, h: 880 }, 1);
+  assert.strictEqual(fit.h, 880);
+  assert.ok(fit.w <= 1880);
+  assert.ok(Math.abs(fit.w / fit.h - 1536 / 864) < 0.01);
+  // Small host window in a tall area: scaled up to the width.
+  const up = MPShapes.fitStageSize(
+    { w: 1000, h: 600 }, { w: 1880, h: 880 }, 1);
+  assert.strictEqual(up.w, 1467);
+  assert.strictEqual(up.h, 880);
+  // Zoom multiplies the fit size (scrolling is the wrap's job).
+  const zoomed = MPShapes.fitStageSize(
+    { w: 1536, h: 864 }, { w: 1880, h: 880 }, 2);
+  assert.strictEqual(zoomed.h, 1760);
+  // Degenerate inputs never produce zero/NaN sizes.
+  const tiny = MPShapes.fitStageSize(
+    { w: 0, h: 0 }, { w: 0, h: 0 }, 1);
+  assert.ok(tiny.w >= 1 && tiny.h >= 1);
+  // Layout wiring: 100dvh flex column, stage flexes, no fixed
+  // 78dvh stage height in the effective (last) rules.
+  const css = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.css'), 'utf8');
+  assert.ok(css.includes('height: 100dvh; overflow: hidden;'));
+  assert.ok(css.includes('#stage-shell {\n  flex: 1 1 auto;'));
+  assert.ok(css.lastIndexOf('height: 100%; min-height: 0;') >
+    css.lastIndexOf('height: min(78dvh'));
+  const js = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  assert.ok(js.includes('MPShapes.fitStageSize'));
+  assert.ok(js.includes('ResizeObserver'));
+});
+
+check('copy auto-close only after success', () => {
+  assert.strictEqual(MPShapes.copyAutoCloseMs(false, false), null);
+  assert.strictEqual(MPShapes.copyAutoCloseMs(false, true), null);
+  assert.ok(MPShapes.copyAutoCloseMs(true, false) > 0);
+  assert.ok(MPShapes.copyAutoCloseMs(true, true) >
+    MPShapes.copyAutoCloseMs(true, false));
+});
+
+check('options show only the selected annotation kind', () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.html'), 'utf8');
+  const js = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  const css = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.css'), 'utf8');
+  // Symbol and line controls live in separate groups, toggled by
+  // the selected type; together they overflowed under the zoom
+  // controls and could not be clicked (real device 2026-12-26).
+  assert.ok(html.includes('id="symbol-options"'));
+  assert.ok(html.includes('id="line-options"'));
+  assert.ok(html.includes('id="symbol-palette"'));
+  assert.ok(js.includes('symbolOptions.hidden = !isSymbol;'));
+  assert.ok(js.includes('lineOptions.hidden = !isLine;'));
+  assert.ok(css.includes('.selection-guide { max-width: none;'));
+  assert.ok(css.includes('#symbol-palette'));
+  // Invite panel copy feedback + auto-close wiring.
+  const content = fs.readFileSync(
+    path.join(__dirname, '..', 'content.js'), 'utf8');
+  assert.ok(content.includes('scheduleInviteAutoClose(ok, false)'));
+  assert.ok(content.includes('scheduleInviteAutoClose(copied, true)'));
+  assert.ok(content.includes("'コピーしました'"));
 });
 
 check('line endpoints follow direction fractions', () => {
@@ -124,13 +222,35 @@ check('archive renders symbol and line with labels', () => {
     participants: [],
   };
   const html = MPArchive.buildRecordHtml(archive, {});
-  assert.ok(html.includes('<polygon'), 'symbol polygon');
+  assert.ok(html.includes(MPShapes.symbolKind('triangle').path),
+    'symbol path');
   assert.ok(html.includes('stroke-dasharray="14 10"'), 'dashed line');
   assert.ok(html.includes('三角'), 'symbol label');
   assert.ok(html.includes('線（破線・両方矢印）'), 'line label');
   const md = MPArchive.buildMarkdown(archive);
   assert.ok(md.includes('三角'), 'markdown symbol label');
   assert.ok(md.includes('線（破線・両方矢印）'), 'markdown line label');
+});
+
+check('archive labels and draws every symbol kind', () => {
+  for (const kind of MPShapes.SYMBOLS) {
+    const archive = {
+      format: 'ghost-band-archive', version: 1,
+      startedAt: 0, endedAt: 60000,
+      pages: [{ pageId: 'p1', url: 'https://example.com/',
+        title: 'ページ', screenshot: 'data:image/jpeg;base64,/9j/abc' }],
+      annotations: [{ id: 'o1', pageId: 'p1', ownerId: 'u1',
+        ownerName: '赤', color: '#e53935', type: 'symbol',
+        symbol: kind.id, x: 0.1, y: 0.1, w: 0.05, h: 0.05,
+        createdAt: 1000 }],
+      participants: [],
+    };
+    const html = MPArchive.buildRecordHtml(archive, {});
+    assert.ok(html.includes(kind.path), kind.id + ' path in record');
+    assert.ok(html.includes(kind.label), kind.id + ' label in record');
+    const md = MPArchive.buildMarkdown(archive);
+    assert.ok(md.includes(kind.label), kind.id + ' label in markdown');
+  }
 });
 
 console.log(passed + ' passed');

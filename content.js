@@ -21,6 +21,8 @@
   let inviteLinkInput = null;
   let inviteStatus = null;
   let inviteRequestTimer = null;
+  let inviteCopyButton = null;
+  let inviteAutoCloseTimer = null;
   let stopArmed = false;
   let stopArmTimer = null;
   let sharedTabCount = 1;
@@ -106,9 +108,25 @@
   // The link arrives asynchronously (acceptance may need opening),
   // so the original click's clipboard permission may have lapsed.
   // Always show the link with its own copy button as the fallback.
+  // After a successful copy the panel has done its job: show the
+  // feedback briefly, then close without making the host press
+  // 閉じる (real device 2026-12-26). Failure keeps it open as the
+  // select + Ctrl+C fallback. See MPShapes.copyAutoCloseMs.
+  function scheduleInviteAutoClose(ok, automatic) {
+    clearTimeout(inviteAutoCloseTimer);
+    const ms = window.MPShapes.copyAutoCloseMs(ok, automatic);
+    if (ms == null) return;
+    inviteAutoCloseTimer = setTimeout(() => {
+      invitePanel.style.display = 'none';
+      if (inviteCopyButton) inviteCopyButton.textContent = 'コピー';
+    }, ms);
+  }
+
   async function showInvitePanel(link, error) {
     if (!invitePanel) return;
+    clearTimeout(inviteAutoCloseTimer);
     invitePanel.style.display = 'block';
+    if (inviteCopyButton) inviteCopyButton.textContent = 'コピー';
     if (!link) {
       inviteStatus.textContent = error || '招待リンクを取得できませんでした。';
       inviteLinkInput.value = '';
@@ -124,6 +142,7 @@
       : '招待リンクです。「コピー」を押すか、選択して' +
         'Ctrl+Cでコピーしてください（有効期限は10分です）。';
     if (!copied) { inviteLinkInput.focus(); inviteLinkInput.select(); }
+    scheduleInviteAutoClose(copied, true);
   }
 
   function sizeViewerToggleIcon() {
@@ -355,7 +374,7 @@
     Object.assign(inviteRow.style, {
       display: 'flex', gap: '8px', justifyContent: 'flex-end',
     });
-    const inviteCopyButton = document.createElement('button');
+    inviteCopyButton = document.createElement('button');
     inviteCopyButton.id = 'meeting-pointer-invite-copy';
     inviteCopyButton.type = 'button';
     inviteCopyButton.textContent = 'コピー';
@@ -375,15 +394,21 @@
     inviteCopyButton.addEventListener('click', async (e) => {
       e.stopPropagation();
       const ok = await copyText(inviteLinkInput.value);
+      // The button itself says the result, so the feedback is
+      // visible even before reading the status line.
+      inviteCopyButton.textContent =
+        ok ? 'コピーしました' : 'コピーできませんでした';
       inviteStatus.textContent = ok
         ? '招待リンクをコピーしました。Teamsチャットなどに' +
           '貼り付けてください（有効期限は10分です）。'
         : 'コピーできませんでした。リンクを選択したので' +
           'Ctrl+Cでコピーしてください。';
       if (!ok) { inviteLinkInput.focus(); inviteLinkInput.select(); }
+      scheduleInviteAutoClose(ok, false);
     });
     inviteCloseButton.addEventListener('click', (e) => {
       e.stopPropagation();
+      clearTimeout(inviteAutoCloseTimer);
       invitePanel.style.display = 'none';
     });
     inviteRow.append(inviteCopyButton, inviteCloseButton);

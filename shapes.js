@@ -30,7 +30,87 @@
     }));
   }
 
-  // Symbol annotations (star/triangle) keep a square on screen:
+  // Symbol annotations: one path per kind in a 100x100 box, shared
+  // by the canvas (Path2D), the record HTML (SVG) and the picker
+  // buttons (inline SVG), so every surface draws the same glyph.
+  // Path drawing instead of an icon font: eleven glyphs cost a few
+  // hundred bytes, a font subset would be tens of KB in the single
+  // participant file. Kinds are chosen so a meeting can say
+  // ここ (pin/star), よい (check/heart), だめ (cross), 質問
+  // (question), 注意 (triangle/exclaim) by shape alone, without
+  // relying on colour -- the same idea as Material Symbols.
+  // mode: 'fill' solid, 'stroke' outline strokes only,
+  // 'fill-stroke' light fill plus outline.
+  const SYMBOLS = [
+    { id: 'star', label: '星', mode: 'fill', fillAlpha: 0.85,
+      path: 'M50 4 L61.8 37.6 L97.6 38.2 L69.1 59.9 L79.4 94.1 ' +
+        'L50 73.8 L20.6 94.1 L30.9 59.9 L2.4 38.2 L38.2 37.6 Z' },
+    { id: 'triangle', label: '三角', mode: 'fill-stroke',
+      fillAlpha: 0.25, path: 'M50 8 L94 88 L6 88 Z' },
+    { id: 'pin', label: 'ピン', mode: 'fill', fillAlpha: 0.9,
+      path: 'M50 96 C34 72 16 56 16 34 a34 34 0 1 1 68 0 ' +
+        'C84 56 66 72 50 96 Z M50 47 a13 13 0 1 1 0.001 0 Z' },
+    { id: 'check', label: 'チェック', mode: 'stroke',
+      path: 'M13 55 L39 81 L88 19' },
+    { id: 'cross', label: 'バツ', mode: 'stroke',
+      path: 'M22 22 L78 78 M78 22 L22 78' },
+    { id: 'question', label: '疑問符', mode: 'stroke',
+      path: 'M33 35 C33 19 43 10 54 10 C68 10 77 19 77 31 ' +
+        'C77 45 63 49 55 57 C50 62 49 67 49 73 ' +
+        'M49.5 88.5 h0.01' },
+    { id: 'exclaim', label: '感嘆符', mode: 'stroke',
+      path: 'M50 9 V63 M50 87 h0.01' },
+    { id: 'heart', label: 'ハート', mode: 'fill', fillAlpha: 0.85,
+      path: 'M50 89 C20 63 8 45 8 29 C8 15 18 6 30 6 ' +
+        'C40 6 47 12 50 20 C53 12 60 6 70 6 C82 6 92 15 92 29 ' +
+        'C92 45 80 63 50 89 Z' },
+    { id: 'circle', label: '丸印', mode: 'fill-stroke',
+      fillAlpha: 0.15,
+      path: 'M50 6 a44 44 0 1 0 0.001 0 Z' },
+    { id: 'square', label: '四角印', mode: 'fill-stroke',
+      fillAlpha: 0.15, path: 'M10 10 H90 V90 H10 Z' },
+    { id: 'arrow', label: '矢印', mode: 'stroke',
+      path: 'M10 50 H76 M54 22 L84 50 L54 78' },
+  ];
+  function symbolKind(id) {
+    return SYMBOLS.find((s) => s.id === id) || SYMBOLS[0];
+  }
+
+  // Stage size for the participant page: at zoom 1 the shared
+  // image fits the available box exactly (aspect preserved, one
+  // dimension touches the box), so no page scroll is needed and
+  // no dead space is left under the image. Zoom multiplies the
+  // fit size; scrolling then happens inside the stage container
+  // as before. (100% used to mean the host's real CSS size, which
+  // left a large black band and a page scrollbar whenever the
+  // participant window was taller than the host viewport --
+  // real device 2026-12-26.)
+  function fitStageSize(base, avail, zoom) {
+    const bw = Math.max(1, base.w);
+    const bh = Math.max(1, base.h);
+    const aw = Math.max(1, avail.w);
+    const ah = Math.max(1, avail.h);
+    const fit = Math.min(aw / bw, ah / bh);
+    const scale = fit * Math.max(0.01, zoom || 1);
+    return {
+      w: Math.max(1, Math.round(bw * scale)),
+      h: Math.max(1, Math.round(bh * scale)),
+      fit,
+      scale,
+    };
+  }
+
+  // How long a "copied" panel stays before closing itself. A copy
+  // the user asked for needs only a beat of feedback; an automatic
+  // copy on open stays a little longer so the status text can be
+  // read. Failure never auto-closes: the panel is the fallback
+  // (select + Ctrl+C), so it must stay until the user closes it.
+  function copyAutoCloseMs(ok, automatic) {
+    if (!ok) return null;
+    return automatic ? 2600 : 1400;
+  }
+
+  // Symbol annotations keep a square on screen:
   // size is one pixel length, converted per axis because relative
   // coordinates stretch with the stage aspect ratio.
   function symbolSize(sizePx, stageW, stageH) {
@@ -68,18 +148,6 @@
     if (style === 'dashed') return [width * 4, width * 3];
     if (style === 'dotted') return [0.1, width * 2.4];
     return [];
-  }
-
-  function starPath(ctx, cx, cy, outerR, innerR) {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? outerR : innerR;
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      const x = cx + r * Math.cos(a);
-      const y = cy + r * Math.sin(a);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
   }
 
   function mixWithWhite(hex, ratio) {
@@ -187,29 +255,27 @@
       ctx.globalAlpha = baseAlpha;
     } else if (obj.type === 'symbol' || obj.type === 'star' ||
         obj.type === 'triangle') {
-      const kind = obj.type === 'symbol' ? obj.symbol : obj.type;
+      const kind = symbolKind(
+        obj.type === 'symbol' ? obj.symbol : obj.type);
       // Square on screen regardless of the stored box: symbols do
       // not stretch independently in width and height.
       const side = Math.min(rect.w, rect.h);
       const cx = rect.x + rect.w / 2;
       const cy = rect.y + rect.h / 2;
-      if (kind === 'triangle') {
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - side / 2);
-        ctx.lineTo(cx + side / 2, cy + side / 2);
-        ctx.lineTo(cx - side / 2, cy + side / 2);
-        ctx.closePath();
-        ctx.globalAlpha = 0.25 * baseAlpha;
-        ctx.fill();
-        ctx.globalAlpha = baseAlpha;
-        ctx.stroke();
-      } else {
-        starPath(ctx, cx, cy, side / 2, side * 0.225);
-        ctx.globalAlpha = 0.85 * baseAlpha;
-        ctx.fill();
-        ctx.globalAlpha = baseAlpha;
-        ctx.stroke();
+      ctx.save();
+      ctx.translate(cx - side / 2, cy - side / 2);
+      ctx.scale(side / 100, side / 100);
+      ctx.lineCap = 'round';
+      const path = new Path2D(kind.path);
+      if (kind.mode !== 'stroke') {
+        ctx.globalAlpha = (kind.fillAlpha || 0.85) * baseAlpha;
+        // evenodd so the pin's inner circle stays a hole.
+        ctx.fill(path, 'evenodd');
       }
+      ctx.globalAlpha = baseAlpha;
+      ctx.lineWidth = kind.mode === 'stroke' ? 12 : 6;
+      ctx.stroke(path);
+      ctx.restore();
     } else if (obj.type === 'line') {
       const p = lineEndpoints(obj, rect);
       const width = Math.max(3, Math.min(6,
@@ -366,6 +432,7 @@
   global.MPShapes = {
     drawObject, drawLaser, LASER_FADE_MS, normalizeLaserPoints,
     symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
+    SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPShapes;

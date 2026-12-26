@@ -16,9 +16,9 @@
     connectTimeoutParam >= 100 && connectTimeoutParam < 25000
       ? connectTimeoutParam : 25000;
   const IDENTITY_KEY = 'meeting-pointer-identity';
-  // Participant zoom: 100% is the host viewport's real CSS size.
-  // Enlarging is allowed, shrinking below 100% is not; a smaller
-  // participant screen scrolls around the tab-like still image.
+  // Participant zoom: 100% fits the whole shared image into the
+  // available stage area (aspect preserved); enlarging to 300%
+  // scrolls inside the stage container. See MPShapes.fitStageSize.
   const MIN_ZOOM = 1;
   const MAX_ZOOM = 3;
   const ZOOM_STEPS = [1, 1.25, 1.5, 2, 2.5, 3];
@@ -157,9 +157,11 @@
   const resolveButton = document.getElementById('resolve-button');
   const selectionStatus = document.getElementById('selection-status');
   const annotationOptions = document.getElementById('annotation-options');
-  const symbolStarButton = document.getElementById('symbol-star-button');
-  const symbolTriangleButton =
-    document.getElementById('symbol-triangle-button');
+  const symbolOptions = document.getElementById('symbol-options');
+  const symbolPickerButton =
+    document.getElementById('symbol-picker-button');
+  const symbolPalette = document.getElementById('symbol-palette');
+  const lineOptions = document.getElementById('line-options');
   const lineStyleSelect = document.getElementById('line-style-select');
   const lineArrowSelect = document.getElementById('line-arrow-select');
   const stickyEditor = document.getElementById('sticky-editor');
@@ -1597,6 +1599,14 @@
       answerCodeOutput.select();
       try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
     }
+    // Button label carries the result too, like the host side.
+    window.MPIcons.setButton(copyAnswerButton, ok ? 'check' : 'copy',
+      ok ? 'コピーしました' : 'コピーできませんでした');
+    clearTimeout(copyAnswerButton._copyFlashTimer);
+    copyAnswerButton._copyFlashTimer = setTimeout(() => {
+      window.MPIcons.setButton(copyAnswerButton, 'copy',
+        '招待コードをコピー');
+    }, window.MPShapes.copyAutoCloseMs(ok, true) || 5000);
     showCopyToast(ok
       ? '返信コードをコピーしました。ホストへ送り返してください。'
       : 'コピーできませんでした。選択した返信コードを' +
@@ -1807,9 +1817,10 @@
     });
   }
 
-  // Size the stage at base * zoom. Annotation coordinates stay in
-  // 0-1 screenshot-relative units, so relPos()/toPx() keep mapping
-  // correctly at any zoom or scroll position.
+  // Size the stage to fit the wrap at zoom 1 (see fitStageSize).
+  // Annotation coordinates stay in 0-1 screenshot-relative units,
+  // so relPos()/toPx() keep mapping correctly at any zoom or
+  // scroll position. The wrap padding is 8px per side in CSS.
   function layoutStage(anchor) {
     const oldRect = stage.getBoundingClientRect();
     const wrapRect = stageWrap.getBoundingClientRect();
@@ -1825,9 +1836,13 @@
       };
     }
     const base = screenshotBaseSize();
+    const fitted = window.MPShapes.fitStageSize(base, {
+      w: stageWrap.clientWidth - 16,
+      h: stageWrap.clientHeight - 16,
+    }, zoom);
     if (!anchorRel && oldRect.width > 0 &&
-        (Math.abs(oldRect.width - base.w * zoom) > 1 ||
-         Math.abs(oldRect.height - base.h * zoom) > 1)) {
+        (Math.abs(oldRect.width - fitted.w) > 1 ||
+         Math.abs(oldRect.height - fitted.h) > 1)) {
       // Host viewport size changed: keep the same relative centre.
       anchorClient = {
         x: wrapRect.left + stageWrap.clientWidth / 2,
@@ -1840,8 +1855,8 @@
           (anchorClient.y - oldRect.top) / oldRect.height)),
       };
     }
-    stage.style.width = Math.round(base.w * zoom) + 'px';
-    stage.style.height = Math.round(base.h * zoom) + 'px';
+    stage.style.width = fitted.w + 'px';
+    stage.style.height = fitted.h + 'px';
     stage.style.aspectRatio = 'auto';
     updateZoomControls();
     resizeCanvas();
@@ -2859,8 +2874,22 @@
 
   img.addEventListener('load', () => layoutStage());
   window.addEventListener('resize', () => {
-    resizeCanvas();
+    layoutStage();
   });
+  // Toolbar wrapping, the connect panel folding, or the roster
+  // changing height all resize the stage area without a window
+  // resize; refit then too. Guarded by size change so the stage
+  // resize itself cannot loop (scrollbar-gutter is stable).
+  if (typeof ResizeObserver !== 'undefined') {
+    let lastWrapSize = '';
+    new ResizeObserver(() => {
+      const size = stageWrap.clientWidth + 'x' +
+        stageWrap.clientHeight;
+      if (size === lastWrapSize) return;
+      lastWrapSize = size;
+      layoutStage();
+    }).observe(stageWrap);
+  }
 
   // --- identity ---------------------------------------------------------
   nameInput.addEventListener('change', () => {
@@ -2952,14 +2981,17 @@
       : '解決済みにするには、選択ツールで自分の注釈を選んでください';
     const isSymbol = ownSelected && selected.type === 'symbol';
     const isLine = ownSelected && selected.type === 'line';
+    // Only the selected annotation's own options show. Showing
+    // symbol and line controls together overflowed the guide
+    // group and slid under the zoom controls, so the line selects
+    // could not be reached (real device 2026-12-26).
     annotationOptions.classList.toggle('visible',
       !!(canAnnotate() && (isSymbol || isLine)));
-    symbolStarButton.disabled = !(canAnnotate() && isSymbol);
-    symbolTriangleButton.disabled = !(canAnnotate() && isSymbol);
-    symbolStarButton.classList.toggle('active',
-      !!(isSymbol && selected.symbol !== 'triangle'));
-    symbolTriangleButton.classList.toggle('active',
-      !!(isSymbol && selected.symbol === 'triangle'));
+    symbolOptions.hidden = !isSymbol;
+    lineOptions.hidden = !isLine;
+    if (!isSymbol) setSymbolPaletteOpen(false);
+    symbolPickerButton.disabled = !(canAnnotate() && isSymbol);
+    if (isSymbol) renderSymbolPicker(selected.symbol);
     lineStyleSelect.disabled = !(canAnnotate() && isLine);
     lineArrowSelect.disabled = !(canAnnotate() && isLine);
     if (isLine) {
@@ -3031,13 +3063,58 @@
     updateSelectionUi();
     draw();
   }
-  symbolStarButton.addEventListener('click', () => {
-    currentSymbol = 'star';
-    updateSelectedAnnotation({ symbol: 'star' });
+  // Symbol picker: one button showing the current glyph, opening
+  // a palette grid. Eleven kinds as always-visible buttons would
+  // overflow the toolbar; the palette floats over the stage and
+  // closes on pick, outside click, or Escape.
+  function symbolSvg(kind) {
+    const fill = kind.mode === 'stroke'
+      ? 'fill="none"'
+      : 'fill="currentColor" fill-opacity="' +
+        (kind.fillAlpha || 0.85) + '" fill-rule="evenodd"';
+    return '<svg viewBox="0 0 100 100" aria-hidden="true" ' +
+      'focusable="false"><path d="' + kind.path + '" ' + fill +
+      ' stroke="currentColor" stroke-width="' +
+      (kind.mode === 'stroke' ? 12 : 6) +
+      '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+  function renderSymbolPicker(symbolId) {
+    const kind = window.MPShapes.symbolKind(symbolId);
+    symbolPickerButton.innerHTML = symbolSvg(kind) +
+      '<span aria-hidden="true">▾</span>';
+    symbolPickerButton.title = '記号を切り替えます（現在: ' +
+      kind.label + '）';
+    symbolPalette.querySelectorAll('button').forEach((b) =>
+      b.classList.toggle('active', b.dataset.symbol === kind.id));
+  }
+  function setSymbolPaletteOpen(open) {
+    symbolPalette.hidden = !open;
+    symbolPickerButton.setAttribute('aria-expanded',
+      open ? 'true' : 'false');
+  }
+  for (const kind of window.MPShapes.SYMBOLS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'option-button symbol-choice';
+    button.dataset.symbol = kind.id;
+    button.title = kind.label + 'に切り替えます';
+    button.setAttribute('aria-label', kind.label + 'に切り替える');
+    button.innerHTML = symbolSvg(kind);
+    button.addEventListener('click', () => {
+      currentSymbol = kind.id;
+      setSymbolPaletteOpen(false);
+      updateSelectedAnnotation({ symbol: kind.id });
+    });
+    symbolPalette.appendChild(button);
+  }
+  symbolPickerButton.addEventListener('click', () => {
+    setSymbolPaletteOpen(symbolPalette.hidden);
   });
-  symbolTriangleButton.addEventListener('click', () => {
-    currentSymbol = 'triangle';
-    updateSelectedAnnotation({ symbol: 'triangle' });
+  document.addEventListener('click', (e) => {
+    if (!symbolPalette.hidden &&
+        !symbolOptions.contains(e.target)) {
+      setSymbolPaletteOpen(false);
+    }
   });
   lineStyleSelect.addEventListener('change', () => {
     currentLineStyle = lineStyleSelect.value;
@@ -3048,6 +3125,10 @@
     updateSelectedAnnotation({ arrow: currentLineArrow });
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !symbolPalette.hidden) {
+      setSymbolPaletteOpen(false);
+      return;
+    }
     if (e.key === 'Escape' && document.activeElement !== stickyEditor &&
         !/SELECT/.test(document.activeElement &&
           document.activeElement.tagName || '') &&

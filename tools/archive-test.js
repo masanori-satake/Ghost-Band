@@ -3,6 +3,8 @@
 'use strict';
 const assert = require('assert');
 const MPArchive = require('../archive.js');
+// Canvas Path2D stand-in for symbol glyph drawing.
+global.Path2D = class { constructor(d) { this.d = d; } };
 
 let passed = 0;
 function check(name, fn) {
@@ -132,6 +134,7 @@ function fakeCtx() {
     restore() { calls.push(['restore']); },
     beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
     ellipse() {}, arc() {}, rect() {}, clip() {},
+    translate() {}, scale() {},
     setLineDash() {},
     measureText(t) { return { width: String(t).length * 10 }; },
     fillRect() { calls.push(['fillRect', this.globalAlpha]); },

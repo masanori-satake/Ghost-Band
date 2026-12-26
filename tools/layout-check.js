@@ -104,6 +104,26 @@ function stable(name, a, b, ids) {
     stable('host sharing->ended', hostSharing, hostEnded, HOST_IDS);
     stable('popup sharing->ended', popSharing, popEnded, POP_IDS);
     stable('participant sharing->ended', partSharing, partEnded, PART_IDS);
+    // 0.6.9: shared screen takes remaining height; the page
+    // itself must not scroll and the stage must fit its wrap.
+    const fit = await part.evaluate(() => {
+      const wrap = document.getElementById('stage-wrap');
+      const stage = document.getElementById('stage');
+      return {
+        docH: document.documentElement.scrollHeight,
+        innerH: window.innerHeight,
+        stageH: stage.getBoundingClientRect().height,
+        wrapH: wrap.clientHeight,
+        stageW: stage.getBoundingClientRect().width,
+        wrapW: wrap.clientWidth,
+      };
+    });
+    check('participant page does not scroll',
+      fit.docH <= fit.innerH + 2, JSON.stringify(fit));
+    check('participant stage fits wrap height',
+      fit.stageH <= fit.wrapH, JSON.stringify(fit));
+    check('participant stage fits wrap width',
+      fit.stageW <= fit.wrapW, JSON.stringify(fit));
     check('participant ended banner shown', !banner.hidden, JSON.stringify(banner));
     check('participant leave button is 閉じる', /閉じる/.test(banner.leave), banner.leave);
     console.log(JSON.stringify({ hostIdle, hostSharing, hostEnded,

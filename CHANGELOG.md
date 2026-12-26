@@ -7,6 +7,50 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-26
+
+### English
+
+- Invite panel: pressing Copy now shows "copied" on the button
+  itself and the panel closes itself shortly after; on failure it
+  stays open with a clear message as the Ctrl+C fallback. Other
+  copy buttons share the same feedback timing.
+- Annotation options: only the selected annotation's own controls
+  show (line style/arrow for a line, symbol switch for a symbol).
+  Showing both overflowed under the zoom controls, so line options
+  could not be reached.
+- Participant layout: the shared screen now takes all remaining
+  height (100dvh flex column) and 100% fits the whole image into
+  it, so there is no dead black band under the image and no page
+  scrollbar when it fits. Zooming past fit scrolls inside the
+  stage area as before.
+- Symbols: eleven kinds now (star, triangle, pin, check, cross,
+  question, exclaim, heart, circle, square, arrow), picked from a
+  palette after placement, so meaning reads from shape alone
+  without relying on colour. Glyphs are drawn from shared paths
+  on canvas, in the record HTML/PDF/Markdown, and on the buttons;
+  no icon font is bundled.
+
+### 日本語
+
+- 招待パネル: 「コピー」を押すとボタン自体が「コピーしました」
+  になり、短時間後にパネルが自動で閉じる。失敗時は閉じずに
+  分かる表示のまま、Ctrl+Cの予備として残る。他のコピー
+  ボタンも同じフィードバックのタイミングに揃えた。
+- 注釈オプション: 選択中の注釈の設定だけを表示する（線なら
+  線種・矢印、記号なら記号の切替）。両方を出すと拡大/縮小の
+  裏に隠れて線の選択肢に触れなかった。
+- 参加者レイアウト: 共有画面が残りの高さを全部使う形にし
+  （100dvhのflex構成）、100%で画像全体が収まるようにした。
+  画像の下の黒い余白と、収まっているときのページの
+  スクロールバーが無くなる。拡大時のスクロールは従来どおり
+  共有画面の領域内だけ。
+- 記号: 星・三角・ピン・チェック・バツ・疑問符・感嘆符・
+  ハート・丸印・四角印・矢印の11種類に増え、配置後に
+  パレットから切り替えられる。色に頼らず形で意味が分かる。
+  字形はパス描画で、画面・記録HTML／PDF／Markdown・
+  ボタンで同じパスを共有する（アイコンフォントは同梱しない）。
+
 ## [0.6.8] - 2026-12-26
 
 ### English

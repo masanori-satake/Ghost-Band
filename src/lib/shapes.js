@@ -640,9 +640,11 @@
   }
 
   function stopTabButtonLabel(armed, activeCount) {
+    // Per-row button: the row names the tab, so no demonstrative.
+    // Scope (other tabs continue / whole sharing ends) is in title.
     return armed
-      ? (activeCount > 1 ? '本当にこのタブだけ停止？' : '本当に共有を終了？')
-      : (activeCount > 1 ? 'このタブだけ停止' : 'このタブの共有を停止');
+      ? (activeCount > 1 ? '本当に共有を停止？' : '本当に共有を終了？')
+      : '共有を停止';
   }
 
   function stopTabButtonTitle(activeCount) {
@@ -814,7 +816,7 @@
   // sharing (the meeting continues, participants see the last
   // shared page) while the page now shown in that tab was never
   // explicitly shared. Showing only 「このページは未共有」 next
-  // to 「このタブの共有を停止」 read as a contradiction (real
+  // to 「共有を停止」 read as a contradiction (real
   // device 2026-12-26), so the suspended label names both
   // levels, the add button says "also share this page", and
   // the stop button names the tab's sharing, not this page.
@@ -831,10 +833,7 @@
         addVisible: true,
         addLabel: 'このページも共有する',
         inviteVisible: false,
-        stopLabel: s.stopArmed
-          ? (many ? '本当にこのタブの共有を停止？'
-            : '本当に共有を停止？')
-          : (many ? 'このタブの共有を停止' : '共有を停止'),
+        stopLabel: s.stopArmed ? '本当に共有を停止？' : '共有を停止',
         stopTitle: 'このページではなく、このタブで共有中の' +
           'ページの共有を止めます。' + (many
             ? '他のタブの共有は続きます。' : '') +
@@ -843,7 +842,7 @@
     }
     const parts = [
       s.overlayVisible ? '注釈表示' : '注釈を隠しています',
-      s.annotationsEnabled ? '注釈参加受付中' : '注釈受付停止',
+      s.annotationsEnabled ? '注釈受付中' : '注釈受付停止',
     ];
     return {
       label: '● 共有中（' + parts.join('・') + '）',
@@ -851,10 +850,7 @@
       addVisible: false,
       addLabel: 'このページも共有する',
       inviteVisible: true,
-      stopLabel: s.stopArmed
-        ? (many ? '本当にこのタブの共有を停止？'
-          : '本当に共有を停止？')
-        : (many ? 'このタブの共有を停止' : '共有を停止'),
+      stopLabel: s.stopArmed ? '本当に共有を停止？' : '共有を停止',
       stopTitle: (many
         ? 'このタブの共有だけを止めます（他のタブの共有は' +
           '続きます）。'

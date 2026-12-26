@@ -420,8 +420,8 @@
       : 'このタブが今表示しているページの共有を開始します';
     window.MPIcons.setButton(button, 'screenShare',
       tab.shared ? '共有中です'
-        : tab.tabHasSharedPage ? 'このページを共有に追加'
-        : 'このタブの共有開始');
+        : tab.tabHasSharedPage ? '共有に追加'
+        : '共有開始');
     button.addEventListener('click', async () => {
       // Starting a new meeting clears the ended meeting's
       // annotations (clean start). If they are still unsaved,

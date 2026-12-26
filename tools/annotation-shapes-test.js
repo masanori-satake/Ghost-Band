@@ -534,7 +534,7 @@ check('indicator labels name both sharing levels', () => {
     suspended: true, sharedTabCount: 3, stopArmed: true,
   });
   assert.strictEqual(suspendedMany.stopLabel,
-    '本当にこのタブの共有を停止？');
+    '本当に共有を停止？');
   assert.match(suspendedMany.stopTitle, /他のタブの共有は続きます/);
   // Shared page: no add button, invite visible, sharing label.
   const shared = MPShapes.indicatorLabels({
@@ -542,7 +542,7 @@ check('indicator labels name both sharing levels', () => {
     overlayVisible: true, annotationsEnabled: true,
   });
   assert.strictEqual(shared.label,
-    '● 共有中（注釈表示・注釈参加受付中）');
+    '● 共有中（注釈表示・注釈受付中）');
   assert.strictEqual(shared.addVisible, false);
   assert.strictEqual(shared.inviteVisible, true);
   assert.strictEqual(shared.stopLabel, '共有を停止');
@@ -552,7 +552,7 @@ check('indicator labels name both sharing levels', () => {
   });
   assert.strictEqual(sharedMany.label,
     '● 共有中（注釈を隠しています・注釈受付停止）');
-  assert.strictEqual(sharedMany.stopLabel, 'このタブの共有を停止');
+  assert.strictEqual(sharedMany.stopLabel, '共有を停止');
   // content.js actually uses the table.
   const content = fs.readFileSync(
     path.join(__dirname, '..', 'src/content/content.js'), 'utf8');
@@ -602,11 +602,11 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
   assert.deepStrictEqual(MPShapes.sharedTabMarks({}, false),
     ['共有停止済み']);
   assert.strictEqual(MPShapes.stopTabButtonLabel(false, 2),
-    'このタブだけ停止');
+    '共有を停止');
   assert.strictEqual(MPShapes.stopTabButtonLabel(true, 2),
-    '本当にこのタブだけ停止？');
+    '本当に共有を停止？');
   assert.strictEqual(MPShapes.stopTabButtonLabel(false, 1),
-    'このタブの共有を停止');
+    '共有を停止');
   assert.strictEqual(MPShapes.stopTabButtonLabel(true, 1),
     '本当に共有を終了？');
   assert.match(MPShapes.stopTabButtonTitle(1), /共有全体が終了/);

@@ -1725,7 +1725,7 @@
       'participant-standalone.html をChromeで開いてください）。\n' +
       '招待コードの有効期限は ' + hh + ':' + mm + ' まで' +
       '（あと約' + remainMin + '分）です。' +
-      '期限が切れたら、ホストに再発行してもらってください。';
+      '期限が切れたら、ホストに新しい招待リンクを送ってもらってください。';
   }
 
   function renderInvite() {
@@ -1740,7 +1740,9 @@
       inviteStatus.textContent = '';
       invitePreview.value = text;
     } else if (acceptance) {
-      inviteStatus.textContent = '招待コード期限切れ（再発行してください）';
+      inviteStatus.textContent = acceptance.autoReissueFailed
+        ? '招待コードを自動で再発行できませんでした'
+        : '招待コードを自動で再発行しています…';
       invitePreview.value = '';
     } else {
       inviteStatus.textContent = '';
@@ -1865,24 +1867,33 @@
     if (signalingConfigWarning) {
       signalingConfigWarning.hidden = pusherConfigComplete;
     }
+    const codeExpired = open && acceptance.gate.isExpired();
+    const codeUi = window.MPInviteCode.inviteCodeUiState({
+      open,
+      expired: codeExpired,
+      autoReissueFailed: !!(acceptance && acceptance.autoReissueFailed),
+    });
     openAcceptanceButton.disabled = open || !pusherConfigComplete;
-    reissueCodeButton.disabled = !open || !pusherConfigComplete;
+    reissueCodeButton.hidden = !codeUi.showReissueButton;
+    reissueCodeButton.disabled = !codeUi.showReissueButton ||
+      !pusherConfigComplete;
     closeAcceptanceButton.disabled = !open;
-    copyJoinCodeButton.disabled = !open;
+    copyJoinCodeButton.disabled = !codeUi.copyEnabled;
     openAcceptanceButton.title = open
       ? 'セッションは既に開始しています。招待リンクをコピーして送ってください'
       : !pusherConfigComplete
         ? '接続設定が未完了のため、セッションを開始できません'
         : '招待コードを発行してセッションを開始します';
-    reissueCodeButton.title = open
-      ? '招待コードを新しく発行し直します'
-      : 'セッションを開始すると、招待コードを再発行できます';
+    reissueCodeButton.title =
+      '自動で再発行できなかった招待コードを発行し直します';
     closeAcceptanceButton.title = open
       ? '新しい参加を締め切ります（参加中の人はそのままです。セッションは続きます）'
       : '新しい参加は既に締め切られています';
-    copyJoinCodeButton.title = open
+    copyJoinCodeButton.title = codeUi.copyEnabled
       ? '6桁の招待コードをコピーします'
-      : 'セッションを開始すると、招待コードをコピーできます';
+      : open
+        ? '有効な招待コードが無いためコピーできません'
+        : 'セッションを開始すると、招待コードをコピーできます';
     updateNextStep();
     joinCodeDisplay.hidden = false;
     joinCodeDisplay.classList.toggle('slot-empty', !open);
@@ -1904,16 +1915,17 @@
     if (remainMs <= 0) {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent =
-          'セッション中です（招待コード期限切れ・再発行してください）' +
+          (acceptance.autoReissueFailed
+            ? 'セッション中です（招待コードを再発行できませんでした）'
+            : 'セッション中です（招待コードを自動で再発行しています…）') +
           (agentParticipation === false
             ? '（エージェントの参加はオフ）' : '');
         pusherStatus.title =
           '接続済みの参加者はそのまま使えます';
       }
-      joinCodeExpiry.textContent = '（期限切れ）';
+      joinCodeExpiry.textContent = acceptance.autoReissueFailed
+        ? '（期限切れ）' : '（自動で新しい招待コードに替わります）';
     } else {
-      const min = Math.floor(remainMs / 60000);
-      const sec = Math.floor((remainMs % 60000) / 1000);
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = (acceptance.diag.subscribed
             ? 'セッション中です（申し込み ' + acceptance.diag.joinRequests +
@@ -1922,8 +1934,10 @@
           (agentParticipation === false
             ? '（エージェントの参加はオフ）' : '');
       }
-      joinCodeExpiry.textContent =
-        '（あと' + min + ':' + String(sec).padStart(2, '0') + '）';
+      // No countdown: the code is replaced automatically at
+      // expiry, so a remaining-time display would only read as
+      // "about to become unusable".
+      joinCodeExpiry.textContent = '（期限が切れたら自動で替わります）';
     }
     renderPusherDiagnostic();
     renderInvite();
@@ -2889,6 +2903,7 @@
       code: meeting.code, codes: [meeting.code],
       gate, client: null, joining: new Map(), timer: null,
       reconnectAttempts: 0, reconnectTimer: null,
+      autoReissueFailed: false,
       openedAt: Date.now(),
       diag: {
         subscribed: false, joinRequests: 0, lastJoinRequestAt: 0,
@@ -2915,15 +2930,24 @@
       window.MPPusherSignaling.configFingerprint(
         null, acceptance.client && acceptance.client.channel);
     renderPusherDiagnostic();
-    let expiryNotified = false;
+    const started = acceptance;
     let tick = 0;
     acceptance.timer = setInterval(() => {
       tick++;
       if (tick % 15 === 0) sendPresence();
       renderAcceptance();
-      if (!expiryNotified && acceptance && acceptance.gate.isExpired()) {
-        expiryNotified = true;
+      if (acceptance === started && started.gate.isExpired()) {
         notifyAcceptance();
+        autoReissuer.maybeAutoReissue({
+          key: started.meetingId + ':' + started.gate.expiresAt,
+          expired: true,
+          acceptance: started,
+        }).then((result) => {
+          if (result === 'failed' && acceptance === started) {
+            started.autoReissueFailed = true;
+            renderAcceptance();
+          }
+        });
       }
     }, 1000);
     renderAcceptance();
@@ -2959,34 +2983,42 @@
     notifyAcceptance();
   }
 
-  async function reissueCode() {
-    if (!acceptance) { await openAcceptance(); return; }
-    if (reissuingCode) return;
+  const autoReissuer = window.MPInviteCode.createAutoReissuer({
+    reissue: (session) => reissueCode(session.acceptance),
+    isCurrent: (session) => acceptance === session.acceptance,
+  });
+
+  async function reissueCode(expected) {
+    if (expected && acceptance !== expected) return false;
+    if (!acceptance) { await openAcceptance(); return false; }
+    if (reissuingCode) return false;
     reissuingCode = true;
     try {
-      await reissueCodeOnce();
+      return await reissueCodeOnce(acceptance);
     } finally {
       reissuingCode = false;
     }
   }
 
-  async function reissueCodeOnce() {
-    const current = acceptance;
+  async function reissueCodeOnce(current) {
     let result;
     try {
       result = await window.MPPusherSignaling.reissueMeetingCode(
         current.meetingId, current.hostToken);
     } catch (e) {
+      if (acceptance !== current) return false;
+      current.autoReissueFailed = true;
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
         '招待コードを再発行できませんでした。ネットワークを確認して、' +
-        'もう一度試してください。繰り返す場合は、新しい参加を締め切って' +
-        '開き直すか、下に表示した「予備（手渡し）」を使ってください。';
+        '「招待コードを再発行」をもう一度押してください。繰り返す場合は、' +
+        '下に表示した「予備（手渡し）」を使ってください。';
       revealManualSection();
       renderAcceptance();
-      return;
+      return false;
     }
-    if (acceptance !== current) return;
+    if (acceptance !== current) return false;
+    current.autoReissueFailed = false;
     // Old code is invalid at the endpoint immediately; signals from
     // participants who already joined still decrypt under it.
     current.code = result.code;
@@ -3000,6 +3032,7 @@
     pusherStatusHoldUntil = 0;
     renderAcceptance();
     notifyAcceptance();
+    return true;
   }
 
   openAcceptanceButton.addEventListener('click', () => { openAcceptance(); });
@@ -3008,7 +3041,7 @@
     closeAcceptance('closed');
   });
   copyJoinCodeButton.addEventListener('click', async () => {
-    if (!acceptance) return;
+    if (!acceptance || acceptance.gate.isExpired()) return;
     const selectCode = () => {
       const range = document.createRange();
       range.selectNodeContents(joinCodeEl);

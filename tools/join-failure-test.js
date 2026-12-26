@@ -54,8 +54,8 @@ check('opening acceptance is guarded against concurrency',
   hostJs.includes('if (openingAcceptance) return openingAcceptance;') &&
   hostJs.includes('async function openAcceptanceOnce()'));
 check('reissuing is guarded against concurrency',
-  hostJs.includes('if (reissuingCode) return;') &&
-  hostJs.includes('async function reissueCodeOnce()'));
+  hostJs.includes('if (reissuingCode) return false;') &&
+  hostJs.includes('async function reissueCodeOnce(current)'));
 check('no-candidate failure is not blamed on the code',
   webrtcJs.includes("error.code = 'no-ice-candidates'") &&
   participantJs.includes("e.code === 'no-ice-candidates'") &&

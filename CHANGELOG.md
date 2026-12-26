@@ -26,6 +26,12 @@ All notable changes to Ghost-Band are documented here.
 - Put the three invite copy buttons (link, invite text, code)
   in one row with the same style, since all three copy invite
   information.
+- Invite codes now replace themselves automatically when they
+  expire while a session is running; the reissue button only
+  appears if that automatic replacement fails (copy buttons stay
+  disabled until a valid code exists). The remaining-time
+  countdown is gone, since the code no longer becomes unusable
+  at expiry.
 
 ### Japanese
 
@@ -44,6 +50,11 @@ All notable changes to Ghost-Band are documented here.
 - 招待リンク・招待文・招待コードの3つのコピーボタンを、
   いずれも招待するための情報をコピーするものとして、同じ
   見た目で横並びに揃えました。
+- 招待コードは、セッション中は期限切れのたびに自動で新しい
+  コードに替わるようになりました。再発行ボタンは自動再発行に
+  失敗したときだけ現れ、有効なコードが戻るまでコピーは
+  無効です。残り時間の表示は、期限で使えなくなるわけでは
+  なくなったため外しました。
 
 ## [0.6.30] - 2026-12-27
 

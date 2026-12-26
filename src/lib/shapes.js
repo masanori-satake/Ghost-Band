@@ -3,12 +3,26 @@
 (function (global) {
   'use strict';
 
-  // One fade duration for every screen (participant local, other
-  // participants, host overlay). 1200ms read as a flash on the host
-  // because the host used to age points by the sender's clock; see
-  // normalizePointerPoints. 1800ms keeps a "here!" gesture readable
-  // while the host's eyes move to it.
-  const POINTER_FADE_MS = 1800;
+  // Pointer trail: the whole trail stays while dragging and for
+  // POINTER_HOLD_MS after release, then disappears at once (no
+  // per-point fade from the tail, which made the gesture hard to
+  // follow on other screens; 2026-12-26). One hold duration for
+  // every screen. The point cap bounds a long drag: at ~60
+  // pointermove/s, 1200 points is about 20 seconds of trail.
+  const POINTER_HOLD_MS = 2000;
+  const POINTER_MAX_POINTS = 1200;
+
+  function trimPointerPoints(points) {
+    return points.length > POINTER_MAX_POINTS
+      ? points.slice(points.length - POINTER_MAX_POINTS) : points;
+  }
+
+  // endedAt is null while dragging; after release the trail lives
+  // until endedAt + POINTER_HOLD_MS, then vanishes whole.
+  function pointerTrailAlive(points, endedAt, now) {
+    return points.length > 0 &&
+      (endedAt == null || now - endedAt <= POINTER_HOLD_MS);
+  }
 
   // Re-anchor received points to arrival time, preserving the
   // spacing inside the batch: the newest point starts fading now,
@@ -505,33 +519,30 @@
     ctx.restore();
   }
 
-  // points: [{x, y, t}] in canvas pixels with timestamps; now: ms.
-  // Trail fades out over fadeMs.
-  function drawPointer(ctx, points, color, now, fadeMs) {
-    if (!points || points.length < 2) return;
+  // points: [{x, y, t}] in canvas pixels. Uniform alpha/width for
+  // the whole trail; lifetime is pointerTrailAlive's job.
+  function drawPointer(ctx, points, color) {
+    if (!points || points.length < 1) return;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (let i = 1; i < points.length; i++) {
-      const age = now - points[i].t;
-      if (age > fadeMs) continue;
-      const alpha = 1 - age / fadeMs;
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = alpha * 0.9;
-      ctx.lineWidth = 3 + alpha * 3;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 6;
+    if (points.length > 1) {
       ctx.beginPath();
-      ctx.moveTo(points[i - 1].x, points[i - 1].y);
-      ctx.lineTo(points[i].x, points[i].y);
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
       ctx.stroke();
     }
     const head = points[points.length - 1];
-    if (now - head.t <= fadeMs) {
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(head.x, head.y, 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -543,19 +554,19 @@
   // and styling stay with each surface.
 
   const JOIN_REJECT_TEXT = {
-    expired: 'この招待リンク／参加コードの期限が切れています。' +
+    expired: 'この招待リンク／招待コードの期限が切れています。' +
       'ホストに新しい招待リンクをもらってください。',
     attempts: '参加の試行回数が上限に達しました。' +
-      'ホストにコードを再発行してもらってください。',
-    closed: 'ホストが受付を閉じました。' +
-      '受付が開いたら、コードを入力し直してください。',
-    'meeting-ended': '会議が終了したため、この参加コードは' +
-      '無効になりました。ホストから新しい参加コードを' +
+      'ホストに招待コードを再発行してもらってください。',
+    closed: 'ホストが参加を締め切りました。' +
+      'セッションが開いたら、招待コードを入力し直してください。',
+    'meeting-ended': 'セッションが終了したため、この招待コードは' +
+      '無効になりました。ホストから新しい招待コードを' +
       'もらってください。',
-    'already-joined': 'このブラウザは既にこの会議に参加しています。' +
+    'already-joined': 'このブラウザは既にこのセッションに参加しています。' +
       '別の参加者として入る場合は、別のブラウザやプロファイルから' +
       '参加してください。入り直す場合は、先に参加中のタブで' +
-      '退出してから、もう一度コードを入力してください。',
+      '退出してから、もう一度招待コードを入力してください。',
     'agent-not-allowed': 'ホストが「エージェントの参加」を' +
       'オフにしています。ホストにオンにしてもらってから、' +
       'もう一度参加してください。',
@@ -573,14 +584,14 @@
       rejoined: 'が再参加しました',
       left: 'が退席しました',
       disconnected: 'との接続が切れました',
-      'meeting-ended': 'は会議終了に伴い切断されました',
+      'meeting-ended': 'はセッション終了に伴い切断されました',
     }[kind] || '';
   }
 
   function rosterStatusLabel(status, parenthesized) {
     const label = status === 'connected' ? '接続中'
       : status === 'left' ? '退席'
-        : status === 'meeting-ended' ? '会議終了で切断'
+        : status === 'meeting-ended' ? 'セッション終了で切断'
           : status === 'disconnected' ? '切断' : '';
     if (!label) return '';
     return parenthesized
@@ -812,8 +823,8 @@
     const many = (s.sharedTabCount || 1) > 1;
     if (s.suspended) {
       return {
-        label: '会議は共有中・このページは未共有',
-        labelTitle: '共有中の会議は続いていますが、このページは' +
+        label: 'セッションは共有中・このページは未共有',
+        labelTitle: '共有中のセッションは続いていますが、このページは' +
           'まだ参加者に見えていません。「このページも共有する」' +
           'でこのページも共有できます。認証途中のような一時的な' +
           'ページは追加せず、遷移が終わってから押してください',
@@ -832,7 +843,7 @@
     }
     const parts = [
       s.overlayVisible ? '注釈表示' : '注釈を隠しています',
-      s.annotationsEnabled ? '注釈受付中' : '注釈受付停止',
+      s.annotationsEnabled ? '注釈参加受付中' : '注釈受付停止',
     ];
     return {
       label: '● 共有中（' + parts.join('・') + '）',
@@ -853,7 +864,8 @@
 
   global.MPShapes = {
     drawObject,
-    stickyHeaderH, drawPointer, POINTER_FADE_MS, normalizePointerPoints,
+    stickyHeaderH, drawPointer, POINTER_HOLD_MS, POINTER_MAX_POINTS,
+    trimPointerPoints, pointerTrailAlive, normalizePointerPoints,
     symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
     labelRect, labelBearerIds,
     SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,

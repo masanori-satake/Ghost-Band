@@ -7,6 +7,39 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.29] - 2026-12-26
+
+### English
+
+- Unified the wording around "session": "open reception" became
+  "open a session", the host page is now the session screen,
+  "meeting" became "session" (the actual meeting in the product
+  description stays "meeting"), the join code is now the invite
+  code, and stopping all sharing is now "end the session".
+  Closing admission is "close admission" and does not disconnect
+  current participants; ending the session still does.
+- Pointer trails now stay whole while dragging and disappear all
+  at once about 2 seconds after release, instead of fading away
+  from the tail. The same behaviour applies on the host overlay
+  and participant screens, counted from when the release signal
+  arrives. Trails are capped at 1200 points.
+
+### Japanese
+
+- 言葉を「セッション」に揃えました。「受付を開く」は
+  「セッションを開く」、受付画面は「セッション画面」、
+  「会議」は「セッション」（製品説明で実際の会議を指す箇所は
+  「会議」のまま）、「参加コード」は「招待コード」、
+  全タブの共有停止は「セッションを終了する」になりました。
+  新しい参加を受け付けなくすることは「参加を締め切る」で、
+  参加中の人は切断されません。セッション終了時に参加者が
+  切断され、再参加に新しい招待コードが要ることは変わりません。
+- ポインターの軌跡は、ドラッグしている間は全体が残り、
+  マウスを離してから約2秒後に全体が一度に消えるように
+  しました。端から少しずつ薄くなる形ではありません。
+  ホスト画面と参加者画面で同じ振る舞いで、離した信号が
+  届いた時刻から数えます。軌跡の点は最大1200点までです。
+
 ## [0.6.28] - 2026-12-26
 
 ### English

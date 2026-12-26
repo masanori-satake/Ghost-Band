@@ -146,8 +146,8 @@
     const remote = state.remote || { hostPageOpen: false, peers: [] };
     const connected = remote.peers.filter((peer) => peer.status === 'connected');
     remoteStatus.textContent = !remote.hostPageOpen
-      ? '受付画面: 閉じています'
-      : '受付画面: 開いています（接続 ' + connected.length + ' 人）';
+      ? 'セッション画面: 閉じています'
+      : 'セッション画面: 開いています（接続 ' + connected.length + ' 人）';
     remoteStatus.title = connected.length
       ? '接続中: ' +
         connected.map((peer) => peer.name || '名前未定').join('、')
@@ -161,15 +161,15 @@
         invited: connected.length > 0,
       });
       nextStep.textContent = stage === 'resume'
-        ? '次: 招待（受付画面）で再開・保存・破棄'
+        ? '次: 招待（セッション画面）で再開・保存・破棄'
         : stage === 'start'
           ? '次: 共有開始'
         : stage === 'meeting'
-          ? '会議中（終了は全タブの共有を停止）'
+          ? 'セッション中（終了はセッションを終了する）'
           : '次: 招待リンクを送る';
       nextStep.title = !state.sharing &&
           state.archive && state.archive.objectCount
-        ? '「招待（受付画面）」で前回の会議の再開・保存・破棄を' +
+        ? '「招待（セッション画面）」で前回のセッションの再開・保存・破棄を' +
           '選ぶか、このまま新しい共有を始めてください' +
           '（前回の注釈は引き継がれません）'
         : '';
@@ -183,8 +183,8 @@
       ? '現在共有中のタブをすべて止めて共有を終了します'
       : '共有中のタブが無いため、止めるものはありません';
     window.MPIcons.setButton(stopButton, 'stop', stopArmer.isArmed('all')
-      ? '本当に全タブの共有を停止？'
-      : '全タブの共有を停止');
+      ? '本当にセッションを終了する？'
+      : 'セッションを終了する');
     stopButton.classList.toggle('armed', stopArmer.isArmed('all'));
     toggleButton.disabled = !state.sharing;
     toggleButton.title = state.sharing

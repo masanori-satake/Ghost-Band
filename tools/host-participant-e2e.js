@@ -234,7 +234,7 @@ async function waitFor(label, fn, timeoutMs) {
         };
       }));
     check('host bar says meeting continues, page unshared',
-      !!barAuth && barAuth.label.includes('会議は共有中') &&
+      !!barAuth && barAuth.label.includes('セッションは共有中') &&
       barAuth.label.includes('このページは未共有'),
       JSON.stringify(barAuth));
     check('host bar warns about transient auth pages',

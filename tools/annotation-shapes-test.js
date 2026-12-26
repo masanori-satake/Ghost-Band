@@ -32,15 +32,26 @@ function fakeCtx() {
   return ctx;
 }
 
-check('one fade duration shared by every screen', () => {
-  assert.strictEqual(MPShapes.POINTER_FADE_MS, 1800);
+check('pointer trail holds while dragging, vanishes whole after release', () => {
+  assert.strictEqual(MPShapes.POINTER_HOLD_MS, 2000);
+  assert.strictEqual(MPShapes.POINTER_MAX_POINTS, 1200);
   for (const file of ['src/participant/participant.js', 'src/content/content.js']) {
     const src = fs.readFileSync(
       path.join(__dirname, '..', file), 'utf8');
     assert.ok(src.includes(
-      'const POINTER_FADE_MS = window.MPShapes.POINTER_FADE_MS;'), file);
-    assert.ok(src.includes('normalizePointerPoints'), file);
+      'const POINTER_HOLD_MS = window.MPShapes.POINTER_HOLD_MS;'), file);
+    assert.ok(src.includes('pointerTrailAlive'), file);
   }
+  const pts = [{ x: 0, y: 0, t: 0 }];
+  // Dragging (endedAt null): alive however old the first point is.
+  assert.ok(MPShapes.pointerTrailAlive(pts, null, 60000));
+  // Released: alive through the hold, then gone all at once.
+  assert.ok(MPShapes.pointerTrailAlive(pts, 10000, 12000));
+  assert.ok(!MPShapes.pointerTrailAlive(pts, 10000, 12001));
+  const many = Array.from({ length: 1300 }, (_, i) => ({ x: i, y: 0, t: i }));
+  const trimmed = MPShapes.trimPointerPoints(many);
+  assert.strictEqual(trimmed.length, 1200);
+  assert.strictEqual(trimmed[0].x, 100);
 });
 
 check('received trail re-anchors to arrival, spacing preserved', () => {
@@ -53,7 +64,7 @@ check('received trail re-anchors to arrival, spacing preserved', () => {
   ], now);
   assert.strictEqual(points[1].t, now);
   assert.strictEqual(points[0].t, now - 300);
-  assert.ok(now - points[0].t < MPShapes.POINTER_FADE_MS);
+  assert.ok(now - points[0].t < MPShapes.POINTER_HOLD_MS);
 });
 
 check('symbol size is square in pixels on any stage aspect', () => {
@@ -513,7 +524,7 @@ check('indicator labels name both sharing levels', () => {
     overlayVisible: true, annotationsEnabled: true,
   });
   assert.strictEqual(suspended.label,
-    '会議は共有中・このページは未共有');
+    'セッションは共有中・このページは未共有');
   assert.strictEqual(suspended.addVisible, true);
   assert.strictEqual(suspended.addLabel, 'このページも共有する');
   assert.strictEqual(suspended.inviteVisible, false);
@@ -531,7 +542,7 @@ check('indicator labels name both sharing levels', () => {
     overlayVisible: true, annotationsEnabled: true,
   });
   assert.strictEqual(shared.label,
-    '● 共有中（注釈表示・注釈受付中）');
+    '● 共有中（注釈表示・注釈参加受付中）');
   assert.strictEqual(shared.addVisible, false);
   assert.strictEqual(shared.inviteVisible, true);
   assert.strictEqual(shared.stopLabel, '共有を停止');

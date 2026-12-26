@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const POINTER_FADE_MS = window.MPShapes.POINTER_FADE_MS;
+  const POINTER_HOLD_MS = window.MPShapes.POINTER_HOLD_MS;
   // Automated checks may shorten the grace period via the query string;
   // normal use always waits the full 30 seconds.
   const graceParam = Number(
@@ -119,10 +119,11 @@
   let lastFrameSeq = null;
   let lastEndedReason = null;
   let pointerPoints = []; // {x, y, t} relative coords, local trail
+  let pointerEndedAt = null; // null while dragging
   // Other participants' pointer trails, relayed live. Screenshots no
   // longer contain the host overlay, so this is how everyone sees
   // everyone else's pointer without a delayed baked-in copy.
-  let remotePointerTrails = []; // {ownerId, pageId, color, points}
+  let remotePointerTrails = []; // {ownerId, pageId, color, points, endedAt}
   let rafId = null;
 
   const stageShell = document.getElementById('stage-shell');
@@ -227,7 +228,7 @@
 
   nameInput.value = identity.name;
   colorSwatch.style.background = identity.color;
-  colorSwatch.title = 'あなたの色（ホストが会議の中で重ならないよう割り振ります）';
+  colorSwatch.title = 'あなたの色（ホストがセッションの中で重ならないよう割り振ります）';
   colorInput.value = identity.color;
   nameGateSwatch.style.background = identity.color;
   nameGateSwatch.title = colorSwatch.title;
@@ -273,11 +274,11 @@
       ? 'ホストからあなたの色の割り振りを確認しています…'
       : nameEntryMode === 'blank'
         ? 'ホストの画面が見える前に、名前を入力してください。' +
-          '左の色があなたの色です（会議の中で重ならないよう' +
+          '左の色があなたの色です（セッションの中で重ならないよう' +
           'ホストが割り振りました）。'
         : '名前が入っています。そのままでよければEnterで入れます。' +
           '書き換えても構いません。左の色があなたの色です' +
-          '（会議の中で重ならないようホストが割り振りました）。';
+          '（セッションの中で重ならないようホストが割り振りました）。';
     nameGateButton.disabled = waiting ||
       (nameEntryMode === 'blank' && !nameGateInput.value.trim());
   }
@@ -554,7 +555,7 @@
         location.protocol !== 'chrome-extension:';
     }
     connectStatus.textContent =
-      'ホストが共有を終了しました。再参加は新しい参加コードで';
+      'ホストが共有を終了しました。再参加は新しい招待コードで';
     connectStatus.classList.remove('connected');
     connectPanelConnected = false;
   }
@@ -576,13 +577,13 @@
     const copy = {
       ended: [
         lastEndedReason === 'shared-tab-closed'
-          ? '共有していたタブが閉じたため、会議が終わりました'
+          ? '共有していたタブが閉じたため、セッションが終わりました'
           : lastEndedReason === 'host-page-closed'
-            ? 'ホストの受付画面が閉じたため、会議が終わりました'
+            ? 'ホストのセッション画面が閉じたため、セッションが終わりました'
             : lastEndedReason && lastEndedReason !== 'host-stopped'
               ? 'ホスト側で共有が終わりました'
               : 'ホストが共有を終了しました',
-        '最後の静止画を表示しています。保存もできます。再参加には新しい参加コードが' +
+        '最後の静止画を表示しています。保存もできます。再参加には新しい招待コードが' +
         '必要です。保存したら閉じて大丈夫です',
       ],
       disconnected: [
@@ -591,11 +592,11 @@
       ],
       lost: [
         'ホストとの接続が切れました',
-        '最後の静止画を表示しています。保存もできます。再参加は新しい参加コードで',
+        '最後の静止画を表示しています。保存もできます。再参加は新しい招待コードで',
       ],
       left: [
-        '会議から退出しました',
-        '最後の静止画を表示しています。保存もできます。再参加には新しい参加コードが' +
+        'セッションから退出しました',
+        '最後の静止画を表示しています。保存もできます。再参加には新しい招待コードが' +
         '必要です',
       ],
     }[status];
@@ -665,7 +666,7 @@
       // Standalone single-file page: WebRTC is the only way in.
       connectPanel.open = true;
       placeholder.textContent =
-        '参加コードを入力してください';
+        '招待コードを入力してください';
       setConnectStatus('未接続');
       statusText.textContent = '未接続';
       return;
@@ -867,7 +868,7 @@
         updateLeaveButton();
         if (intentionalRtcDisconnect) {
           setPusherJoinBusy(false);
-          setConnectStatus('退出しました。再参加するには、ホストに新しい参加コードを出してもらってください。');
+          setConnectStatus('退出しました。再参加するには、ホストに新しい招待コードを出してもらってください。');
         } else if (sessionStatus === 'ended') {
           prepareForRejoinAfterEnd(false);
         } else if (!explicitJoinPending) {
@@ -942,7 +943,7 @@
       startRtcConnectWatch('manual');
       copyRequestButton.disabled = false;
       setConnectStatus(
-        'コード待ち（接続申込コードをホストへ送り、接続承認コードを受け取ってください）');
+        '招待コード待ち（接続申込コードをホストへ送り、接続承認コードを受け取ってください）');
     } catch (e) {
       setConnectStatus('未接続（' + (e && e.message || e) + '）');
     }
@@ -957,7 +958,7 @@
     try {
       const answer = await window.MPWebRTC.decodeCode(code);
       if (answer.type !== 'answer') {
-        throw new Error('これは接続承認コードではありません（ホストが出したコードを貼ってください）');
+        throw new Error('これは接続承認コードではありません（ホストが出した招待コードを貼ってください）');
       }
       await acceptAnswerDesc(answer);
       setConnectStatus('接続中…（手渡し（予備））');
@@ -1055,7 +1056,7 @@
     if (e && e.code === 'join_failed') {
       // Deliberately indistinguishable: wrong code, expired,
       // locked, or no such meeting all read the same.
-      return '参加できませんでした。コードが合っているか、' +
+      return '参加できませんでした。招待コードが合っているか、' +
         '期限が切れていないか確認して、もう一度入力してください。' +
         '繰り返す場合は、ホストに新しい招待リンクをもらってください。';
     }
@@ -1064,13 +1065,13 @@
         'もう一度試すか、ホストに伝えてください。';
     }
     if (e && e.code === 'endpoint_unreachable') {
-      return '認証サーバーに届かないため、参加コードで参加できません' +
+      return '認証サーバーに届かないため、招待コードで参加できません' +
         'でした。ネットワークを確認して、もう一度試してください。' +
         '繰り返す場合は、下に表示した「手渡し（予備）」を使ってください。';
     }
     if (/failed to fetch|networkerror|load failed/i.test(message)) {
       return 'ホストへ接続情報を送れませんでした。' +
-        'ネットワーク接続を確認して、もう一度コードを入力してください。' +
+        'ネットワーク接続を確認して、もう一度招待コードを入力してください。' +
         '繰り返す場合は、ホストに伝えてください。';
     }
     if (/この参加者ページでは、まだ参加できません/.test(message)) return message;
@@ -1086,13 +1087,13 @@
       // The code and the host were fine; this browser could not
       // produce WebRTC candidates for the direct connection.
       // Blaming the code here sent people re-typing a correct code.
-      return 'ホストの受付は確認できましたが、このブラウザで' +
+      return 'ホストのセッションは確認できましたが、このブラウザで' +
         '直接接続の候補を取得できませんでした。ネットワークや' +
         'ブラウザの設定を確認するか、別のブラウザから参加して' +
         'ください。繰り返す場合は、下の「困ったときの情報」をホストに' +
         '伝えてください。';
     }
-    return '接続できませんでした。コードが合っているか確認して、' +
+    return '接続できませんでした。招待コードが合っているか確認して、' +
       'もう一度入力してください。繰り返す場合は、ホストに伝えてください。';
   }
   // One-line diagnostic under the join status: enough to tell apart
@@ -1129,7 +1130,7 @@
     }
     const code = joinCodeValue();
     if (!/^\d{6}$/.test(code)) {
-      pusherJoinStatus.textContent = '参加コードは6桁の数字です。';
+      pusherJoinStatus.textContent = '招待コードは6桁の数字です。';
       return;
     }
     beginExplicitJoin();
@@ -1145,7 +1146,7 @@
     pusherFingerprint = '';
     lastSignalKind = '';
     pusherJoinStatus.textContent = 'ホストへ接続しています…';
-    setConnectStatus('接続中…（参加コード）');
+    setConnectStatus('接続中…（招待コード）');
     const attemptId = pusherAttemptId;
     let acknowledged = false;
     try {
@@ -1289,9 +1290,9 @@
               renderNameGate();
             }
             stopPusherWaiting();
-            setConnectStatus('接続中…（参加コード）');
+            setConnectStatus('接続中…（招待コード）');
             showPusherDiagnostic(
-              'ホスト応答=あり（受付確認） / 申し込み送信=' +
+              'ホスト応答=あり（セッション確認） / 申し込み送信=' +
               pusherSendCount + '回 / 受け取った信号=' +
               signalReceivedCount + '件');
             try {
@@ -1336,7 +1337,7 @@
             } catch (e) {
               pusherJoinStatus.textContent = friendlyJoinError(e);
               showPusherDiagnostic(
-                'ホスト応答=あり（受付確認） / 接続準備で失敗: ' +
+                'ホスト応答=あり（セッション確認） / 接続準備で失敗: ' +
                 String(e && e.message || e).slice(0, 120));
               setConnectStatus('未接続');
               closePusherClient();
@@ -1442,7 +1443,7 @@
       if (!acknowledged) {
         pusherJoinStatus.textContent =
           'ホストから応答がありません。招待リンクの期限（10分）が' +
-          '切れていないか、ホストが受付を開いているかを確認してください。' +
+          '切れていないか、ホストがセッションを開いているかを確認してください。' +
           '期限切れの場合は、ホストに新しい招待リンクをもらってください。';
         setConnectStatus('未接続');
         closePusherClient();
@@ -1559,7 +1560,7 @@
       if (!digits) {
         showJoinCodeHint(
           '貼り付けた内容に数字がありませんでした。' +
-          '6桁の参加コードを貼り付けてください。');
+          '6桁の招待コードを貼り付けてください。');
         return;
       }
       showJoinCodeHint('');
@@ -1603,19 +1604,19 @@
       disconnectButton.setAttribute('aria-label', '閉じる');
       disconnectButton.disabled = false;
       disconnectButton.title =
-        '会議は終了しています。保存したら、このタブを閉じます';
+        'セッションは終了しています。保存したら、このタブを閉じます';
     } else if (sessionStatus === 'left') {
       window.MPIcons.setButton(disconnectButton, 'check', '退出済み');
       disconnectButton.setAttribute('aria-label', '退出済み');
       disconnectButton.disabled = true;
-      disconnectButton.title = '既に会議から退出しています';
+      disconnectButton.title = '既にセッションから退出しています';
     } else {
       window.MPIcons.setButton(disconnectButton, 'disconnect', '退出する');
       disconnectButton.setAttribute('aria-label', '退出する');
       disconnectButton.disabled = !(nameConfirmed && hasTransport());
       disconnectButton.title = disconnectButton.disabled
-        ? 'まだ会議に参加していません'
-        : '会議から退出します（注釈は残り、' +
+        ? 'まだセッションに参加していません'
+        : 'セッションから退出します（注釈は残り、' +
           'PDF・PNG・Markdown保存はできます）';
     }
   }
@@ -1628,7 +1629,7 @@
       // the tab stays open.
       window.close();
       setConnectStatus(
-        '会議は終了しています。保存したら、このタブを' +
+        'セッションは終了しています。保存したら、このタブを' +
         '閉じて大丈夫です。');
       return;
     }
@@ -1678,7 +1679,7 @@
     hostDisplayStatus = 'none';
     setSessionStatus('left');
     setConnectStatus(
-      '退出しました。再参加するには、ホストに新しい参加コードを' +
+      '退出しました。再参加するには、ホストに新しい招待コードを' +
       '出してもらってください。');
     if (rejoinLocalButton) {
       rejoinLocalButton.hidden = !(wasLocal || hadLocalPort);
@@ -2271,11 +2272,16 @@
         remotePointerTrails.push(trail);
       }
       trail.color = msg.color || trail.color;
-      // Arrival time, not the sender's clock, drives fading here
-      // (same rule as the host overlay; spacing inside the batch
-      // is preserved so the trail ages like the sender's own).
-      trail.points.push(
-        ...window.MPShapes.normalizePointerPoints(msg.points, now));
+      // A new drag replaces the previous trail; the end signal
+      // starts the hold countdown on arrival (sender clock skew
+      // must not eat it, same rule as the host overlay).
+      if (trail.endedAt != null && msg.points && msg.points.length) {
+        trail.points = [];
+        trail.endedAt = null;
+      }
+      trail.points = window.MPShapes.trimPointerPoints(trail.points.concat(
+        window.MPShapes.normalizePointerPoints(msg.points, now)));
+      if (msg.ended) trail.endedAt = now;
       if (rafId == null) rafId = requestAnimationFrame(animatePointer);
       draw();
     }
@@ -2807,27 +2813,27 @@
       });
     }
     const now = Date.now();
-    pointerPoints = pointerPoints.filter((p) => now - p.t <= POINTER_FADE_MS);
+    if (!window.MPShapes.pointerTrailAlive(
+      pointerPoints, pointerEndedAt, now)) pointerPoints = [];
     const pxPoints = pointerPoints.map((p) => ({ x: p.x * w, y: p.y * h, t: p.t }));
-    window.MPShapes.drawPointer(ctx, pxPoints, identity.color, now, POINTER_FADE_MS);
-    remotePointerTrails = remotePointerTrails.filter((trail) => {
-      trail.points = trail.points.filter((p) => now - p.t <= POINTER_FADE_MS);
-      return trail.points.length > 0;
-    });
+    window.MPShapes.drawPointer(ctx, pxPoints, identity.color);
+    remotePointerTrails = remotePointerTrails.filter((trail) =>
+      window.MPShapes.pointerTrailAlive(trail.points, trail.endedAt, now));
     for (const trail of remotePointerTrails) {
       if (trail.pageId !== viewingPageId) continue;
       const remotePx = trail.points.map(
         (p) => ({ x: p.x * w, y: p.y * h, t: p.t }));
-      window.MPShapes.drawPointer(ctx, remotePx, trail.color, now, POINTER_FADE_MS);
+      window.MPShapes.drawPointer(ctx, remotePx, trail.color);
     }
   }
 
   function animatePointer() {
     draw();
     const now = Date.now();
-    const alive = pointerPoints.some((p) => now - p.t <= POINTER_FADE_MS) ||
+    const alive = window.MPShapes.pointerTrailAlive(
+      pointerPoints, pointerEndedAt, now) ||
       remotePointerTrails.some((trail) =>
-        trail.points.some((p) => now - p.t <= POINTER_FADE_MS));
+        window.MPShapes.pointerTrailAlive(trail.points, trail.endedAt, now));
     if (alive) {
       rafId = requestAnimationFrame(animatePointer);
     } else {
@@ -3387,8 +3393,8 @@
     return hit.ownerId === identity.ownerId ? 'move' : 'not-allowed';
   }
 
-  function flushPointer() {
-    if (pointerBatch.length === 0) return;
+  function flushPointer(ended) {
+    if (pointerBatch.length === 0 && !ended) return;
     send({
       type: 'pointer',
       pageId: viewingPageId,
@@ -3396,8 +3402,19 @@
       ownerName: identity.name,
       color: identity.color,
       points: pointerBatch,
+      ended: !!ended,
     });
     pointerBatch = [];
+  }
+
+  function endLocalPointer() {
+    if (pointerSendTimer != null) {
+      clearTimeout(pointerSendTimer);
+      pointerSendTimer = null;
+    }
+    pointerEndedAt = Date.now();
+    flushPointer(true);
+    if (rafId == null) rafId = requestAnimationFrame(animatePointer);
   }
 
   canvas.addEventListener('contextmenu', (e) => {
@@ -3441,7 +3458,7 @@
     if (activePointers.size === 2) {
       // Second finger: abandon any annotation drag and pinch-zoom.
       if (drag && drag.kind === 'create') objects.delete(drag.id);
-      if (drag && drag.kind === 'pointer') flushPointer();
+      if (drag && drag.kind === 'pointer') endLocalPointer();
       const [a, b] = Array.from(activePointers.values());
       pinch = {
         distance: Math.hypot(a.x - b.x, a.y - b.y),
@@ -3482,6 +3499,8 @@
     const pos = relPos(e);
     if (tool === 'pointer') {
       drag = { kind: 'pointer' };
+      pointerPoints = [];
+      pointerEndedAt = null;
       const point = { x: pos.x, y: pos.y, t: Date.now() };
       pointerPoints.push(point);
       pointerBatch.push(point);
@@ -3593,6 +3612,7 @@
     if (drag.kind === 'pointer') {
       const point = { x: pos.x, y: pos.y, t: Date.now() };
       pointerPoints.push(point);
+      pointerPoints = window.MPShapes.trimPointerPoints(pointerPoints);
       pointerBatch.push(point);
       if (pointerSendTimer == null) {
         pointerSendTimer = setTimeout(() => {
@@ -3735,6 +3755,7 @@
       dragSendTimer = null;
     }
     if (!endPointer(e) && drag) {
+      if (drag.kind === 'pointer') endLocalPointer();
       if (drag.kind === 'create') objects.delete(drag.id);
       if (drag.kind === 'move' || drag.kind === 'resize') {
         // Live drag sends may have moved the host copy already;
@@ -3755,7 +3776,7 @@
     if (endPointer(e)) return;
     if (!drag) return;
     if (drag.kind === 'pointer') {
-      flushPointer();
+      endLocalPointer();
     } else if (drag.kind === 'create') {
       const obj = objects.get(drag.id);
       const endPos = relPos(e);
@@ -3829,9 +3850,9 @@
     const page = viewingPage();
     const code = currentJoinCode();
     return [
-      'Ghost-Bandスキルを使って、次の会議に参加してください。',
-      '参加コード: ' + (code ||
-        '（ホストに現在の参加コードを確認してください）'),
+      'Ghost-Bandスキルを使って、次のセッションに参加してください。',
+      '招待コード: ' + (code ||
+        '（ホストに現在の招待コードを確認してください）'),
       '表示名: ' + name + 'のエージェント',
       '対象ページ: ' + (page ? page.title : '（未共有）'),
       '対象URL: ' + (page ? page.url : ''),
@@ -4067,8 +4088,8 @@
     connectPanel.open = true;
     if (code.length !== 6) {
       showJoinCodeHint(
-        '招待リンクのコードが6桁ではありません。' +
-        'ホストに新しい招待リンクをもらうか、コードを手で入力してください。');
+        '招待リンクの招待コードが6桁ではありません。' +
+        'ホストに新しい招待リンクをもらうか、招待コードを手で入力してください。');
       return;
     }
     if (!inviteMeetingId) {
@@ -4080,12 +4101,12 @@
       });
       lastAutoJoinCode = code;
       pusherJoinStatus.textContent =
-        '参加コードが入っています。「参加する」を押してください。';
+        '招待コードが入っています。「参加する」を押してください。';
       return;
     }
     fillJoinCodeBoxes(code);
     pusherJoinStatus.textContent = pusherConfigComplete
-      ? '招待リンクの参加コードで接続しています…'
+      ? '招待リンクの招待コードで接続しています…'
       : window.MPPusherSignaling.CONFIG_INCOMPLETE_MESSAGE;
   })();
 })();

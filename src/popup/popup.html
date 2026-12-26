@@ -11,7 +11,7 @@
 <p id="remote-status" class="note"></p>
 <p id="next-step" role="status" aria-live="polite"></p>
 <button id="start-button" class="filled" data-icon="screenShare" title="このタブの共有を開始します">共有開始</button>
-<button id="host-button" class="tonal" data-icon="groups" title="別のパソコンの参加者を受け付ける受付画面を開きます">招待（受付画面）</button>
+<button id="host-button" class="tonal" data-icon="groups" title="別のパソコンの参加者を受け付けるセッション画面を開きます">招待（セッション画面）</button>
 <button id="participant-button" class="outlined" data-icon="group" title="同じChromeで参加者ページを開きます">参加者ページを開く</button>
 <section id="tab-groups" aria-label="共有タブ">
   <h2 id="active-tabs-heading">現在共有中</h2>
@@ -25,13 +25,13 @@
 <button id="toggle-button" class="outlined" data-icon="visibility" title="共有タブ上の注釈を表示／非表示します">注釈の表示／非表示</button>
 <p id="capture-warning" class="note" hidden></p>
 <div class="danger-zone">
-  <button id="stop-button" class="danger-outlined destructive" data-icon="stop" title="現在共有中のタブをすべて止めて共有を終了します">全タブの共有を停止</button>
+  <button id="stop-button" class="danger-outlined destructive" data-icon="stop" title="現在共有中のタブをすべて止めて共有を終了します">セッションを終了する</button>
   <button id="clear-button" class="danger-outlined destructive" data-icon="deleteSweep" title="すべての注釈を消します">注釈を全部消す</button>
 </div>
 <details id="name-entry-details">
   <summary>設定</summary>
   <label class="check-label"
-    title="オンの間、エージェントが参加コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
+    title="オンの間、エージェントが招待コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
     <input type="checkbox" id="agent-participation-checkbox" checked>
     エージェントの参加
   </label>

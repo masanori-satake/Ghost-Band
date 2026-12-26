@@ -853,8 +853,8 @@ async function waitFor(label, fn, timeoutMs) {
     }));
     check('ended display requires a new join code, inputs usable',
       endedUi.banner.includes('ホストが共有を終了しました') &&
-      endedUi.banner.includes('再参加には新しい参加コードが必要') &&
-      endedUi.connectStatus.includes('新しい参加コード') &&
+      endedUi.banner.includes('再参加には新しい招待コードが必要') &&
+      endedUi.connectStatus.includes('新しい招待コード') &&
       endedUi.codeBoxes.every((box) => box.value === '' &&
         !box.disabled),
       JSON.stringify(endedUi));

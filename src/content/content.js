@@ -7,7 +7,7 @@
   if (window.__meetingPointerInjected) return;
   window.__meetingPointerInjected = true;
 
-  const POINTER_FADE_MS = window.MPShapes.POINTER_FADE_MS;
+  const POINTER_HOLD_MS = window.MPShapes.POINTER_HOLD_MS;
 
   let canvas = null;
   let ctx = null;
@@ -238,7 +238,7 @@
     });
     // Invite link from the shared screen itself: starting sharing
     // in Loop (a PWA window) and then travelling to the Chrome
-    // window for 受付を開く → 招待リンクをコピー was the cumbersome
+    // window for セッションを開く → 招待リンクをコピー was the cumbersome
     // part (real device 2026-12-23). This button asks the host
     // page (via background) to open acceptance if needed and
     // return the link; it is copied here, on the shared page.
@@ -247,7 +247,7 @@
     inviteButton.type = 'button';
     inviteButton.textContent = '招待リンク';
     inviteButton.title =
-      '参加受付を開いて、招待リンクをこの画面でコピーします';
+      'セッションを開いて、招待リンクをこの画面でコピーします';
     Object.assign(inviteButton.style, {
       font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
       lineHeight: '1', flex: 'none', width: 'auto',
@@ -262,14 +262,14 @@
       e.stopPropagation();
       e.preventDefault();
       inviteButton.disabled = true;
-      inviteButton.textContent = '受付を開いています…';
+      inviteButton.textContent = 'セッションを開いています…';
       clearTimeout(inviteRequestTimer);
       inviteRequestTimer = setTimeout(() => {
         inviteButton.disabled = false;
         inviteButton.textContent = '招待リンク';
         showInvitePanel(null,
-          '招待リンクを取得できませんでした。受付画面で' +
-          '「受付を開く」を押してから、もう一度お試しください。');
+          '招待リンクを取得できませんでした。セッション画面で' +
+          '「セッションを開く」を押してから、もう一度お試しください。');
       }, 25000);
       try {
         port.postMessage({ type: 'invite-link-request' });
@@ -868,11 +868,10 @@
       });
     }
     const now = Date.now();
-    pointerTrails = pointerTrails.filter(
-      (trail) => trail.points.some((p) => now - p.t <= POINTER_FADE_MS)
-    );
+    pointerTrails = pointerTrails.filter((trail) =>
+      window.MPShapes.pointerTrailAlive(trail.points, trail.endedAt, now));
     for (const trail of pointerTrails) {
-      window.MPShapes.drawPointer(ctx, trail.points, trail.color, now, POINTER_FADE_MS);
+      window.MPShapes.drawPointer(ctx, trail.points, trail.color);
     }
   }
 
@@ -880,8 +879,7 @@
     draw();
     const now = Date.now();
     const alive = pointerTrails.some((trail) =>
-      trail.points.some((p) => now - p.t <= POINTER_FADE_MS)
-    );
+      window.MPShapes.pointerTrailAlive(trail.points, trail.endedAt, now));
     if (alive) {
       rafId = requestAnimationFrame(animatePointer);
     } else {
@@ -1474,8 +1472,8 @@
     } else if (msg.type === 'pointer') {
       if (!overlayVisible) return;
       const size = captureSize();
-      // Arrival time drives fading, as on participant screens.
-      // Sender timestamps let delay/clock skew eat the fade, so
+      // Arrival time drives the hold countdown, as on participant
+      // screens. Sender timestamps let delay/clock skew eat it, so
       // the trail vanished almost as soon as it appeared here
       // (real-device report 2026-12-26).
       const points = window.MPShapes.normalizePointerPoints(
@@ -1490,9 +1488,13 @@
         pointerTrails.push(trail);
       }
       trail.color = msg.color;
-      trail.points.push(...points);
-      const cutoff = Date.now() - POINTER_FADE_MS - 200;
-      trail.points = trail.points.filter((p) => p.t >= cutoff);
+      if (trail.endedAt != null && points.length) {
+        trail.points = [];
+        trail.endedAt = null;
+      }
+      trail.points = window.MPShapes.trimPointerPoints(
+        trail.points.concat(points));
+      if (msg.ended) trail.endedAt = Date.now();
       if (rafId == null) rafId = requestAnimationFrame(animatePointer);
     }
   });

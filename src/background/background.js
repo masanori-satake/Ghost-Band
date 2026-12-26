@@ -2191,7 +2191,7 @@ async function focusSharedTab(pageId, fallback) {
   }
   if (tabId == null) {
     throw new Error(
-      'この一覧の情報が古くなっています。受付画面を再読み込みして、' +
+      'この一覧の情報が古くなっています。セッション画面を再読み込みして、' +
       'もう一度題名を選んでください。');
   }
   let tab;
@@ -2210,7 +2210,7 @@ async function focusSharedTab(pageId, fallback) {
   if (!page && expectedUrl && tab.url &&
       canonicalPageUrl(tab.url) !== canonicalPageUrl(expectedUrl)) {
     throw new Error(
-      'この一覧の情報が古くなっています。受付画面を再読み込みして、' +
+      'この一覧の情報が古くなっています。セッション画面を再読み込みして、' +
       'もう一度題名を選んでください。');
   }
   await chrome.tabs.update(tabId, { active: true });
@@ -2780,8 +2780,8 @@ function handleHostMessage(msg, tabId) {
         pendingInviteTabIds.delete(tabId);
         sendToHostTab(tabId, {
           type: 'invite-link-result', link: null,
-          error: '受付画面を開けませんでした。拡張アイコンから' +
-            '受付画面を開いて「受付を開く」を押してください。',
+          error: 'セッション画面を開けませんでした。拡張アイコンから' +
+            'セッション画面を開いて「セッションを開く」を押してください。',
         });
       });
     }

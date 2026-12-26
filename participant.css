@@ -579,6 +579,15 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
 }
 #hint[hidden] { display: none; }
 #hint p { margin: 0; }
+/* Headings + short bullets: one long paragraph read as a wall of
+   text nobody starts (real device 2026-12-26). */
+#hint h3 {
+  margin: 12px 0 4px; font-size: 13px; font-weight: 700;
+  color: var(--md-on-surface, #e6e0e9);
+}
+#hint h3:first-of-type { margin-top: 0; }
+#hint ul { margin: 0; padding-left: 1.2em; }
+#hint li { margin: 2px 0; }
 #hint-close-button {
   position: absolute; top: 6px; right: 6px;
   width: 36px; min-height: 36px; padding: 0;

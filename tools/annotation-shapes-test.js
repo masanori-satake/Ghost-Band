@@ -327,4 +327,22 @@ check('subtraction treats near-opaque pixels as opaque', () => {
     'label background is opaque');
 });
 
+check('usage help is headings and short bullets', () => {
+  // One long paragraph read as a wall of text (2026-12-26).
+  const html = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.html'), 'utf8');
+  const hint = html.slice(html.indexOf('id="hint"'),
+    html.indexOf('</section>', html.indexOf('id="hint"')));
+  for (const heading of ['注釈を置く', '直す・消す', '画面の拡大']) {
+    assert.ok(hint.includes('<h3>' + heading + '</h3>'), heading);
+  }
+  assert.ok((hint.match(/<li>/g) || []).length >= 10, 'bullets');
+  assert.ok(!hint.includes('<p>'), 'no paragraph wall');
+  const css = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.css'), 'utf8');
+  assert.ok(css.includes('#hint h3'), 'heading style');
+  assert.ok(/#hint \{[^}]*overflow: auto/.test(css),
+    'panel scrolls internally');
+});
+
 console.log(passed + ' passed');

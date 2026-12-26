@@ -353,7 +353,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   margin: 4px 0; padding: 6px 10px; border-radius: 8px;
   background: #5f2120; color: #f9dedc; font-size: 13px; font-weight: bold;
 }
-.pusher-config-warning {
+.signaling-config-warning {
   background:#93000a; color:#ffdad6; border:1px solid #ffb4ab;
   border-radius:16px; padding:12px 14px; font-size:14px;
   font-weight:600; line-height:1.7;

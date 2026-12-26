@@ -6,7 +6,17 @@
     "build": "node tools/build-standalone.js && node tools/build-release.js",
     "check-version": "python3 scripts/check_version.py",
     "test": "node tools/archive-test.js && node tools/auth-client-test.js && node tools/screenshot-transport-test.js && node tools/host-display-test.js && node tools/insurance-visibility-test.js && node tools/join-failure-test.js && node tools/annotation-shapes-test.js && node tools/agent-protocol-test.js && node --test \"auth-worker/test/*.test.js\"",
-    "update-version": "python3 scripts/update_version.py"
+    "update-version": "python3 scripts/update_version.py",
+    "lint": "for f in *.js tools/*.js auth-worker/src/*.js auth-worker/test/*.js skills/ghost-band-agent/scripts/*.mjs; do node --check \"$f\" || exit 1; done",
+    "e2e:host-participant": "node tools/host-participant-e2e.js",
+    "e2e:multi-participant": "node tools/multi-participant-e2e.js",
+    "e2e:abnormal": "node tools/abnormal-e2e.js",
+    "e2e:archive": "node tools/archive-e2e.js",
+    "e2e:layout-check": "node tools/layout-check.js",
+    "e2e:ui-audit": "node tools/ui-audit.js"
   },
-  "version": "0.6.22"
+  "version": "0.6.23",
+  "engines": {
+    "node": ">=22"
+  }
 }

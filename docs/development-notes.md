@@ -1,4 +1,4 @@
-> この文書は試作期（0.5.10まで）の開発記録です。現在の試し方はリポジトリ直下の README.md を参照してください。
+> この文書は試作期（0.5.10まで）の開発記録です。本文の手順・URL・設定方法は当時のもので、現在は使えません（特に secret の投入と旧URLへの再公開は行わないでください）。現在の試し方はリポジトリ直下の README.md、仕組みは docs/mechanism.md を参照してください。
 
 # Ghost-Band Prototype（Chrome版試作）
 
@@ -75,19 +75,7 @@ filled、副次はtonal、弱い操作はoutlinedとし、共有停止・注釈�
   secret未投入の拡張では、ホストページに
   「Pusher設定が未完了です」と表示され、受付は開始できません
 
-secretを入れる手順（新しい環境で用意する場合）:
-
-1. 試作フォルダの `pusher-config.js` を開く
-2. `"secret": "REPLACE_WITH_MEETING_POINTER_SECRET"` の
-   プレースホルダ部分だけを、専用Pusherアプリ `meeting-pointer` の
-   secretへ置き換える。appId、key、clusterは変更しない
-3. 試作フォルダで `node tools/build-standalone.js` を実行し、
-   単一ファイル版 `participant-standalone.html` を再生成する
-4. 再生成したファイルを、`masanori-satake.github.io` リポジトリの
-   `meeting-pointer/index.html` として置き直してpushし、
-   公開URLへ再公開する
-5. Chromeで拡張を再読み込みし、ホストページと参加者ページの
-   「Pusher設定が未完了です」が消えていることを確認する
+（secret投入と旧URL再公開の手順は、現在は無効なため削除しました。認証エンドポイント方式が現行です。）
 
 手順:
 

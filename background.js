@@ -2461,7 +2461,6 @@ function handleParticipantMessage(msg, port) {
         type: 'remote-leave', peerId: port.peerId,
       });
     }
-    try { port.postMessage({ type: 'leave-ack' }); } catch (e) {}
     broadcastState();
     return;
   }

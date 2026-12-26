@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>Ghost-Band - ネットワーク参加の受付（ホスト）</title>
+<title>Ghost-Band ホスト</title>
 <link rel="stylesheet" href="host.css">
 </head>
 <body>
@@ -28,7 +28,7 @@
 
 <section id="pusher-section">
   <h2>2. 招待</h2>
-  <p id="pusher-config-warning" class="pusher-config-warning" hidden role="alert">
+  <p id="signaling-config-warning" class="signaling-config-warning" hidden role="alert">
     接続設定が未完了です。<code>ghost-band-config.js</code> の
     公開設定（app key・cluster・認証サーバーURL）を確認してください。
   </p>
@@ -61,7 +61,7 @@
         <a href="https://masanori-satake.github.io/Ghost-Band/" target="_blank" rel="noopener">https://masanori-satake.github.io/Ghost-Band/</a>
         で、拡張のインストールは不要です</li>
       <li>コードだけを伝えた場合は、参加者ページ上部の
-        「ネットワーク接続」に6桁コードを入力してもらいます
+        「参加コードで接続」に6桁コードを入力してもらいます
         （6桁揃うと自動で接続が始まります）</li>
       <li>参加コードの有効期限は10分です。期限後は使えません。
         コードを知っていることが参加の資格で、ホストの承認操作はありません</li>

@@ -41,7 +41,6 @@ function parseArgs(argv) {
     else if (key === '--symbol') args.symbol = next();
     else if (key === '--sticky') args.sticky = next();
     else if (key === '--marker') args.marker = true;
-    else if (key === '--line') args.line = true;
     else if (key === '--quote') args.quote = next();
     else if (key === '--all') args.all = true;
     else if (key === '--occurrence') args.occurrence = Number(next());
@@ -141,7 +140,7 @@ function buildObjects(args) {
     if (!args.target) {
       throw new Error('--all には --target に語を指定してください');
     }
-    if (args.marker || args.line || args.sticky) {
+    if (args.marker || args.sticky) {
       throw new Error(
         '--all は記号（--symbol）で使ってください');
     }
@@ -167,7 +166,7 @@ function buildObjects(args) {
     // points at that word inside it; --target-occurrence picks
     // which occurrences (e.g. 1,3). Line/marker span the whole
     // quoted range instead, so they take no target.
-    if (args.target && (args.marker || args.line)) {
+    if (args.target && (args.marker)) {
       throw new Error(
         '--target は記号（--symbol）か付箋（--sticky）で' +
         '使ってください。線・マーカーは引用全体に引かれます');

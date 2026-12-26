@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const MPShapes = require('../shapes.js');
 const MPArchive = require('../archive.js');
+const MPAgentProtocol = require('../agent-protocol.js');
 
 // Canvas Path2D stand-in: records the SVG path string handed over.
 global.Path2D = class { constructor(d) { this.d = d; } };
@@ -80,6 +81,9 @@ check('symbol draws square even from a stretched box', () => {
 
 check('symbol kinds cover meeting meanings by shape alone', () => {
   const ids = MPShapes.SYMBOLS.map((s) => s.id);
+  // agent-protocol.js carries its own copy (agent-join does not load
+  // shapes.js); the two lists must stay identical.
+  assert.deepStrictEqual(MPAgentProtocol.SYMBOL_IDS, ids);
   assert.deepStrictEqual(ids, ['star', 'triangle', 'pin', 'check',
     'cross', 'question', 'exclaim', 'heart', 'circle', 'square',
     'arrow']);

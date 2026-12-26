@@ -95,9 +95,19 @@ function fakeChrome() {
       },
     },
   };
+  // Watchdog: if a regression stops the sequence mid-way, reject
+  // instead of leaving an unresolved promise that Node would
+  // silently exit past with code 0.
   const whenIdle = () => (concurrent === 0
     ? Promise.resolve()
-    : new Promise((resolve) => idleWaiters.push(resolve)));
+    : new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(
+        'context menu sequence did not finish')), 5000);
+      idleWaiters.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    }));
   return { chromeApi, items, stats, whenIdle };
 }
 

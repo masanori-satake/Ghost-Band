@@ -53,6 +53,30 @@ export class RegistryCore {
   ipRecord(ipKey, now) {
     let record = this.state.ips[ipKey];
     if (!record) {
+      // 状態は単一blobで保存されるため、IP記録が無制限に育つと
+      // 全操作の書き戻しが重くなり、保存上限にも届く。件数上限を
+      // 超えたら、ロック中でない古い記録から追い出す。
+      const keys = Object.keys(this.state.ips);
+      if (keys.length >= this.limits.maxIpRecords) {
+        // 期限内の制限履歴（作成24時間・成功1時間・失敗10分）を
+        // 持つ記録は追い出さない。候補が無ければ上限超過を許容し、
+        // 制限履歴を守る側に倒す。
+        const evictable = keys
+          .filter((key) => {
+            const r = this.state.ips[key];
+            return r.lockUntil <= now &&
+              !r.creations.some((at) => at > now - 24 * 60 * 60 * 1000) &&
+              !r.joinSuccesses.some((at) => at > now - 60 * 60 * 1000) &&
+              !r.failures.some(
+                (at) => at > now - this.limits.joinFailureWindowMs);
+          })
+          .sort((a, b) => this.state.ips[a].updatedAt -
+            this.state.ips[b].updatedAt);
+        for (const key of evictable.slice(
+          0, keys.length - this.limits.maxIpRecords + 1)) {
+          delete this.state.ips[key];
+        }
+      }
       record = {
         failures: [],
         lockUntil: 0,
@@ -158,7 +182,12 @@ export class RegistryCore {
   // 参加検証の前段ゲート。ロック中と成功回数上限だけ 429 にする。
   joinGate({ ipKey, now }) {
     this.prune(now);
-    const record = this.ipRecord(ipKey, now);
+    // 読み取りだけのゲートでは記録を作らない。形式不正な試行の
+    // たびに新規IP記録が増える経路を断つ（失敗記録は
+    // recordJoinFailure 側で作る）。
+    const record = this.state.ips[ipKey];
+    if (!record) return { ok: true };
+    record.updatedAt = now;
     if (record.lockUntil > now) {
       return { ok: false, reason: "locked", retryAfterMs: record.lockUntil - now };
     }
@@ -186,8 +215,10 @@ export class RegistryCore {
     if (record.failures.length < this.limits.joinFailuresPerIpWindow) {
       return { locked: false };
     }
-    // 24時間ロックが無ければ倍化レベルを戻す。
-    if (now - record.lastLockAt > 24 * 60 * 60 * 1000) record.lockLevel = 0;
+    // ロック終了から24時間ロックが無ければ倍化レベルを戻す。
+    // 開始時刻基準だと上限24時間のロック満了直後にリセットされ、
+    // 倍化が15分へ戻ってしまう。
+    if (now - record.lockUntil > 24 * 60 * 60 * 1000) record.lockLevel = 0;
     const lockMs = Math.min(
       this.limits.lockBaseMs * 2 ** record.lockLevel,
       this.limits.lockMaxMs,
@@ -202,7 +233,10 @@ export class RegistryCore {
   recordJoinSuccess({ ipKey, now }) {
     const record = this.ipRecord(ipKey, now);
     record.joinSuccesses.push(now);
-    record.failures = [];
+    // 失敗履歴は全消去せず直近2件だけ残す。全消去だと「誤入力
+    // 4回＋自分の会議へ成功」の繰り返しで単一IPから会議単位の
+    // 失敗上限（20回）を焼けてしまう。タイプミスの救済は残す。
+    record.failures = record.failures.slice(-2);
     return { ok: true };
   }
 

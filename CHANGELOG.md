@@ -7,6 +7,36 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-12-26
+
+### English
+
+- Post-review fixes for PR #5-#7 (merged before CodeRabbit
+  finished): the Pages deploy no longer filters by paths (a
+  generated-input file was already missing from the list) and
+  manual runs are main-only; screenshot transport now also caps
+  total pixels (2560x1440) so portrait shares stay bounded, and
+  frames without a CSS width fall back to the 1600px floor. Auth
+  worker: IP records are capped with oldest-first eviction, the
+  join gate no longer creates records, lock doubling no longer
+  resets right after a 24h lock, join success no longer clears
+  the whole failure history, reissue rounds are widened, and
+  unchanged Durable Object state is not written back. The auth
+  worker needs a redeploy for its part.
+
+### 日本語
+
+- CodeRabbit完了前にマージされたPR #5〜#7の事後レビュー修正。
+  Pagesデプロイはpathsで絞るのをやめ（生成入力の列挙漏れが
+  既に起きていた）、手動実行はmain限定にした。撮影送信は
+  総画素数（2560×1440）でも上限を効かせて縦長共有を抑え、
+  CSS幅不明のフレームは1600pxの下限へ戻す。認証ワーカーは
+  IP記録に件数上限と古い順の追い出しを入れ、参加ゲートで
+  記録を作らず、24時間ロック満了直後の倍化リセットと、参加
+  成功での失敗履歴の全消去をやめ、再発行の取り直し回数を
+  広げ、無変更のDurable Object状態を書き戻さない。認証
+  ワーカー分は再デプロイが必要。
+
 ## [0.6.13] - 2026-12-26
 
 ### English

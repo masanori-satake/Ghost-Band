@@ -8,21 +8,12 @@ name: 'Pagesデプロイ (Deploy Pages)'
 # 「GitHub Actions」になっていること。
 
 on:
+  # pathsで絞ると生成入力ファイルの追加時に列挙漏れが起き、参加者
+  # ページだけ旧版のまま残る（host-display.jsで実際に漏れた）。
+  # 生成は単一HTMLの組み立てのみで安価なため、mainへのpushでは
+  # 常に公開し直す。
   push:
     branches: [main]
-    paths:
-      - 'participant.html'
-      - 'participant.css'
-      - 'participant.js'
-      - 'participant-identity.js'
-      - 'material-icons.js'
-      - 'shapes.js'
-      - 'archive.js'
-      - 'webrtc.js'
-      - 'pusher-signaling.js'
-      - 'ghost-band-config.js'
-      - 'tools/build-standalone.js'
-      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +27,8 @@ concurrency:
 
 jobs:
   deploy:
+    # 手動実行で作業ブランチを選んでも本番Pagesを上書きしない。
+    if: github.ref == 'refs/heads/main'
     name: '参加者ページをGitHub Pagesへデプロイ (Deploy Participant Page)'
     runs-on: ubuntu-latest
     timeout-minutes: 10

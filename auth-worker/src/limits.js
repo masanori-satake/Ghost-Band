@@ -16,4 +16,5 @@ export const LIMITS = Object.freeze({
   creationsPerIpPerDay: 20, // 会議作成 IP単位 20件/日
   maxBodyBytes: 4 * 1024, // リクエスト本文 4KB
   ipRecordRetentionMs: 7 * 24 * 60 * 60 * 1000, // IPカウンタ保持 7日まで
+  maxIpRecords: 5000, // IP記録の件数上限（超過分は古い順に追い出す）
 });

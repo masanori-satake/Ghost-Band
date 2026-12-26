@@ -38,6 +38,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
 - 拡張の動作が変わる変更では版を上げる。
 - 単体テストは `npm test`。E2Eは `tools/`（puppeteer-coreと
   拡張を読み込めるChromiumが必要。各ファイル冒頭を参照）。
-- 参加者ページに影響する変更では
-  `node tools/build-standalone.js` で再生成し、公開URL側も
-  再公開して確認する（手順は `docs/development-notes.md`）。
+- 参加者ページは main へのマージで `deploy-pages.yml` が単一HTMLを
+  生成して自動公開する。マージ後に公開URLで反映を確認する。
+  手動で出し直す場合は同ワークフローの workflow_dispatch（main
+  限定）。旧URL側へ手で置き直す手順は移行前のもので、使わない。

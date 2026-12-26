@@ -134,7 +134,9 @@ export class AuthService {
     const codeExpiresAt = now + this.limits.codeTtlMs;
     // 同時再発行では世代番号の古い適用が会議DOに拒否される。
     // その場合は新しいコードで取り直し、索引と会議側を一致させる。
-    for (let round = 0; round < 5; round += 1) {
+    // 同時再発行の件数より十分大きく取る。枯渇すると実際は
+    // 即再試行で通る状態なのに429を返してしまうため。
+    for (let round = 0; round < 50; round += 1) {
       let code = null;
       let reissueSeq = null;
       for (let attempt = 0; attempt < 20 && code === null; attempt += 1) {

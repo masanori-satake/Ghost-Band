@@ -25,7 +25,7 @@ Thumbs.db
 # Legacy local Pusher settings (held the real secret before the
 # auth-endpoint migration) and the generated participant page.
 /pusher-config.js
-/participant-standalone.html
+/src/participant/participant-standalone.html
 
 # Cloudflare Workers local secrets and state (auth-worker)
 auth-worker/.dev.vars

@@ -6,20 +6,20 @@
 // Alt+Shift+M, context menu, popup, host-page list) ever become shared
 // pages: navigating inside a shared tab (Loop's page list) to another
 // page does not add that page, and its title/screen are never sent. Remote participants join over WebRTC data channels held by
-// the host page (host.html); here they are relayed like local participants.
+// the host page (src/host/host.html); here they are relayed like local participants.
 'use strict';
 
 // Participant color assignment rules (palette, overflow colors).
-importScripts('participant-identity.js');
+importScripts('../lib/participant-identity.js');
 // Host display judgement (which shared page is being presented).
-importScripts('host-display.js');
+importScripts('../lib/host-display.js');
 // Shared shape constants, incl. the subtraction alpha rules.
-importScripts('shapes.js');
+importScripts('../lib/shapes.js');
 // Save-file (archive) conversion and validation, shared with the
 // host / participant pages.
-importScripts('archive.js');
+importScripts('../lib/archive.js');
 // Agent participation rules (setting default, page-info caps).
-importScripts('agent-protocol.js');
+importScripts('../lib/agent-protocol.js');
 
 const state = {
   sharing: false,
@@ -1920,8 +1920,8 @@ async function injectOverlay(tabId) {
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
-      files: ['material-icons.js', 'shapes.js',
-        'agent-protocol.js', 'content.js'],
+      files: ['src/lib/material-icons.js', 'src/lib/shapes.js',
+        'src/lib/agent-protocol.js', 'src/content/content.js'],
     });
   } catch (e) {
     // Not injectable (chrome://, Web Store, ...). The page stays registered
@@ -2774,7 +2774,7 @@ function handleHostMessage(msg, tabId) {
     } else {
       pendingInviteTabIds.add(tabId);
       chrome.tabs.create({
-        url: chrome.runtime.getURL('host.html'),
+        url: chrome.runtime.getURL('src/host/host.html'),
         active: false,
       }).catch(() => {
         pendingInviteTabIds.delete(tabId);
@@ -3536,7 +3536,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // Reuse an open reception page instead of stacking another:
         // several host pages are handled, but one is the meeting's
         // single reception desk and extra copies only confuse.
-        const hostUrl = chrome.runtime.getURL('host.html');
+        const hostUrl = chrome.runtime.getURL('src/host/host.html');
         const existing = (await chrome.tabs.query({ url: hostUrl }))[0];
         if (existing) {
           await chrome.tabs.update(existing.id, { active: true });
@@ -3547,7 +3547,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
         sendResponse({ ok: true });
       } else if (msg.type === 'open-participant') {
-        await chrome.tabs.create({ url: chrome.runtime.getURL('participant.html') });
+        await chrome.tabs.create({ url: chrome.runtime.getURL('src/participant/participant.html') });
         sendResponse({ ok: true });
       } else {
         sendResponse({ ok: false, error: 'unknown message' });

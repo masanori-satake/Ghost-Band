@@ -4,7 +4,7 @@
 'use strict';
 const assert = require('assert');
 const { transportWidth, transportSize, MAX_TRANSPORT_PIXELS } =
-  require('../screenshot-transport.js');
+  require('../src/lib/screenshot-transport.js');
 
 let passed = 0;
 function check(name, actual, expected) {

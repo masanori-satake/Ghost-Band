@@ -10,7 +10,14 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
 
 - リポジトリのルートが拡張のルート（`manifest.json` はルート）。
   cloneしてそのまま「パッケージ化されていない拡張機能」として
-  読み込める形を保つ。`projects/app` 構成へ寄せない。
+  読み込める形を保つ。`projects/app` 構成へ寄せない代わりに、
+  内側はSolo系Chrome拡張の `projects/app/src` に揃える:
+  拡張コードは `src/` 配下（`background/`・`content/`・
+  `host/`（受付画面）・`participant/`（参加者ページ）・
+  `popup/`・`lib/`（共通））、アイコンは `icons/`。
+  トップに残すのは `manifest.json`・`icons/` と、プロジェクト
+  ファイル（README・CHANGELOG・LICENSE・package.json・設定類）と
+  `docs/`・`scripts/`・`tools/`・`auth-worker/`・`skills/` のみ。
 - 仕組み資料は `docs/mechanism.md`（図はMermaidのみ。PNGは
   二重管理になるため持たない）。試作期の開発記録
   （development-notes）は2026-12-26に削除済み。現仕様として
@@ -18,7 +25,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
 - 認証エンドポイントは `auth-worker/`（Cloudflare Workers +
   Durable Objects、設計書は `docs/auth-endpoint-design.md`）。
   クライアント切替済み（0.6.0）: secretはエンドポイント側だけにあり、
-  クライアントは公開設定 `ghost-band-config.js` のみを持つ。
+  クライアントは公開設定 `src/lib/ghost-band-config.js` のみを持つ。
 - 参加者ページの公開URLは
   <https://masanori-satake.github.io/Ghost-Band/>
   （このリポジトリのGitHub Pages。単一HTMLを生成して
@@ -34,7 +41,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
 - アイコンは付箋＋指差し点。シリーズ色を借りない独立意匠
   （インディゴ地・生成りの付箋・コーラルの点）。マスターは
   `icons/icon.svg`。
-- ボタンアイコンはMaterial Symbolsを `material-icons.js` に
+- ボタンアイコンはMaterial Symbolsを `src/lib/material-icons.js` に
   埋め込み、単一HTMLでもオフライン表示できる形を保つ。
   意味はツールチップと読み上げ名で届ける。
 - 説明は常時表示せずツールチップ／ⓘ／折りたたみへ。状態と
@@ -44,10 +51,10 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
 
 ## secret
 
-- クライアントにsecretは無い。公開設定は `ghost-band-config.js`
+- クライアントにsecretは無い。公開設定は `src/lib/ghost-band-config.js`
   （app key・cluster・エンドポイントURL・参加者ページURL）で、
   追跡してよい。旧 `pusher-config.js` と生成物
-  `participant-standalone.html` はgitignore対象のまま。
+  `src/participant/participant-standalone.html` はgitignore対象のまま。
 - secret実値をコミット・出力・記録しない。
   `scripts/check_no_secret.py` が混入を検査する。
   `auth-worker/.dev.vars` も追跡禁止（見本は `.dev.vars.example`）。

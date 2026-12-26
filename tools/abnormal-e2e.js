@@ -47,13 +47,13 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('extension loaded', !!extId);
 
     const host = await browser.newPage();
-    await host.goto(`chrome-extension://${extId}/host.html`,
+    await host.goto(`chrome-extension://${extId}/src/host/host.html`,
       { waitUntil: 'load' });
     await sleep(600);
     const part = await browser.newPage();
     await part.setViewport({ width: 1400, height: 1200 });
     await part.goto(
-      `chrome-extension://${extId}/participant.html?disconnectGraceMs=1500`,
+      `chrome-extension://${extId}/src/participant/participant.html?disconnectGraceMs=1500`,
       { waitUntil: 'load' });
     await sleep(800);
     const gateVisible = await part.evaluate(() =>
@@ -233,7 +233,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       JSON.stringify({ sharing: st.sharing, remote: st.remote,
         join: st.joinAcceptance }));
     const host2 = await browser.newPage();
-    await host2.goto(`chrome-extension://${extId}/host.html`,
+    await host2.goto(`chrome-extension://${extId}/src/host/host.html`,
       { waitUntil: 'load' });
     await sleep(700);
     st = await getState(host2);

@@ -68,7 +68,7 @@ async function waitFor(label, fn, timeoutMs) {
     const targetA = await browser.newPage();
     await targetA.goto(urlA, { waitUntil: 'load' });
     const host = await browser.newPage();
-    await host.goto(`chrome-extension://${extId}/host.html`,
+    await host.goto(`chrome-extension://${extId}/src/host/host.html`,
       { waitUntil: 'load' });
     await sleep(700);
 
@@ -183,7 +183,7 @@ async function waitFor(label, fn, timeoutMs) {
           return origSet.call(this, key, value);
         };
       }, ownerId, name);
-      await page.goto(`chrome-extension://${extId}/participant.html`,
+      await page.goto(`chrome-extension://${extId}/src/participant/participant.html`,
         { waitUntil: 'load' });
       await waitFor('name gate ' + name, () => page.evaluate(() =>
         !document.getElementById('name-gate').hidden &&

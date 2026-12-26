@@ -76,7 +76,7 @@ async function waitFor(label, fn, timeoutMs) {
     const target = await browser.newPage();
     await target.goto(urlA, { waitUntil: 'load' });
     const host = await browser.newPage();
-    await host.goto(`chrome-extension://${extId}/host.html`,
+    await host.goto(`chrome-extension://${extId}/src/host/host.html`,
       { waitUntil: 'load' });
     await sleep(700);
     const bg = (msg) => host.evaluate(
@@ -113,7 +113,7 @@ async function waitFor(label, fn, timeoutMs) {
         return origSet.call(this, key, value);
       };
     });
-    await part.goto(`chrome-extension://${extId}/participant.html`,
+    await part.goto(`chrome-extension://${extId}/src/participant/participant.html`,
       { waitUntil: 'load' });
     await waitFor('name gate', () => part.evaluate(() =>
       !document.getElementById('name-gate').hidden &&

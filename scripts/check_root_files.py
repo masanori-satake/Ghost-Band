@@ -2,9 +2,10 @@
 """Root allowlist check.
 
 The repository root is the Chrome extension root (manifest.json at the
-top) so a clone can be loaded as an unpacked extension as-is; the
-extension's own files therefore live in the root alongside the usual
-project files.
+top) so a clone can be loaded as an unpacked extension as-is. The
+extension code lives under src/ (background/content/host/participant/
+popup/lib, mirroring the Solo Chrome extensions' projects/app/src
+layout); only manifest.json and icons/ stay at the top.
 """
 
 import os
@@ -32,34 +33,12 @@ ALLOWED_ROOT_ITEMS = {
     "node_modules",
     "releases",  # build output (release zip), git-ignored
     ".agents", ".vscode", "dist", "build", "_site",  # local/generated
-    # extension files (root = extension root)
+    # extension files (root = extension root; code under src/)
     "manifest.json",
     "icons",
-    "agent-protocol.js",
-    "archive.js",
-    "background.js",
-    "content.js",
-    "host.css",
-    "host-display.js",
-    "host.html",
-    "host.js",
-    "launcher.js",
-    "material-icons.js",
-    "participant-identity.js",
-    "participant.css",
-    "participant.html",
-    "participant.js",
-    "popup.css",
-    "popup.html",
-    "popup.js",
-    "ghost-band-config.js",
-    "pusher-signaling.js",
-    "screenshot-transport.js",
-    "shapes.js",
-    "webrtc.js",
+    "src",
     # git-ignored local files that may exist in a working copy
     "pusher-config.js",
-    "participant-standalone.html",
 }
 
 

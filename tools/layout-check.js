@@ -53,13 +53,13 @@ function stable(name, a, b, ids) {
     await target.goto(pageUrl, { waitUntil: 'load' });
     const host = await browser.newPage();
     await host.setViewport({ width: 1280, height: 900 });
-    await host.goto(`chrome-extension://${extId}/host.html`, { waitUntil: 'load' });
+    await host.goto(`chrome-extension://${extId}/src/host/host.html`, { waitUntil: 'load' });
     const popup = await browser.newPage();
     await popup.setViewport({ width: 332, height: 900 });
-    await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'load' });
+    await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`, { waitUntil: 'load' });
     const part = await browser.newPage();
     await part.setViewport({ width: 1400, height: 1000 });
-    await part.goto(`chrome-extension://${extId}/participant.html`, { waitUntil: 'load' });
+    await part.goto(`chrome-extension://${extId}/src/participant/participant.html`, { waitUntil: 'load' });
     await sleep(1200);
     if (await part.evaluate(() => !document.getElementById('name-gate').hidden)) {
       await part.click('#name-gate-button'); await sleep(600);

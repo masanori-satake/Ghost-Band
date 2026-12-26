@@ -88,7 +88,7 @@ function byId(m, id) { return m.buttons.find(b => b.id === id); }
     // Host page (idle: nothing shared yet)
     const host = await browser.newPage();
     await host.setViewport({ width: 1280, height: 900 });
-    await host.goto(`chrome-extension://${extId}/host.html`, { waitUntil: 'load' });
+    await host.goto(`chrome-extension://${extId}/src/host/host.html`, { waitUntil: 'load' });
     await sleep(900);
     out.hostIdle = await host.evaluate(METRICS);
     out.flowChecks = await host.evaluate(() => ({
@@ -105,7 +105,7 @@ function byId(m, id) { return m.buttons.find(b => b.id === id); }
     // Popup as a page at popup width
     const popup = await browser.newPage();
     await popup.setViewport({ width: 332, height: 900 });
-    await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'load' });
+    await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`, { waitUntil: 'load' });
     await sleep(700);
     out.popup = await popup.evaluate(METRICS);
     await popup.screenshot({ path: path.join(outDir, label + '-popup.png') });
@@ -113,7 +113,7 @@ function byId(m, id) { return m.buttons.find(b => b.id === id); }
     // Participant page (unconnected)
     const part = await browser.newPage();
     await part.setViewport({ width: 1400, height: 1000 });
-    await part.goto(`chrome-extension://${extId}/participant.html`, { waitUntil: 'load' });
+    await part.goto(`chrome-extension://${extId}/src/participant/participant.html`, { waitUntil: 'load' });
     await sleep(900);
     out.participant = await part.evaluate(METRICS);
     await part.screenshot({ path: path.join(outDir, label + '-participant.png') });

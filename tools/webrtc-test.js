@@ -4,7 +4,7 @@
 const assert = require('assert');
 
 global.window = globalThis;
-require('../webrtc.js');
+require('../src/lib/webrtc.js');
 const { encodeCode, decodeCode } = globalThis.MPWebRTC;
 
 let passed = 0;

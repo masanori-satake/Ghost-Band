@@ -4,9 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - '*.js'
-      - '*.html'
-      - '*.css'
+      - 'src/**'
       - 'manifest.json'
       - 'icons/**'
 

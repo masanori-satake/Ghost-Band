@@ -22,7 +22,7 @@ const repoRoot = resolve(here, '..', '..', '..');
 globalThis.window = globalThis;
 for (const name of ['ghost-band-config.js', 'agent-protocol.js',
     'pusher-signaling.js']) {
-  const code = readFileSync(join(repoRoot, name), 'utf8');
+  const code = readFileSync(join(repoRoot, 'src', 'lib', name), 'utf8');
   // eslint-disable-next-line no-eval
   (0, eval)(code);
 }

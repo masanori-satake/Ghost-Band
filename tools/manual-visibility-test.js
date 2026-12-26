@@ -20,10 +20,10 @@ function check(name, condition, detail) {
   }
 }
 
-const participantHtml = read('participant.html');
-const participantJs = read('participant.js');
-const hostHtml = read('host.html');
-const hostJs = read('host.js');
+const participantHtml = read('src/participant/participant.html');
+const participantJs = read('src/participant/participant.js');
+const hostHtml = read('src/host/host.html');
+const hostJs = read('src/host/host.js');
 
 check('participant hand-off panel starts hidden',
   /<details id="manual-connect-panel" hidden>/.test(participantHtml));

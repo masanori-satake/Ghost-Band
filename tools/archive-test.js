@@ -2,7 +2,7 @@
 // Run: node tools/archive-test.js
 'use strict';
 const assert = require('assert');
-const MPArchive = require('../archive.js');
+const MPArchive = require('../src/lib/archive.js');
 // Canvas Path2D stand-in for symbol glyph drawing.
 global.Path2D = class { constructor(d) { this.d = d; } };
 
@@ -123,7 +123,7 @@ check('record HTML print variant auto-prints with print CSS', () => {
 // shapes.js: resolved fade must survive every shape branch (the
 // 2026-12-23 bug reset globalAlpha to 1 before stroking), and the
 // 解決済み / 前回以前 tags must be drawn.
-require('../shapes.js');
+require('../src/lib/shapes.js');
 function fakeCtx() {
   const calls = [];
   const ctx = {
@@ -216,7 +216,7 @@ check('owner label is not clamped to canvas top when scrolled out', () => {
 });
 check('standalone download gets public settings, no secret involved', () => {
   globalThis.window = globalThis;
-  require('../pusher-signaling.js');
+  require('../src/lib/pusher-signaling.js');
   const sig = globalThis.MPPusherSignaling;
   const html = '<script>window.GHOST_BAND_CONFIG = {\n' +
     '  "pusherKey": "old-key"\n};</script>';

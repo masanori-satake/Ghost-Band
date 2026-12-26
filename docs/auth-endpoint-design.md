@@ -45,7 +45,7 @@ secret を持つ者は誰でも任意のプライベートチャネルへ購読�
 
 ## 2. 移行前方式の棚卸し（0.5.10時点）
 
-実コード（`pusher-signaling.js`、`host.js`、`participant.js`、0.5.10）で確認した。
+実コード（`src/lib/pusher-signaling.js`、`src/host/host.js`、`src/participant/participant.js`、0.5.10）で確認した。
 
 ### 2.1 参加コードとチャネル名
 
@@ -390,7 +390,7 @@ sequenceDiagram
 ### 7.1 設定ファイルの最終形
 
 `pusher-config.js` は秘密を含まない設定に置き換える。
-名前も実態に合わせて `ghost-band-config.js` 等へ変えるかは実装時に決める。
+名前も実態に合わせて `src/lib/ghost-band-config.js` 等へ変えるかは実装時に決める。
 
 ```js
 window.GHOST_BAND_CONFIG = {
@@ -533,7 +533,7 @@ window.GHOST_BAND_CONFIG = {
 
 ## 12. 実装メモ（2026-12-25、クライアント切替 0.6.0）
 
-- 設定は `ghost-band-config.js`（公開情報のみ、追跡可）。
+- 設定は `src/lib/ghost-band-config.js`（公開情報のみ、追跡可）。
   `pusher-config.js` / `pusher-config.example.js` は廃止。
 - ホストは受付開始で `POST /v1/meetings`、再発行・受付終了・
   会議終了で対応APIを呼ぶ。会議終了時のclose失敗は会議終了を止めない。

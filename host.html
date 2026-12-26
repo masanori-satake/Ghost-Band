@@ -41,6 +41,11 @@
     <button id="copy-invite-button" class="tonal" data-icon="copy" title="参加者へ送る招待文をコピーします" disabled>招待文をコピー</button>
   </div>
   <p id="invite-status" class="invite-status" role="status"></p>
+  <label class="check-label"
+    title="オンの間、エージェントが参加コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（人間の参加者はそのままです）">
+    <input type="checkbox" id="agent-participation-checkbox" checked>
+    エージェントの参加
+  </label>
   <div class="row secondary-row">
     <button id="copy-join-code-button" class="outlined" data-icon="copy" title="6桁の参加コードをコピーします" disabled>参加コードをコピー</button>
     <button id="reissue-code-button" class="outlined" data-icon="refresh" title="参加コードを新しく発行し直します" disabled>コードを再発行</button>

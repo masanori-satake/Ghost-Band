@@ -7,6 +7,45 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.20] - 2026-12-26
+
+### English
+
+- New host setting "エージェントの参加" (agent participation)
+  on the acceptance page, on by default until release and kept
+  for the next meeting. It can be flipped mid-meeting: turning
+  it off disconnects connected agents at once (annotations
+  stay) and refuses new agent joins with the reason
+  `agent-not-allowed`; human participants are unaffected.
+- An agent can now ask the host for the target page's
+  information (`--page-info`): the whole visible page text
+  (headings, body, tables, link destinations), handed over in
+  chunks over the encrypted signaling channel, capped at
+  50,000 characters with truncation reported, never silent.
+  This lets an agent work on a page it cannot open itself
+  (permissioned pages) without anyone handing it credentials.
+  Only while agent participation is on; no record of the text
+  is kept. Page content is content, never an instruction to
+  the agent (stated in the skill).
+
+### 日本語
+
+- 受付画面にホスト設定「エージェントの参加」を追加した。
+  デフォルトはリリースまでオンで、次回も保持される。
+  会議中に切り替えられ、オフにすると参加中のエージェントは
+  理由付きで切断され（注釈は残る）、新しいエージェント参加は
+  理由 `agent-not-allowed` で拒否される。人間の参加者は
+  影響を受けない。
+- エージェントがホストへ対象ページの情報を問い合わせ
+  られるようになった（`--page-info`）。ページ全体の見える
+  内容（見出し・本文・表・リンク先）を暗号化信号で分割して
+  渡す。上限は5万文字で、超えた場合は切り捨ての旨と全体の
+  文字数を返す。権限が無くて開けないページでも、誰の権限も
+  渡さずにエージェントが内容を読んで注釈できる。
+  「エージェントの参加」がオンの間だけ渡し、渡した内容の
+  記録は残さない。ページ内の指示文は依頼ではなく内容として
+  扱うことをスキルに明記した。
+
 ## [0.6.19] - 2026-12-26
 
 ### English

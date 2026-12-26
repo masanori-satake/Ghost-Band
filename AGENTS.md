@@ -38,7 +38,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
   明るい面、参加者ページは共有画面を見やすくする暗い面。
   主アクションはfilled、副次はtonal、弱い操作はoutlined。
   取り消せない操作はエラー色outlinedで主アクションから離す。
-- アイコンはバンドのロゴマーク（Gの開いたところに大きな音符）。
+- アイコンはバンドのロゴマーク（大文字Gと小文字bの合字）。
   シリーズ色を借りない独立意匠（黄地・黒の記号）。マスターは
   `icons/icon.svg`。
 - ボタンアイコンはMaterial Symbolsを `src/lib/material-icons.js` に

@@ -7,6 +7,22 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.28] - 2026-12-26
+
+### English
+
+- Replaced the extension icon with a Gb ligature logo mark:
+  an uppercase G and a lowercase b fused into a single glyph,
+  on a yellow ground. The previous G-and-note mark was hard to
+  read at toolbar size; the ligature stays readable at 16px.
+
+### Japanese
+
+- 拡張アイコンをGb合字のロゴマークへ差し替えました。大文字Gと
+  小文字bを一つの合字にした形で、黄地に黒の記号です。前の
+  Gと音符の形はツールバーの小さい表示で分かりづらかったため、
+  16pxでもGbと読める形にしました。
+
 ## [0.6.27] - 2026-12-26
 
 ### English

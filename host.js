@@ -2119,6 +2119,17 @@
         }
         continue;
       }
+      // Same request still searching: do not start a second
+      // search. It would reserve fewer ids than the first batch
+      // and could derive an id that overwrites a sibling, leaving
+      // the first expansion as a duplicate. The in-flight search
+      // replies; if that ack is lost, the next retry replays the
+      // cached expansion above.
+      if (!peer.agentQuoteInFlight) {
+        peer.agentQuoteInFlight = new Set();
+      }
+      if (peer.agentQuoteInFlight.has(request.id)) continue;
+      peer.agentQuoteInFlight.add(request.id);
       chrome.runtime.sendMessage({
         type: 'find-quote',
         pageId: request.pageId, quote: request.quote,
@@ -2217,6 +2228,8 @@
           event: 'quote-not-found', id: request.id,
           reason: 'page-unavailable',
         }, matchedCode);
+      }).finally(() => {
+        peer.agentQuoteInFlight.delete(request.id);
       });
     }
     const objects = window.MPAgentProtocol.sanitizeAgentObjects(

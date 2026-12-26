@@ -513,6 +513,8 @@ async function main() {
     const host = fs.readFileSync(
       path.join(__dirname, '..', 'host.js'), 'utf8');
     assert.ok(host.includes('peer.agentAnchored'));
+    assert.ok(host.includes('peer.agentQuoteInFlight'),
+      'in-flight quote search is not duplicated by a retry');
     const bg = fs.readFileSync(
       path.join(__dirname, '..', 'background.js'), 'utf8');
     assert.ok(bg.includes('identical re-send'));

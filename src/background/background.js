@@ -20,6 +20,8 @@ importScripts('../lib/shapes.js');
 importScripts('../lib/archive.js');
 // Agent participation rules (setting default, page-info caps).
 importScripts('../lib/agent-protocol.js');
+// Serialized context-menu creation (duplicate-id guard).
+importScripts('../lib/context-menu.js');
 
 const state = {
   sharing: false,
@@ -3457,16 +3459,17 @@ async function listShareableTabs() {
       Number(b.active) - Number(a.active));
 }
 
-function ensureContextMenu() {
-  if (!chrome.contextMenus) return;
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: 'meeting-pointer-toggle-sharing',
-      title: 'Ghost-Band: このタブの共有開始／停止',
-      contexts: ['page'],
-    });
+// The triggers below (top level, onInstalled, onStartup) can fire
+// together; the ensurer serializes removeAll -> create so the same
+// id is never created twice (unchecked duplicate-id lastError,
+// 2026-12-27). See src/lib/context-menu.js.
+const ensureContextMenu = MPContextMenu.createContextMenuEnsurer(
+  chrome,
+  {
+    id: 'meeting-pointer-toggle-sharing',
+    title: 'Ghost-Band: このタブの共有開始／停止',
+    contexts: ['page'],
   });
-}
 if (chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(ensureContextMenu);
 }

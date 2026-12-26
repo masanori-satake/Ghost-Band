@@ -1721,7 +1721,7 @@
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = 'src/participant/participant-standalone.html';
+    link.download = 'participant-standalone.html';
     document.body.appendChild(link);
     link.click();
     link.remove();

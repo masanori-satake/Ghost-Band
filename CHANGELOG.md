@@ -23,6 +23,9 @@ All notable changes to Ghost-Band are documented here.
   (session info) on the host and participant screens — it shows
   connection/capture state, not troubleshooting steps — and
   moved it below "参加者の手順" in the invite section.
+- Put the three invite copy buttons (link, invite text, code)
+  in one row with the same style, since all three copy invite
+  information.
 
 ### Japanese
 
@@ -38,6 +41,9 @@ All notable changes to Ghost-Band are documented here.
   改めました（中身は接続・画面取り込みの状態表示で、
   トラブルシュートの手順ではありません）。セッション画面の
   招待の節では「参加者の手順」の下へ移しました。
+- 招待リンク・招待文・招待コードの3つのコピーボタンを、
+  いずれも招待するための情報をコピーするものとして、同じ
+  見た目で横並びに揃えました。
 
 ## [0.6.30] - 2026-12-27
 

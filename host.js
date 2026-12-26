@@ -2145,7 +2145,11 @@
           return;
         }
         const anchored = protocol.quoteObjectsFromMatch(
-          request, match, identity);
+          request, match, identity, {
+            reservedIds: rawObjects
+              .map((raw) => raw && String(raw.id || ''))
+              .filter(Boolean),
+          });
         if (anchored.error === 'target-not-found') {
           reply('quote-target-not-found', {
             reason: 'target-occurrence-out-of-range',
@@ -2165,7 +2169,8 @@
           return;
         }
         if (anchored.objects.length > 1 ||
-            anchored.objects[0].id !== request.id) {
+            anchored.objects[0].id !== request.id ||
+            anchored.partial) {
           reply('quote-anchored', {
             objectIds: anchored.objects.map((o) => o.id),
             ...(anchored.partial ? { partial: true } : {}),

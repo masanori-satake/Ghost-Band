@@ -201,9 +201,50 @@
 
   // Id for the n-th object a request expands to. A single object
   // keeps the request id, so the common case is unchanged.
-  function derivedId(id, index, total) {
+  // Derived ids avoid every id reserved by the same batch, so an
+  // expansion can never collide with another request's id and
+  // overwrite its outcome.
+  function derivedId(id, index, total, reserved) {
     if (total <= 1) return id;
-    return id.slice(0, 76) + '-' + (index + 1);
+    let candidate = id.slice(0, 74) + '-x' + (index + 1);
+    let salt = 2;
+    while (reserved && reserved.has(candidate)) {
+      candidate = id.slice(0, 72) + '-x' + (index + 1) +
+        '-' + salt++;
+    }
+    if (reserved) reserved.add(candidate);
+    return candidate;
+  }
+
+  // Merge rects that lie on the same visual line. A range over
+  // inline elements returns both the element box and its text
+  // fragments, which overlap; without merging, a line/marker
+  // would be drawn several times over the same line. Rects on
+  // one line but far apart horizontally (columns) stay apart.
+  function mergeRectsByLine(rects) {
+    const sorted = [...rects].sort(
+      (a, b) => (a.y - b.y) || (a.x - b.x));
+    const merged = [];
+    for (const rect of sorted) {
+      const last = merged[merged.length - 1];
+      const sameLine = last &&
+        rect.y < last.y + last.h * 0.5 &&
+        last.y < rect.y + rect.h * 0.5;
+      const near = last &&
+        rect.x <= last.x + last.w + 0.02 &&
+        last.x <= rect.x + rect.w + 0.02;
+      if (sameLine && near) {
+        const right = Math.max(last.x + last.w, rect.x + rect.w);
+        const bottom = Math.max(last.y + last.h, rect.y + rect.h);
+        last.x = Math.min(last.x, rect.x);
+        last.y = Math.min(last.y, rect.y);
+        last.w = right - last.x;
+        last.h = bottom - last.y;
+      } else {
+        merged.push({ ...rect });
+      }
+    }
+    return merged;
   }
 
   function rectInView(rect) {
@@ -225,7 +266,10 @@
   //     off-screen segment would land in the wrong place).
   // Ambiguity is never guessed: the caller has already settled
   // which quote match this is.
-  function quoteObjectsFromMatch(request, match, identity) {
+  function quoteObjectsFromMatch(request, match, identity,
+      options) {
+    const reserved = options && options.reservedIds
+      ? new Set(options.reservedIds) : null;
     const rects = (Array.isArray(match.rects) && match.rects.length
       ? match.rects : [match]).filter(
         (r) => r && r.w > 0 && r.h > 0);
@@ -247,7 +291,8 @@
             targetCount: targets.length,
             targetOccurrence: picked[i] };
         }
-        const id = derivedId(request.id, i, picked.length);
+        const id = derivedId(
+          request.id, i, picked.length, reserved);
         if (request.type === 'symbol') {
           const size = 0.05;
           // Centre the symbol on the target word itself.
@@ -272,12 +317,14 @@
       // Span the whole quoted range: one object per visual line,
       // so a wrapped quote is underlined/highlighted line by line
       // instead of one line across the bounding box.
-      const visible = rects.filter(rectInView);
+      const lines = mergeRectsByLine(rects);
+      const visible = lines.filter(rectInView);
       if (!visible.length) {
         return { objects: [], error: 'not-in-view' };
       }
       const objects = visible.map((rect, i) => {
-        const id = derivedId(request.id, i, visible.length);
+        const id = derivedId(
+          request.id, i, visible.length, reserved);
         if (request.type === 'line') {
           return sanitizeAgentObject({
             ...base, id, x: rect.x,
@@ -292,7 +339,7 @@
         }, identity);
       }).filter(Boolean);
       return { objects, error: null,
-        partial: visible.length < rects.length };
+        partial: visible.length < lines.length };
     }
     const rect = rects.find(rectInView);
     if (!rect) return { objects: [], error: 'not-in-view' };
@@ -440,6 +487,7 @@
     findQuoteOccurrences,
     sanitizeQuoteRequest,
     quoteObjectsFromMatch,
+    mergeRectsByLine,
     quoteObjectFromRect,
     OBJECT_TYPES,
     SYMBOL_IDS,

@@ -44,10 +44,19 @@ function parseArgs(argv) {
     else if (key === '--line') args.line = true;
     else if (key === '--quote') args.quote = next();
     else if (key === '--occurrence') args.occurrence = Number(next());
-    else if (key === '--target') args.target = next();
-    else if (key === '--target-occurrence') {
+    else if (key === '--target') {
+      args.target = next();
+      if (args.target == null) {
+        throw new Error('--target に指したい語を指定してください');
+      }
+    } else if (key === '--target-occurrence') {
       // One or several, comma-separated: 1 or 1,3.
-      args.targetOccurrences = String(next()).split(',')
+      const value = next();
+      if (value == null) {
+        throw new Error(
+          '--target-occurrence に何番目かを指定してください');
+      }
+      args.targetOccurrences = String(value).split(',')
         .map((n) => Number(n.trim()));
     }
     else if (key === '--x') args.x = Number(next());
@@ -111,6 +120,10 @@ function buildObjects(args) {
   }
   if (args.target && !args.quote) {
     throw new Error('--target は --quote と一緒に指定してください');
+  }
+  if (args.targetOccurrences && !args.target) {
+    throw new Error(
+      '--target-occurrence は --target と一緒に指定してください');
   }
   if (args.quote) {
     // Quote anchoring: the host searches the target page for this
@@ -344,6 +357,11 @@ async function main() {
         targetOccurrences: o.targetOccurrences || undefined,
         result: outcomeOf(o),
         objectIds: expansions.get(o.id) || undefined,
+        objectResults: expansions.has(o.id)
+          ? expansions.get(o.id).map((id) => ({
+            id, result: results.get(id),
+          }))
+          : undefined,
         ...(details.get(o.id) || {}),
         candidates: candidates.get(o.id) || undefined,
       })),

@@ -260,11 +260,11 @@ async function main() {
     assert.equal(anchored.objects.length, 2);
     // 1st and 3rd occurrence, centred on the word, not the quote
     // start; ids are derived per object.
-    assert.equal(anchored.objects[0].id, 'o-t-1');
+    assert.equal(anchored.objects[0].id, 'o-t-x1');
     assert.ok(Math.abs(
       anchored.objects[0].x + anchored.objects[0].w / 2 -
       0.115) < 1e-9);
-    assert.equal(anchored.objects[1].id, 'o-t-2');
+    assert.equal(anchored.objects[1].id, 'o-t-x2');
     assert.ok(Math.abs(
       anchored.objects[1].x + anchored.objects[1].w / 2 -
       0.715) < 1e-9);
@@ -333,10 +333,10 @@ async function main() {
           quote: '複数行にまたがる引用文です',
         }, identity), match, identity);
       assert.equal(line.objects.length, 2);
-      assert.equal(line.objects[0].id, 'o-l-1');
+      assert.equal(line.objects[0].id, 'o-l-x1');
       assert.ok(Math.abs(line.objects[0].y - 0.22) < 1e-9);
       assert.equal(line.objects[0].w, 0.8);
-      assert.equal(line.objects[1].id, 'o-l-2');
+      assert.equal(line.objects[1].id, 'o-l-x2');
       assert.ok(Math.abs(line.objects[1].y - 0.26) < 1e-9);
       assert.equal(line.objects[1].w, 0.5);
       assert.ok(!line.partial);
@@ -371,6 +371,42 @@ async function main() {
         }, identity);
       assert.equal(none.error, 'not-in-view');
     });
+
+  await check('derived ids avoid other request ids in batch',
+    () => {
+      const req = Protocol.sanitizeQuoteRequest({
+        id: 'q', pageId: 'pg-1', type: 'symbol',
+        quote: 'スリコとスリコ', target: 'スリコ',
+        targetOccurrences: [1, 2],
+      }, identity);
+      const anchored = Protocol.quoteObjectsFromMatch(req, {
+        x: 0.1, y: 0.2, w: 0.5, h: 0.02, inView: true,
+        targets: [
+          { x: 0.1, y: 0.2, w: 0.03, h: 0.02, inView: true },
+          { x: 0.3, y: 0.2, w: 0.03, h: 0.02, inView: true },
+        ],
+      }, identity, { reservedIds: ['q', 'q-x1', 'q-x2'] });
+      const ids = anchored.objects.map((o) => o.id);
+      assert.ok(!ids.includes('q-x1') && !ids.includes('q-x2'));
+      assert.equal(new Set(ids).size, 2);
+    });
+
+  await check('same-line rects merge, columns stay apart', () => {
+    // Element box + its text fragments on one line overlap.
+    const merged = Protocol.mergeRectsByLine([
+      { x: 0.1, y: 0.2, w: 0.8, h: 0.02 },
+      { x: 0.3, y: 0.2, w: 0.1, h: 0.02 },
+      { x: 0.41, y: 0.2, w: 0.49, h: 0.02 },
+      { x: 0.1, y: 0.24, w: 0.5, h: 0.02 },
+    ]);
+    assert.equal(merged.length, 2);
+    assert.equal(merged[0].w, 0.8);
+    // Same height, far apart horizontally: two columns.
+    assert.equal(Protocol.mergeRectsByLine([
+      { x: 0.05, y: 0.2, w: 0.2, h: 0.02 },
+      { x: 0.7, y: 0.2, w: 0.2, h: 0.02 },
+    ]).length, 2);
+  });
 
   await check('existing peer: agent rejoin replaces, human rejects',
     () => {

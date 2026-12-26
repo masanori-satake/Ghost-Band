@@ -104,7 +104,14 @@ test("クライアント通し: 登録→参加→署名→暗号化→再発行
         (e) => e.code === "join_failed",
       );
     }
-    await sig.joinMeeting(reissued.code, null, opts);
+    // 再発行後も、コードのみ手入力と招待リンク形式は同じ会議へ
+    // 解決される（2026-12-26実機で会議IDが食い違って見えた件の固定）
+    const rejoinedCodeOnly = await sig.joinMeeting(reissued.code, null, opts);
+    const rejoinedLink = await sig.joinMeeting(
+      reissued.code, meeting.meetingId, opts);
+    assert.equal(rejoinedCodeOnly.meetingId, meeting.meetingId);
+    assert.equal(rejoinedLink.meetingId, meeting.meetingId);
+    assert.equal(rejoinedCodeOnly.channel, meeting.channel);
     await sig.authorizePusher(
       joined.participantToken,
       "123.456",

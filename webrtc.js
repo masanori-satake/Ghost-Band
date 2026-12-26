@@ -141,9 +141,11 @@
     if (!/^a=candidate:/m.test(sdp)) {
       // A code with no candidates can never connect and only shows
       // as "接続中…" forever on both sides. Fail here instead.
-      throw new Error(
+      const error = new Error(
         '接続候補を取得できませんでした。ネットワーク接続を確認して、' +
         'もう一度試してください。');
+      error.code = 'no-ice-candidates';
+      throw error;
     }
     const data = {
       v: 3,

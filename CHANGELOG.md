@@ -7,6 +7,41 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-26
+
+### English
+
+- Fixed join failures seen on a real device: a second tab in the
+  same browser profile joining while the first was connected was
+  silently dropped by the host and eventually blamed code expiry;
+  it is now rejected explicitly with guidance to use another
+  browser/profile. Join replies are encrypted under the code the
+  request decrypted under, host presence is sent under the current
+  code only (no more phantom decrypt failures), and concurrent
+  open/reissue no longer creates a second meeting or leaves a
+  replaced code on screen.
+- Offer creation failing because the browser produced no ICE
+  candidates is no longer reported as a wrong join code; the
+  participant page says the reception was confirmed and points at
+  the browser/network instead. The name gate no longer waits
+  forever when the host could not reserve a color.
+
+### 日本語
+
+- 実機で起きた参加失敗を直した。同じブラウザプロファイルの
+  別タブが、参加中のタブと同時に申し込むと、ホストが無言で
+  捨てて最終的にコード期限切れの表示になっていた。明示的に
+  拒否し、別のブラウザ／プロファイルから参加するよう案内する。
+  参加申し込みへの返信は申し込みが復号できたコードで暗号化し、
+  ホスト生存信号は現在のコードだけで送る（復号失敗の誤計上を
+  解消）。受付を開く／再発行の二重実行で会議が複数作られたり、
+  置き換わったコードが画面に残ったりしないようにした。
+- ブラウザが直接接続の候補を取得できずoffer作成に失敗した
+  場合を、参加コード違いと表示しないようにした。受付確認は
+  済んでいることを示し、ブラウザ／ネットワーク側を案内する。
+  ホストが色を予約できなかった場合に名前ゲートが固まらない
+  ようにした。
+
 ## [0.6.5] - 2026-12-26
 
 ### English

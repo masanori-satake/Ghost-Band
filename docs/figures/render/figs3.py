@@ -1,10 +1,10 @@
-import sys; sys.path.insert(0, "/tmp/gbdocs")
+import sys; sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from draw import Fig
 
 # 10 save / resume
 f = Fig("図10 保存・書き出し・再開 — 自動保存はしない、残すかはホストが選ぶ", 16, 10)
 f.box("end", 2, 44, 29, 12, "共有を全部止める\n（または途中で終わる）", "注釈が残っていれば\n受付画面に保存の案内", "plain")
-f.box("archive", 36, 44, 29, 12, "この会議を保存する", "単一JSON（形式版1）\n画面画像・注釈・名簿・時刻", "core")
+f.box("archive", 36, 44, 29, 12, "保存する", "単一JSON（形式版1）\n画面画像・注釈・名簿・時刻", "core")
 f.box("export", 70, 44, 28, 12, "記録として書き出す", "記録HTML／PDF（印刷）\nMarkdown（議事メモ）", "ok")
 f.box("partout", 70, 28, 28, 12, "参加者側の出口（3つ）", "PDF保存／PNG保存（今のページ）\nMarkdown保存", "part")
 f.box("resume", 36, 28, 29, 12, "保存した会議を読み込む", "対象ページを開いて読み込む\n同じページ判定で一致した分だけ\n注釈が元の位置へ戻る", "core")

@@ -20,13 +20,22 @@
 //                                  participantKind:'agent', ...}
 //   host -> agent  join-accepted  {identityAssignment, pages}
 //   agent -> host  agent-annotations {objects:[...]}
-//   host -> agent  agent-event    {event:'object-accepted'|'object-rejected', id}
+//     An object may carry {quote, occurrence?} instead of x/y: the
+//     host searches the target page for that exact text (the agent
+//     quotes a longer span including surrounding context) and
+//     anchors the annotation to the match. Ambiguous or missing
+//     quotes are never guessed.
+//   host -> agent  agent-event    {event:'object-accepted'|
+//     'object-rejected'|'quote-ambiguous'|'quote-not-found'|
+//     'quote-not-in-view', id, candidates?}
 //   agent -> host  agent-heartbeat / agent-leave
 (function (global) {
   'use strict';
 
   const MAX_OBJECTS_PER_BATCH = 50;
   const MAX_TEXT_LENGTH = 2000;
+  const MAX_QUOTE_LENGTH = 300;
+  const MAX_QUOTE_CANDIDATES = 20;
   const OBJECT_TYPES = ['symbol', 'sticky', 'marker', 'rect',
     'ellipse', 'line'];
   const SYMBOL_IDS = ['star', 'triangle', 'pin', 'check', 'cross',
@@ -88,6 +97,103 @@
     return obj;
   }
 
+  // Whitespace-insensitive text normalisation shared by the page
+  // search and the quote: line breaks and runs of spaces in the
+  // rendered page must not defeat an exact quote.
+  function normalizeQuoteText(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim();
+  }
+
+  // All occurrence start offsets of `quote` in normalised `text`
+  // (capped). Pure, so the ambiguity rule is unit-testable without
+  // a DOM: exactly one match anchors, several are reported back.
+  function findQuoteOccurrences(text, quote) {
+    const haystack = normalizeQuoteText(text);
+    const needle = normalizeQuoteText(quote);
+    if (!needle || needle.length > MAX_QUOTE_LENGTH) return [];
+    const found = [];
+    let from = 0;
+    while (found.length < MAX_QUOTE_CANDIDATES) {
+      const at = haystack.indexOf(needle, from);
+      if (at < 0) break;
+      found.push(at);
+      from = at + 1;
+    }
+    return found;
+  }
+
+  // Validate a quote-anchored request. Returns the request or null.
+  // Types: line (underline), marker (highlight), symbol (pin etc.
+  // placed at the match), sticky (note beside the match).
+  function sanitizeQuoteRequest(raw, identity) {
+    if (!raw || typeof raw !== 'object') return null;
+    const type = String(raw.type || 'line');
+    if (!['line', 'marker', 'symbol', 'sticky'].includes(type)) {
+      return null;
+    }
+    const id = String(raw.id || '');
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(id)) return null;
+    const pageId = String(raw.pageId || '');
+    if (!pageId || pageId.length > 120) return null;
+    const quote = normalizeQuoteText(raw.quote);
+    if (quote.length < 2 || quote.length > MAX_QUOTE_LENGTH) {
+      return null;
+    }
+    const occurrence = Number.isInteger(raw.occurrence) &&
+      raw.occurrence >= 1 ? raw.occurrence : null;
+    const request = { id, pageId, type, quote, occurrence };
+    if (type === 'symbol') {
+      request.symbol = SYMBOL_IDS.includes(raw.symbol)
+        ? raw.symbol : 'pin';
+    }
+    if (type === 'line') {
+      request.lineStyle = LINE_STYLES.includes(raw.lineStyle)
+        ? raw.lineStyle : 'solid';
+      request.arrow = ARROWS.includes(raw.arrow) ? raw.arrow : 'none';
+    }
+    if (type === 'sticky') {
+      request.text = String(raw.text || '').slice(0, MAX_TEXT_LENGTH);
+      if (!request.text) return null;
+    }
+    return request;
+  }
+
+  // Build the annotation object for a matched rect (viewport
+  // fractions). Line underlines the match, marker highlights it,
+  // symbol sits at its start, sticky goes just below it.
+  function quoteObjectFromRect(request, rect, identity) {
+    const base = {
+      id: request.id, pageId: request.pageId,
+      type: request.type,
+    };
+    if (request.type === 'line') {
+      const y = Math.min(0.999, rect.y + rect.h);
+      return sanitizeAgentObject({
+        ...base, x: rect.x, y, w: rect.w, h: 0.004,
+        lineStyle: request.lineStyle, arrow: request.arrow,
+        fx1: 0, fy1: 0.5, fx2: 1, fy2: 0.5,
+      }, identity);
+    }
+    if (request.type === 'marker') {
+      return sanitizeAgentObject({
+        ...base, x: rect.x, y: rect.y, w: rect.w, h: rect.h,
+      }, identity);
+    }
+    if (request.type === 'symbol') {
+      const size = 0.05;
+      return sanitizeAgentObject({
+        ...base, symbol: request.symbol,
+        x: rect.x - size / 2, y: rect.y - size / 2,
+        w: size, h: size,
+      }, identity);
+    }
+    return sanitizeAgentObject({
+      ...base, text: request.text,
+      x: rect.x, y: Math.min(0.84, rect.y + rect.h + 0.01),
+      w: 0.22, h: 0.16,
+    }, identity);
+  }
+
   function sanitizeAgentObjects(rawList, identity) {
     if (!Array.isArray(rawList)) return [];
     return rawList.slice(0, MAX_OBJECTS_PER_BATCH)
@@ -131,6 +237,12 @@
   global.MPAgentProtocol = {
     MAX_OBJECTS_PER_BATCH,
     MAX_TEXT_LENGTH,
+    MAX_QUOTE_LENGTH,
+    MAX_QUOTE_CANDIDATES,
+    normalizeQuoteText,
+    findQuoteOccurrences,
+    sanitizeQuoteRequest,
+    quoteObjectFromRect,
     OBJECT_TYPES,
     SYMBOL_IDS,
     sanitizeAgentObject,

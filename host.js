@@ -2065,12 +2065,88 @@
       color: peer.color ||
         (peer.identityAssignment && peer.identityAssignment.color),
     };
+    const rawObjects = Array.isArray(payload.objects)
+      ? payload.objects : [];
+    // Quote-anchored objects carry no coordinates: search the
+    // target page and anchor only on an unambiguous in-view
+    // match. Ambiguous / missing / off-view quotes are reported
+    // back with candidates, never guessed.
+    for (const raw of rawObjects) {
+      if (!raw || !raw.quote) continue;
+      const request = window.MPAgentProtocol
+        .sanitizeQuoteRequest(raw, identity);
+      if (!request) {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId,
+          event: 'object-rejected', id: String(raw.id || ''),
+        }, matchedCode);
+        continue;
+      }
+      chrome.runtime.sendMessage({
+        type: 'find-quote',
+        pageId: request.pageId, quote: request.quote,
+      }).then((res) => {
+        const matches = res && res.ok ? res.matches : null;
+        const reply = (event, extra) => sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId, event, id: request.id,
+          ...extra,
+        }, matchedCode);
+        if (!matches) {
+          reply('quote-not-found', { reason: 'page-unavailable' });
+          return;
+        }
+        if (matches.length === 0) {
+          reply('quote-not-found', {});
+          return;
+        }
+        const chosen = request.occurrence
+          ? matches[request.occurrence - 1] : null;
+        if (!chosen && matches.length > 1) {
+          reply('quote-ambiguous', {
+            candidates: matches.map((m, i) => ({
+              index: i + 1, x: m.x, y: m.y, inView: m.inView,
+              context: m.context,
+            })),
+          });
+          return;
+        }
+        const match = chosen || matches[0];
+        if (!match || !match.inView) {
+          reply('quote-not-in-view', {
+            candidates: matches.map((m, i) => ({
+              index: i + 1, x: m.x, y: m.y, inView: m.inView,
+              context: m.context,
+            })),
+          });
+          return;
+        }
+        const object = window.MPAgentProtocol
+          .quoteObjectFromRect(request, match, identity);
+        if (!object) {
+          reply('object-rejected', {});
+          return;
+        }
+        notifyBackground({
+          type: 'remote-message', peerId: peer.id,
+          msg: { type: 'object-upsert', object },
+        });
+      }).catch(() => {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId,
+          event: 'quote-not-found', id: request.id,
+          reason: 'page-unavailable',
+        }, matchedCode);
+      });
+    }
     const objects = window.MPAgentProtocol.sanitizeAgentObjects(
-      payload.objects, identity);
+      rawObjects.filter((raw) => raw && !raw.quote), identity);
     const acceptedIds = new Set(objects.map((o) => o.id));
-    for (const raw of (Array.isArray(payload.objects)
-        ? payload.objects : [])) {
-      if (raw && raw.id && !acceptedIds.has(String(raw.id))) {
+    for (const raw of rawObjects) {
+      if (raw && !raw.quote && raw.id &&
+          !acceptedIds.has(String(raw.id))) {
         sendSignal({
           kind: 'agent-event', to: peer.participantId,
           attemptId: peer.attemptId,

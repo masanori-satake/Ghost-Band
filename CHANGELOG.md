@@ -7,6 +7,31 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-12-26
+
+### English
+
+- Quote anchoring for agent annotations: instead of estimated
+  coordinates, the agent quotes the passage with surrounding
+  context and the host searches the target page text. Exactly
+  one in-view match anchors a line/marker/symbol/sticky;
+  multiple matches return candidates (index, position, context)
+  for a longer quote or an occurrence pick; no match and
+  out-of-view matches are reported back. Ambiguous quotes are
+  never guessed. `--quote` / `--occurrence` in the agent client
+  and skill.
+
+### 日本語
+
+- エージェント注釈の引用吸着を追加。座標の推定ではなく、
+  エージェントが前後の文脈を含む引用を送り、ホストが対象
+  ページのテキストを探す。一致が1件で表示範囲内なら線・
+  マーカー・記号・付箋を吸着させる。複数一致は候補（番号・
+  位置・文脈）を返し、文脈を長くするか何番目かを指定して
+  もらう。一致なし・表示範囲外もその旨を返す。曖昧なまま
+  誤った箇所へは吸着させない。クライアントとスキルに
+  `--quote` / `--occurrence` を追加。
+
 ## [0.6.14] - 2026-12-26
 
 ### English

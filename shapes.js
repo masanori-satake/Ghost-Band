@@ -110,6 +110,19 @@
     return automatic ? 2600 : 1400;
   }
 
+  // While an annotation is dragged (move/resize), its geometry is
+  // sent to the host at this interval instead of only on release.
+  // The host screenshot has the annotation subtracted at the host's
+  // known position; if that position stays at the drag start, the
+  // subtraction fill is exposed where the annotation used to be --
+  // the owner-name label's afterimage seen at 300% zoom (real
+  // device 2026-12-26). 80ms keeps the fill under the annotation
+  // without flooding the host with an upsert per pointermove.
+  const DRAG_SEND_INTERVAL_MS = 80;
+  function dragSendDue(lastSentAt, now) {
+    return !lastSentAt || now - lastSentAt >= DRAG_SEND_INTERVAL_MS;
+  }
+
   // Symbol annotations keep a square on screen:
   // size is one pixel length, converted per axis because relative
   // coordinates stretch with the stage aspect ratio.
@@ -433,6 +446,7 @@
     drawObject, drawLaser, LASER_FADE_MS, normalizeLaserPoints,
     symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
     SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,
+    DRAG_SEND_INTERVAL_MS, dragSendDue,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPShapes;

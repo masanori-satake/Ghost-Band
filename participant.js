@@ -2227,6 +2227,17 @@
         return;
       }
       deletedObjectRevs.delete(incoming.id);
+      if (drag && drag.id === incoming.id &&
+          (drag.kind === 'move' || drag.kind === 'resize') &&
+          incoming.ownerId === identity.ownerId && existing) {
+        // Echo of a throttled drag send: its geometry is already
+        // behind the pointer, so applying it would snap the
+        // annotation back between pointermoves. Keep the local
+        // geometry, adopt only the revision.
+        existing.rev = incoming.rev;
+        existing.generation = incoming.generation;
+        return;
+      }
       objects.set(incoming.id, incoming);
       draw();
     } else if (msg.type === 'object-delete') {
@@ -3211,6 +3222,31 @@
   let spaceDown = false;
   let laserBatch = [];
   let laserSendTimer = null;
+  let dragSendTimer = null;
+  let dragLastSentAt = 0;
+
+  // Send move/resize geometry while dragging (throttled, trailing),
+  // not only on release: the host screenshot subtracts the
+  // annotation at the host's known position, so a position frozen
+  // at the drag start exposes the subtraction fill -- the
+  // owner-name label afterimage at 300% zoom (2026-12-26).
+  function scheduleDragSend(obj) {
+    const now = Date.now();
+    if (window.MPShapes.dragSendDue(dragLastSentAt, now)) {
+      dragLastSentAt = now;
+      send({ type: 'object-upsert', object: obj });
+      return;
+    }
+    if (dragSendTimer != null) return;
+    dragSendTimer = setTimeout(() => {
+      dragSendTimer = null;
+      if (!drag || (drag.kind !== 'move' && drag.kind !== 'resize')) return;
+      const current = objects.get(drag.id);
+      if (!current) return;
+      dragLastSentAt = Date.now();
+      send({ type: 'object-upsert', object: current });
+    }, window.MPShapes.DRAG_SEND_INTERVAL_MS - (now - dragLastSentAt));
+  }
 
   function relPos(e) {
     const r = stage.getBoundingClientRect();
@@ -3539,6 +3575,7 @@
       obj.y = Math.min(1 - obj.h, Math.max(0,
         drag.orig.y + (pos.y - drag.startY)));
       draw();
+      scheduleDragSend(obj);
     } else if (drag.kind === 'resize') {
       const obj = objects.get(drag.id);
       if (!obj) return;
@@ -3563,6 +3600,7 @@
         obj.fx2 = 1 - obj.fx1;
         obj.fy2 = 1 - obj.fy1;
         draw();
+        scheduleDragSend(obj);
         return;
       }
       if (obj.type === 'symbol') {
@@ -3581,6 +3619,7 @@
         obj.y = Math.min(1 - obj.h, Math.max(0,
           drag.handle.includes('n') ? anchorY - obj.h : anchorY));
         draw();
+        scheduleDragSend(obj);
         return;
       }
       // The opposite corner stays anchored. Minimum size is in
@@ -3606,6 +3645,7 @@
       obj.w = Math.min(1, x2) - obj.x;
       obj.h = Math.min(1, y2) - obj.y;
       draw();
+      scheduleDragSend(obj);
     }
   });
 
@@ -3627,14 +3667,28 @@
   }
 
   canvas.addEventListener('pointercancel', (e) => {
+    if (dragSendTimer != null) {
+      clearTimeout(dragSendTimer);
+      dragSendTimer = null;
+    }
     if (!endPointer(e) && drag) {
       if (drag.kind === 'create') objects.delete(drag.id);
+      if (drag.kind === 'move' || drag.kind === 'resize') {
+        // Live drag sends may have moved the host copy already;
+        // send the final geometry so both sides agree.
+        const obj = objects.get(drag.id);
+        if (obj) send({ type: 'object-upsert', object: obj });
+      }
       drag = null;
       draw();
     }
   });
 
   canvas.addEventListener('pointerup', (e) => {
+    if (dragSendTimer != null) {
+      clearTimeout(dragSendTimer);
+      dragSendTimer = null;
+    }
     if (endPointer(e)) return;
     if (!drag) return;
     if (drag.kind === 'laser') {

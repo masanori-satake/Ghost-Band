@@ -253,4 +253,22 @@ check('archive labels and draws every symbol kind', () => {
   }
 });
 
+check('drag geometry is sent live, throttled', () => {
+  // Owner-name label afterimage at 300% (2026-12-26): geometry
+  // sent only on release left the host screenshot subtracting at
+  // the drag-start position, exposing the fill. Live sends keep
+  // the subtraction under the annotation.
+  assert.strictEqual(MPShapes.DRAG_SEND_INTERVAL_MS, 80);
+  assert.ok(MPShapes.dragSendDue(0, 1000), 'first send immediate');
+  assert.ok(!MPShapes.dragSendDue(1000, 1079), 'inside interval');
+  assert.ok(MPShapes.dragSendDue(1000, 1080), 'interval elapsed');
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  const sends = src.match(/^\s+scheduleDragSend\(obj\);/gm) || [];
+  assert.strictEqual(sends.length, 4,
+    'move, line resize, symbol resize, generic resize');
+  assert.ok(src.includes("drag.kind === 'move' || drag.kind === 'resize'"),
+    'echo guard while dragging');
+});
+
 console.log(passed + ' passed');

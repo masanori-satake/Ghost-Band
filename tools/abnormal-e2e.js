@@ -171,7 +171,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     let anns = await annotations(host);
     check('reshare restarts sharing, annotation kept as-is',
       st.sharing === true && anns.length === 1 &&
-      !anns[0].carriedOver,
+      !anns[0].carriedOver &&
+      anns[0].pageId ===
+        (st.pages.find(p => p.url === urlA) || {}).pageId,
       JSON.stringify({ sharing: st.sharing, anns }));
     const overlayBack = await target.evaluate(() =>
       !!document.getElementById('meeting-pointer-indicator') ||

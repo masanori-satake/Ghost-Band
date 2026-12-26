@@ -2141,7 +2141,9 @@
       // later meeting's sync must not replace them without an
       // explicit join.
       if (msg.state && !applyState(msg.state)) return;
-      if (!msg.state || !msg.state.sharing) return;
+      if (!msg.state || (!msg.state.sharing &&
+          !(msg.state.sessionActive &&
+            msg.state.phase === 'waiting'))) return;
       if (!sessionStartedAt) sessionStartedAt = Date.now();
       if (typeof msg.generation === 'number') {
         objectGeneration = msg.generation;
@@ -2393,7 +2395,9 @@
             ? 'ホストは未共有のページを表示しています。ホストがそのページを共有するか、共有ページへ戻ると追従を再開します'
             : 'ホストは未共有のページを表示しています。ホストがそのページを共有するか、共有ページへ戻ったら、追従ボタンで切り替えられます')
           : 'ホストが共有タブを表示していないため、追従できません')
-        : 'セッションが終了しているため、追従できません');
+        : sessionWaiting
+          ? 'ホストが共有を停止中のため、追従できません'
+          : 'セッションが終了しているため、追従できません');
     followStatus.textContent = follow.statusText;
     followStatus.title = presenting ? ''
       : '最後の共有ページに留まっています。ホストが戻ると追従を再開します';

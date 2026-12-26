@@ -1912,6 +1912,9 @@ function startCaptureLoop() {
 }
 
 function stopCaptureLoop() {
+  // Invalidate any capture already in flight so its result cannot
+  // land after sharing stopped (or after a quick reshare).
+  captureTickSeq++;
   if (captureTimer != null) {
     clearInterval(captureTimer);
     captureTimer = null;
@@ -1979,7 +1982,41 @@ async function addSharedTab(tabId, options) {
   }
   sharedTabs.add(tabId);
   if (!state.sessionStartedAt) state.sessionStartedAt = Date.now();
+  const wasWaiting = state.phase === 'waiting';
   const page = ensurePage(tab, { explicit: true });
+  if (wasWaiting) {
+    // Resharing the same page from a different tab: move its
+    // annotations (and last screenshot) to the new page entry so
+    // they show again, without marking them carried over.
+    const canonical = page.canonicalUrl ||
+      canonicalPageUrl(page.url || '');
+    const oldPage = sortedPages().find((candidate) =>
+      candidate.pageId !== page.pageId && candidate.shareStopped &&
+      (candidate.canonicalUrl ||
+        canonicalPageUrl(candidate.url || '')) === canonical);
+    if (oldPage) {
+      if (!page.lastScreenshot && oldPage.lastScreenshot) {
+        page.lastScreenshot = oldPage.lastScreenshot;
+        page.lastScreenshotRects = oldPage.lastScreenshotRects || null;
+        page.screenshotViewport = oldPage.screenshotViewport || null;
+      }
+      for (const obj of objects.values()) {
+        if (obj.pageId === oldPage.pageId) {
+          obj.pageId = page.pageId;
+          obj.pageUrl = page.url;
+          obj.pageTitle = page.title;
+          obj.rev = ++objectRevSeq;
+        }
+      }
+      pages.delete(oldPage.pageId);
+      sendToParticipants({
+        type: 'sync',
+        objects: Array.from(objects.values()),
+        generation: objectGeneration,
+        state: publicState(),
+      });
+    }
+  }
   if (!state.sharing && state.phase !== 'waiting') {
     state.overlayVisible = true;
     // A fresh epoch for every meeting (including a resumed one):
@@ -2715,7 +2752,12 @@ function handleParticipantMessage(msg, port) {
       if (person.color) msg.color = person.color;
     }
     const page = pages.get(msg.pageId);
-    if (state.sharing && page && (page.annotationsEnabled || msg.ended) &&
+    if (msg.ended && state.sessionActive && !state.sharing && page) {
+      // Sharing stopped mid-drag: still relay the release so other
+      // participants' trails end and disappear on schedule.
+      sendToParticipants(msg, port);
+    } else if (state.sharing && page &&
+        (page.annotationsEnabled || msg.ended) &&
         !page.tabClosed &&
         !page.shareStopped && page.explicitShared &&
         sharedTabs.has(page.tabId) && isTabCurrentPage(page)) {

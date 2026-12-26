@@ -452,7 +452,9 @@
       // Starting a new meeting clears the ended meeting's
       // annotations (clean start). If they are still unsaved,
       // say so before they are gone.
-      if (archiveUnsaved && !window.confirm(
+      if (archiveUnsaved &&
+          !(lastSharedTabsState && lastSharedTabsState.sessionActive) &&
+          !window.confirm(
         '前回のセッションの注釈が未保存です。新しい共有を始めると' +
         '前回の注釈は引き継がれず、まっさらな状態で始まります。' +
         '再開・保存・破棄は 4.「4. 保存・再開」で選べます。続けますか？')) {
@@ -619,7 +621,8 @@
             : '保存済み（注釈 ' + archive.objectCount + ' 件）';
     archiveSaveNote.textContent = ended
       ? '再開・保存・破棄を選べます'
-      : state.sessionActive && archive.objectCount > 0
+      : state.sessionActive && !state.sharing &&
+          archive.objectCount > 0
         ? '保存・書き出しができます。再開・破棄はセッション終了後です'
         : '';
     archiveSaveNote.title = archive.interrupted
@@ -989,6 +992,10 @@
               : s.pages.filter((p) => p.shared).length) +
             'タブ・注釈 ' + s.objectCount + ' 件）',
             '招待コードを参加者へ伝えてください');
+        } else if (s.sessionActive) {
+          setHostStatus('セッション中・共有停止中（注釈 ' +
+            s.objectCount + ' 件）',
+            '参加者は接続したままです。タブを共有し直せます');
         } else if (s.archive && s.archive.interrupted &&
             s.archive.objectCount) {
           setHostStatus('前回が途中で終了（注釈 ' +

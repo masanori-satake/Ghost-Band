@@ -185,12 +185,15 @@
         : stage === 'meeting'
           ? 'セッション中'
           : '次にすること: 招待リンクを送る';
-      nextStep.title = !state.sharing &&
-          state.archive && state.archive.objectCount
-        ? '「招待（セッション画面）」で前回のセッションの再開・保存・破棄を' +
-          '選ぶか、このまま新しい共有を始めてください' +
-          '（前回の注釈は引き継がれません）'
-        : '';
+      nextStep.title = state.sessionActive && !state.sharing
+        ? '参加者は接続したままです。共有し直すと新しい招待コード' +
+          'なしで同じ参加者が見られます'
+        : !state.sharing &&
+            state.archive && state.archive.objectCount
+          ? '「招待（セッション画面）」で前回のセッションの再開・保存・破棄を' +
+            '選ぶか、このまま新しい共有を始めてください' +
+            '（前回の注釈は引き継がれません）'
+          : '';
     }
     captureWarning.hidden = false;
     captureWarning.textContent = state.captureWarning

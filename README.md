@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.6.26-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.27-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">

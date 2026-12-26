@@ -7,6 +7,34 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.17] - 2026-12-26
+
+### English
+
+- Quote anchoring can now name the word inside the quote that a
+  symbol points at: the quote (with surrounding context)
+  identifies the passage, and the symbol lands on the word
+  itself instead of at the quote's start. Several occurrences
+  of the word inside the quote can be picked at once (for
+  example the 1st and 3rd), placing one symbol each with its
+  own result. A word that is not in the quote, or a picked
+  occurrence that does not exist, is reported back instead of
+  anchoring somewhere wrong. Lines and markers now span the
+  whole quoted range line by line when the quote wraps, skipping
+  off-screen lines and reporting that as partial.
+
+### 日本語
+
+- 引用吸着で、引用の中で指したい語を指定できるようにした。
+  前後の文脈を含む引用で段落を特定し、記号は引用の先頭では
+  なく語そのものの位置に置かれる。引用の中に同じ語が複数
+  ある場合は何番目かを複数指定でき（例: 1個目と3個目）、
+  指定した個数分の記号が置かれて結果が返る。語が引用の中に
+  無い場合と、指定した何番目かが無い場合は理由を返し、誤った
+  箇所には置かない。線・マーカーは引用文全体の範囲に引かれ、
+  複数行にまたがる引用は行ごとに引かれる。表示範囲外の行は
+  省かれて、その旨が返る。
+
 ## [0.6.16] - 2026-12-26
 
 ### English

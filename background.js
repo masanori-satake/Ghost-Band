@@ -1244,7 +1244,7 @@ let quoteSearchSeq = 0;
 // (shared, comments enabled, still the tab's current page) are
 // searched; anything else returns null so the host can refuse
 // without guessing.
-function requestQuoteSearch(pageId, quote) {
+function requestQuoteSearch(pageId, quote, target) {
   const page = pages.get(pageId);
   if (!state.sharing || !page || !page.commentsEnabled ||
       page.tabClosed || page.shareStopped || !page.explicitShared ||
@@ -1264,7 +1264,8 @@ function requestQuoteSearch(pageId, quote) {
       resolve(Array.isArray(matches) ? matches : null);
     });
     try {
-      port.postMessage({ type: 'find-quote', requestId, quote });
+      port.postMessage({
+        type: 'find-quote', requestId, quote, target });
     } catch (e) {
       clearTimeout(timer);
       pendingQuoteSearches.delete(requestId);
@@ -3377,7 +3378,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: true, state: publicState() });
       } else if (msg.type === 'find-quote') {
         const matches = await requestQuoteSearch(
-          msg.pageId, String(msg.quote || '').slice(0, 300));
+          msg.pageId, String(msg.quote || '').slice(0, 300),
+          String(msg.target || '').slice(0, 100));
         sendResponse({ ok: matches !== null, matches });
       } else if (msg.type === 'get-archive') {
         sendResponse({

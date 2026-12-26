@@ -2070,22 +2070,36 @@
     // Quote-anchored objects carry no coordinates: search the
     // target page and anchor only on an unambiguous in-view
     // match. Ambiguous / missing / off-view quotes are reported
-    // back with candidates, never guessed.
+    // back with candidates, never guessed. A symbol may name a
+    // target word inside the quote (several occurrences may be
+    // picked); a wrapped line/marker expands to one object per
+    // visual line. Expansions are announced with quote-anchored
+    // so the agent can await each object's own accept/reject.
     for (const raw of rawObjects) {
       if (!raw || !raw.quote) continue;
-      const request = window.MPAgentProtocol
-        .sanitizeQuoteRequest(raw, identity);
+      const protocol = window.MPAgentProtocol;
+      const request = protocol.sanitizeQuoteRequest(raw, identity);
       if (!request) {
+        // A target word that is not inside the quote gets its
+        // own reason, not a bare rejection.
+        const targetMissing = raw.target &&
+          !protocol.normalizeQuoteText(raw.quote).includes(
+            protocol.normalizeQuoteText(raw.target));
         sendSignal({
           kind: 'agent-event', to: peer.participantId,
           attemptId: peer.attemptId,
-          event: 'object-rejected', id: String(raw.id || ''),
+          event: targetMissing
+            ? 'quote-target-not-found' : 'object-rejected',
+          id: String(raw.id || ''),
+          ...(targetMissing
+            ? { reason: 'target-not-in-quote' } : {}),
         }, matchedCode);
         continue;
       }
       chrome.runtime.sendMessage({
         type: 'find-quote',
         pageId: request.pageId, quote: request.quote,
+        target: request.target || '',
       }).then((res) => {
         const matches = res && res.ok ? res.matches : null;
         const reply = (event, extra) => sendSignal({
@@ -2093,6 +2107,12 @@
           attemptId: peer.attemptId, event, id: request.id,
           ...extra,
         }, matchedCode);
+        const candidatesOf = (list) => list.map((m, i) => ({
+          index: i + 1, x: m.x, y: m.y, inView: m.inView,
+          context: m.context,
+          ...(request.target
+            ? { targetCount: (m.targets || []).length } : {}),
+        }));
         if (!matches) {
           reply('quote-not-found', { reason: 'page-unavailable' });
           return;
@@ -2103,35 +2123,60 @@
         }
         const chosen = request.occurrence
           ? matches[request.occurrence - 1] : null;
+        if (request.occurrence && !chosen) {
+          reply('quote-not-found', {
+            reason: 'occurrence-out-of-range',
+            candidates: candidatesOf(matches),
+          });
+          return;
+        }
         if (!chosen && matches.length > 1) {
           reply('quote-ambiguous', {
-            candidates: matches.map((m, i) => ({
-              index: i + 1, x: m.x, y: m.y, inView: m.inView,
-              context: m.context,
-            })),
+            candidates: candidatesOf(matches),
           });
           return;
         }
         const match = chosen || matches[0];
-        if (!match || !match.inView) {
-          reply('quote-not-in-view', {
-            candidates: matches.map((m, i) => ({
-              index: i + 1, x: m.x, y: m.y, inView: m.inView,
-              context: m.context,
-            })),
+        if (!match) {
+          reply('quote-not-found', {
+            reason: 'occurrence-out-of-range',
+            candidates: candidatesOf(matches),
           });
           return;
         }
-        const object = window.MPAgentProtocol
-          .quoteObjectFromRect(request, match, identity);
-        if (!object) {
-          reply('object-rejected', {});
+        const anchored = protocol.quoteObjectsFromMatch(
+          request, match, identity);
+        if (anchored.error === 'target-not-found') {
+          reply('quote-target-not-found', {
+            reason: 'target-occurrence-out-of-range',
+            targetCount: anchored.targetCount,
+            targetOccurrence: anchored.targetOccurrence,
+            candidates: candidatesOf(matches),
+          });
           return;
         }
-        notifyBackground({
-          type: 'remote-message', peerId: peer.id,
-          msg: { type: 'object-upsert', object },
-        });
+        if (anchored.error || !anchored.objects.length) {
+          reply('quote-not-in-view', {
+            candidates: candidatesOf(matches),
+            ...(anchored.targetOccurrence
+              ? { targetOccurrence: anchored.targetOccurrence }
+              : {}),
+          });
+          return;
+        }
+        if (anchored.objects.length > 1 ||
+            anchored.objects[0].id !== request.id) {
+          reply('quote-anchored', {
+            objectIds: anchored.objects.map((o) => o.id),
+            ...(anchored.partial ? { partial: true } : {}),
+          });
+        }
+        for (const object of anchored.objects) {
+          notifyBackground({
+            type: 'remote-message', peerId: peer.id,
+            msg: { type: 'object-upsert', object },
+          });
+        }
       }).catch(() => {
         sendSignal({
           kind: 'agent-event', to: peer.participantId,

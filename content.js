@@ -1051,9 +1051,16 @@
   const MAX_QUOTE_SEARCH_CHARS = 500000;
   const MAX_QUOTE_MATCHES = 20;
 
-  function findQuoteMatches(quote) {
+  function findQuoteMatches(quote, target) {
     const needle = quote.replace(/\s+/g, ' ').trim();
     if (needle.length < 2 || needle.length > 300) return [];
+    // Optional target word inside the quote: its occurrences
+    // within each match are reported so a symbol can point at
+    // the word itself, not at the quote's start.
+    const targetNeedle = String(target || '')
+      .replace(/\s+/g, ' ').trim();
+    const wantedTarget = targetNeedle && targetNeedle.length <= 100
+      ? targetNeedle : null;
     // Concatenate visible text nodes with an index back to
     // (node, offset), collapsing whitespace the same way the
     // quote was normalised. Our own overlay UI is excluded.
@@ -1124,28 +1131,65 @@
         }
         return null;
       };
-      const startPos = locate(at, false);
-      const endPos = locate(end - 1, true);
-      if (!startPos || !endPos) continue;
-      const range = document.createRange();
-      range.setStart(startPos.node, startPos.offset);
-      range.setEnd(endPos.node, endPos.offset);
-      const rects = Array.from(range.getClientRects())
-        .filter((r) => r.width > 0 && r.height > 0);
-      if (!rects.length) continue;
-      const left = Math.min(...rects.map((r) => r.left));
-      const top = Math.min(...rects.map((r) => r.top));
-      const right = Math.max(...rects.map((r) => r.right));
-      const bottom = Math.max(...rects.map((r) => r.bottom));
-      matches.push({
-        x: left / size.width,
-        y: top / size.height,
-        w: (right - left) / size.width,
-        h: (bottom - top) / size.height,
-        inView: bottom > 0 && top < size.height &&
-          right > 0 && left < size.width,
-        context: text.slice(Math.max(0, at - 30), end + 30),
-      });
+      const rectOf = (fromIndex, toIndex) => {
+        const startPos = locate(fromIndex, false);
+        const endPos = locate(toIndex - 1, true);
+        if (!startPos || !endPos) return null;
+        const range = document.createRange();
+        range.setStart(startPos.node, startPos.offset);
+        range.setEnd(endPos.node, endPos.offset);
+        const clientRects = Array.from(range.getClientRects())
+          .filter((r) => r.width > 0 && r.height > 0);
+        if (!clientRects.length) return null;
+        const toFraction = (r) => ({
+          x: r.left / size.width,
+          y: r.top / size.height,
+          w: r.width / size.width,
+          h: r.height / size.height,
+          inView: r.bottom > 0 && r.top < size.height &&
+            r.right > 0 && r.left < size.width,
+        });
+        const left = Math.min(...clientRects.map((r) => r.left));
+        const top = Math.min(...clientRects.map((r) => r.top));
+        const right = Math.max(...clientRects.map((r) => r.right));
+        const bottom = Math.max(
+          ...clientRects.map((r) => r.bottom));
+        return {
+          x: left / size.width,
+          y: top / size.height,
+          w: (right - left) / size.width,
+          h: (bottom - top) / size.height,
+          inView: bottom > 0 && top < size.height &&
+            right > 0 && left < size.width,
+          // Visual lines of the range, so a wrapped quote can be
+          // underlined/highlighted line by line.
+          rects: clientRects.map(toFraction),
+        };
+      };
+      const match = rectOf(at, end);
+      if (!match) continue;
+      if (wantedTarget) {
+        match.targets = [];
+        let searchFrom = at;
+        while (match.targets.length < MAX_QUOTE_MATCHES) {
+          const targetAt = text.indexOf(
+            wantedTarget, searchFrom);
+          if (targetAt < 0 ||
+              targetAt + wantedTarget.length > end) {
+            break;
+          }
+          const targetRect = rectOf(
+            targetAt, targetAt + wantedTarget.length);
+          if (targetRect) {
+            const { rects, ...bbox } = targetRect;
+            match.targets.push(bbox);
+          }
+          searchFrom = targetAt + 1;
+        }
+      }
+      match.context = text.slice(
+        Math.max(0, at - 30), end + 30);
+      matches.push(match);
     }
     return matches;
   }
@@ -1171,7 +1215,8 @@
         port.postMessage({
           type: 'find-quote-result',
           requestId: msg.requestId,
-          matches: findQuoteMatches(String(msg.quote || '')),
+          matches: findQuoteMatches(String(msg.quote || ''),
+            String(msg.target || '')),
         });
       } catch (e) {
         try {

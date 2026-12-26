@@ -58,12 +58,27 @@ Ghost-Bandスキルを使って、次の会議に参加してください。
      `--occurrence <番号>` で選ぶ。一致が無ければ
      `quote-not-found`、表示範囲外なら `quote-not-in-view`
      が返る。その場合は引用を直すか、付箋に切り替える。
+     線・マーカーは引用文全体の範囲に引かれる（複数行に
+     またがる引用は行ごとに引かれ、表示範囲外の行は
+     省かれて `partial: true` が返る）。
+   - 指したい語: `--quote "文脈を含む引用" --target "スリコ"`
+     で、引用は段落の特定に使い、記号はその中の語の位置に
+     置かれる（引用の先頭ではない）。`--symbol` を省くと
+     ピンになる。引用の中に同じ語が複数ある場合は
+     `--target-occurrence 1,3` のように複数指定でき、
+     指定した個数分の記号が置かれて結果が返る（指定が
+     無ければ最初の1個）。語が引用の中に無い、または
+     指定した何番目かが無い場合は `quote-target-not-found`
+     が返る。線・マーカーには `--target` を付けない
+     （引用全体に引かれるため）。
      座標指定より引用吸着を優先すること（位置の推定は
      ずれる）。
    - 複数・自由な形: `--annotations <JSONファイル>`（配列。
      各要素は `{type, symbol?, text?, x, y, w, h, lineStyle?,
      arrow?, fx1, fy1, fx2, fy2}`。typeは symbol / sticky /
-     marker / rect / ellipse / line）
+     marker / rect / ellipse / line。引用吸着の要素は
+     `{type, quote, occurrence?, target?,
+     targetOccurrences?, symbol?, text?}`）
 4. 出力JSONで、対象ページ（ページIDで特定できたか）と注釈ごとの
    受け付け結果を確認し、依頼者へ報告する。置いた位置と理由も
    一言添える。

@@ -44,6 +44,12 @@ function parseArgs(argv) {
     else if (key === '--line') args.line = true;
     else if (key === '--quote') args.quote = next();
     else if (key === '--occurrence') args.occurrence = Number(next());
+    else if (key === '--target') args.target = next();
+    else if (key === '--target-occurrence') {
+      // One or several, comma-separated: 1 or 1,3.
+      args.targetOccurrences = String(next()).split(',')
+        .map((n) => Number(n.trim()));
+    }
     else if (key === '--x') args.x = Number(next());
     else if (key === '--y') args.y = Number(next());
     else if (key === '--w') args.w = Number(next());
@@ -103,17 +109,32 @@ function buildObjects(args) {
       w: args.w || 0.2, h: args.h || 0.05,
     });
   }
+  if (args.target && !args.quote) {
+    throw new Error('--target は --quote と一緒に指定してください');
+  }
   if (args.quote) {
     // Quote anchoring: the host searches the target page for this
     // exact text (quote a longer span including context) and
-    // anchors only on an unambiguous in-view match.
+    // anchors only on an unambiguous in-view match. With
+    // --target, the quote identifies the passage and the symbol
+    // points at that word inside it; --target-occurrence picks
+    // which occurrences (e.g. 1,3). Line/marker span the whole
+    // quoted range instead, so they take no target.
+    if (args.target && (args.marker || args.line)) {
+      throw new Error(
+        '--target は記号（--symbol）か付箋（--sticky）で' +
+        '使ってください。線・マーカーは引用全体に引かれます');
+    }
     const type = args.symbol ? 'symbol'
       : args.sticky ? 'sticky'
-      : args.marker ? 'marker' : 'line';
+      : args.marker ? 'marker'
+      : args.target ? 'symbol' : 'line';
     objects.push({
       type, quote: args.quote,
       occurrence: args.occurrence || undefined,
-      symbol: args.symbol || undefined,
+      target: args.target || undefined,
+      targetOccurrences: args.targetOccurrences || undefined,
+      symbol: args.symbol || (type === 'symbol' ? 'pin' : undefined),
       text: args.sticky || undefined,
     });
   }
@@ -149,6 +170,11 @@ async function main() {
   let presenceCount = 0;
   const results = new Map(); // object id -> outcome
   const candidates = new Map(); // object id -> quote candidates
+  // A quote request may expand to several objects (picked target
+  // occurrences, wrapped line/marker): the host announces the
+  // object ids with quote-anchored, then accepts/rejects each.
+  const expansions = new Map(); // request id -> [object ids]
+  const details = new Map(); // request id -> extra outcome info
   let pages = [];
   const client = await Signaling.createClient({
     meetingId: joined.meetingId,
@@ -178,12 +204,28 @@ async function main() {
           results.set(payload.id, 'accepted');
         } else if (payload.event === 'object-rejected') {
           results.set(payload.id, 'rejected');
+        } else if (payload.event === 'quote-anchored') {
+          if (Array.isArray(payload.objectIds)) {
+            expansions.set(payload.id, payload.objectIds);
+          }
+          if (payload.partial) {
+            details.set(payload.id, { partial: true });
+          }
         } else if (payload.event === 'quote-ambiguous' ||
             payload.event === 'quote-not-found' ||
-            payload.event === 'quote-not-in-view') {
+            payload.event === 'quote-not-in-view' ||
+            payload.event === 'quote-target-not-found') {
           results.set(payload.id, payload.event);
           if (payload.candidates) {
             candidates.set(payload.id, payload.candidates);
+          }
+          const extra = {};
+          for (const key of ['reason', 'targetCount',
+              'targetOccurrence']) {
+            if (payload[key] != null) extra[key] = payload[key];
+          }
+          if (Object.keys(extra).length) {
+            details.set(payload.id, extra);
           }
         } else if (payload.event === 'sharing-ended') {
           rejectedReason = rejectedReason || 'sharing-ended';
@@ -265,15 +307,28 @@ async function main() {
         kind: 'agent-annotations',
         participantId: ownerId, attemptId, objects,
       });
+      const settled = (o) => {
+        if (results.has(o.id)) return true;
+        const expanded = expansions.get(o.id);
+        return !!expanded &&
+          expanded.every((id) => results.has(id));
+      };
       await waitFor(
-        () => objects.every((o) => results.has(o.id)),
-        '注釈の受け付け確認');
+        () => objects.every(settled), '注釈の受け付け確認');
     } finally {
       clearInterval(heartbeat);
     }
 
+    const outcomeOf = (o) => {
+      if (results.has(o.id)) return results.get(o.id);
+      const expanded = expansions.get(o.id) || [];
+      const outcomes = expanded.map((id) => results.get(id));
+      return outcomes.every((r) => r === 'accepted')
+        ? 'accepted'
+        : outcomes.find((r) => r !== 'accepted');
+    };
     const summary = {
-      ok: objects.every((o) => results.get(o.id) === 'accepted'),
+      ok: objects.every((o) => outcomeOf(o) === 'accepted'),
       name: args.name,
       color: assignment.color || null,
       page: {
@@ -285,7 +340,11 @@ async function main() {
       annotations: objects.map((o) => ({
         id: o.id, type: o.type,
         symbol: o.symbol || undefined,
-        result: results.get(o.id),
+        target: o.target || undefined,
+        targetOccurrences: o.targetOccurrences || undefined,
+        result: outcomeOf(o),
+        objectIds: expansions.get(o.id) || undefined,
+        ...(details.get(o.id) || {}),
         candidates: candidates.get(o.id) || undefined,
       })),
     };

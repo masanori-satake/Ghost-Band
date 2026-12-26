@@ -2199,7 +2199,7 @@
             total: placed.total,
             inViewCount: placed.inViewCount,
             placedCount: placed.objects.length,
-            outOfViewCount: placed.outOfView.length,
+            outOfViewCount: placed.outOfViewCount,
             // Positions for a scroll + retry, capped so the
             // signaling payload stays small.
             candidates: placed.outOfView.slice(0, 20),

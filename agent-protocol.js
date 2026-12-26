@@ -414,7 +414,10 @@
     const type = String(raw.type || 'symbol');
     if (type !== 'symbol') return null;
     const id = String(raw.id || '');
-    if (!/^[A-Za-z0-9._-]{1,80}$/.test(id)) return null;
+    // Shorter than other request ids: expansion suffixes
+    // (-x<occurrence>) must fit without truncating the id into
+    // another request's namespace.
+    if (!/^[A-Za-z0-9._-]{1,70}$/.test(id)) return null;
     const pageId = String(raw.pageId || '');
     if (!pageId || pageId.length > 120) return null;
     const target = normalizeQuoteText(raw.target);
@@ -468,6 +471,10 @@
         context: match.context,
       }));
     const base = { total, inViewCount,
+      // True off-view count, not the capped candidate list's
+      // length: candidates are capped for payload size, the
+      // count the agent reports must stay exact.
+      outOfViewCount: Math.max(0, total - inViewCount),
       outOfView, partial: outOfView.length > 0 ||
         total > list.length };
     if (!total) return { objects: [], error: 'not-found', ...base };
@@ -488,8 +495,8 @@
       // the earlier symbol to the new spot.
       const occurrence = Number.isInteger(rect.index)
         ? rect.index : i + 1;
-      const id = derivedId(request.id, occurrence - 1,
-        Math.max(2, total), reserved);
+      const id = total <= 1 ? request.id
+        : derivedId(request.id, occurrence - 1, total, reserved);
       // One label for the whole pickup, not one per symbol over
       // the text (same rule as a wrapped quote line).
       const group = inView.length > 1

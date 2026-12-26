@@ -564,6 +564,18 @@ async function main() {
           inView: true, context: '下の方のMac' },
       ], identity, { total: 3, inViewTotal: 1 });
       assert.equal(again.objects[0].id, 'w-1-x3');
+      assert.equal(placed.outOfViewCount, 1);
+      // Off-view count stays exact past the candidate cap.
+      const capped = Protocol.wordObjectsFromMatches(req, [
+        { index: 1, x: 0.3, y: 0.2, w: 0.03, h: 0.02,
+          inView: true, context: 'Mac' },
+        ...Array.from({ length: 20 }, (_, i) => ({
+          index: i + 2, x: 0.3, y: 2 + i, w: 0.03, h: 0.02,
+          inView: false, context: 'Mac',
+        })),
+      ], identity, { total: 31, inViewTotal: 1 });
+      assert.equal(capped.outOfView.length, 20);
+      assert.equal(capped.outOfViewCount, 30);
       assert.notEqual(again.objects[0].id,
         placed.objects[0].id);
     });

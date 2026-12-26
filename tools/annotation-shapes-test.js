@@ -345,4 +345,96 @@ check('usage help is headings and short bullets', () => {
     'panel scrolls internally');
 });
 
+check('line/marker label sits beside, not over, the text', () => {
+  // Two-line quote underline (2026-12-26): the label above each
+  // line covered the line's first words.
+  const line = { type: 'line' };
+  const rect = { x: 300, y: 200, w: 600, h: 4 };
+  const left = MPShapes.labelRect(line, rect, 90, 1200);
+  assert.ok(left.x + left.w <= rect.x, 'left of the start');
+  assert.ok(Math.abs(left.y + left.h / 2 - 202) < 1e-9,
+    'centred on the line');
+  // Near the left edge: right of the end instead.
+  const right = MPShapes.labelRect(line,
+    { x: 40, y: 200, w: 600, h: 4 }, 90, 1200);
+  assert.ok(right.x >= 640, 'right of the end');
+  // Neither side fits: above, clamped inside the canvas.
+  const above = MPShapes.labelRect(line,
+    { x: 40, y: 200, w: 1120, h: 4 }, 90, 1200);
+  assert.strictEqual(above.y, 182);
+  assert.ok(above.x >= 0 && above.x + above.w <= 1200);
+  // Marker: beside the highlighted text, vertically centred.
+  const marker = MPShapes.labelRect({ type: 'marker' },
+    { x: 300, y: 200, w: 600, h: 24 }, 90, 1200);
+  assert.ok(marker.x + marker.w <= 300);
+  assert.ok(Math.abs(marker.y + marker.h / 2 - 212) < 1e-9);
+  // Other shapes keep the label above the box.
+  const symbol = MPShapes.labelRect({ type: 'symbol' },
+    { x: 300, y: 200, w: 56, h: 56 }, 90, 1200);
+  assert.deepStrictEqual(symbol, { x: 300, y: 182, w: 98, h: 16 });
+  // Drawing uses the beside position for a line.
+  const ctx = fakeCtx();
+  MPShapes.drawObject(ctx,
+    { type: 'line', color: '#e53935', ownerName: '佐竹のエージェント',
+      fx1: 0, fy1: 0.5, fx2: 1, fy2: 0.5 },
+    rect, { label: true, canvasW: 1200 });
+  const text = ctx.calls.find((c) => c[0] === 'fillText');
+  assert.ok(text && text[2] < rect.x, 'label text left of the line');
+});
+
+check('grouped lines carry one label, handed over on removal', () => {
+  const lines = [
+    { id: 'l1', groupId: 'q1', ownerId: 'u1', ownerName: '赤',
+      pageId: 'p1', type: 'line', x: 0.1, y: 0.2 },
+    { id: 'l2', groupId: 'q1', ownerId: 'u1', ownerName: '赤',
+      pageId: 'p1', type: 'line', x: 0.1, y: 0.24 },
+    { id: 's1', ownerId: 'u1', ownerName: '赤', pageId: 'p1',
+      type: 'symbol', x: 0.5, y: 0.5 },
+    { id: 'n1', ownerId: 'u1', ownerName: '赤', pageId: 'p1',
+      type: 'sticky', x: 0.6, y: 0.6 },
+  ];
+  const bearers = MPShapes.labelBearerIds(lines);
+  assert.deepStrictEqual([...bearers].sort(), ['l1', 's1']);
+  // Topmost line gone: the next line takes the label.
+  assert.ok(MPShapes.labelBearerIds(lines.slice(1)).has('l2'));
+  // Every screen computes bearers the same way.
+  for (const file of ['content.js', 'participant.js']) {
+    const src = fs.readFileSync(
+      path.join(__dirname, '..', file), 'utf8');
+    assert.ok(src.includes('MPShapes.labelBearerIds'), file);
+    assert.ok(src.includes('canvasW'), file);
+  }
+});
+
+check('record labels grouped lines once, beside the text', () => {
+  const archive = {
+    format: 'ghost-band-archive', version: 1,
+    startedAt: 0, endedAt: 60000,
+    pages: [{ pageId: 'p1', url: 'https://example.com/',
+      title: 'ページ', screenshot: 'data:image/jpeg;base64,/9j/abc' }],
+    annotations: [
+      { id: 'l1', groupId: 'q1', pageId: 'p1', ownerId: 'u1',
+        ownerName: '佐竹のエージェント', color: '#e53935',
+        type: 'line', fx1: 0, fy1: 0.5, fx2: 1, fy2: 0.5,
+        x: 0.3, y: 0.2, w: 0.6, h: 0.004, createdAt: 1000 },
+      { id: 'l2', groupId: 'q1', pageId: 'p1', ownerId: 'u1',
+        ownerName: '佐竹のエージェント', color: '#e53935',
+        type: 'line', fx1: 0, fy1: 0.5, fx2: 1, fy2: 0.5,
+        x: 0.3, y: 0.24, w: 0.4, h: 0.004, createdAt: 1000 },
+    ],
+    participants: [],
+  };
+  const html = MPArchive.buildRecordHtml(archive, {});
+  // Figure label once (plus the one table row): the name appears
+  // exactly twice, not once per line per surface.
+  assert.strictEqual(
+    html.split('佐竹のエージェント').length - 1, 2);
+  assert.ok(html.includes('text-anchor="end"'),
+    'label left of the line start');
+  const md = MPArchive.buildMarkdown(archive);
+  assert.strictEqual(
+    md.split('佐竹のエージェント').length - 1, 1,
+    'one minutes line for the group');
+});
+
 console.log(passed + ' passed');

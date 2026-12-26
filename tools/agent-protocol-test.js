@@ -340,6 +340,10 @@ async function main() {
       assert.ok(Math.abs(line.objects[1].y - 0.26) < 1e-9);
       assert.equal(line.objects[1].w, 0.5);
       assert.ok(!line.partial);
+      // Wrapped lines share a groupId so screens label the group
+      // once; a single visible line needs no group.
+      assert.equal(line.objects[0].groupId, 'o-l');
+      assert.equal(line.objects[1].groupId, 'o-l');
       const marker = Protocol.quoteObjectsFromMatch(
         Protocol.sanitizeQuoteRequest({
           id: 'o-m', pageId: 'pg-1', type: 'marker',
@@ -359,6 +363,7 @@ async function main() {
         }, identity);
       assert.equal(partial.objects.length, 1);
       assert.equal(partial.objects[0].id, 'o-l');
+      assert.equal(partial.objects[0].groupId, undefined);
       assert.equal(partial.partial, true);
       // Nothing on screen: reported, not anchored.
       const none = Protocol.quoteObjectsFromMatch(
@@ -463,6 +468,45 @@ async function main() {
       assert.match(Protocol.joinFailureText(
         { reason: 'expired' }), /期限が切れ/);
     });
+
+  await check('lost ack leaves only unsettled for re-send', () => {
+    // Real device 2026-12-26: the underline was drawn but its
+    // acknowledgement never arrived, and the client reported
+    // failure. Unsettled requests are re-sent (idempotent by id)
+    // until every expanded object is answered.
+    const objects = [{ id: 'q1' }, { id: 'o2' }];
+    const expansions = new Map([['q1', ['q1-x1', 'q1-x2']]]);
+    const results = new Map([['q1-x1', 'accepted']]);
+    assert.equal(
+      Protocol.annotationSettled(objects[0], results, expansions),
+      false);
+    assert.deepEqual(
+      Protocol.unsettledAnnotations(objects, results, expansions)
+        .map((o) => o.id),
+      ['q1', 'o2']);
+    assert.equal(
+      Protocol.annotationOutcome(objects[0], results, expansions),
+      null);
+    results.set('q1-x2', 'accepted');
+    results.set('o2', 'rejected');
+    assert.deepEqual(
+      Protocol.unsettledAnnotations(objects, results, expansions),
+      []);
+    assert.equal(
+      Protocol.annotationOutcome(objects[0], results, expansions),
+      'accepted');
+    assert.equal(
+      Protocol.annotationOutcome(objects[1], results, expansions),
+      'rejected');
+    // The client script actually re-sends unsettled requests and
+    // does not call a possibly-placed annotation a plain failure.
+    const fs = require('node:fs');
+    const script = fs.readFileSync(path.join(__dirname, '..',
+      'skills', 'ghost-band-agent', 'scripts', 'agent-join.mjs'),
+      'utf8');
+    assert.ok(script.includes('unsettledAnnotations'));
+    assert.ok(script.includes('置かれている可能性'));
+  });
 
   await check('agent script rejects a bad code without network', () => {
     const script = path.join(__dirname, '..', 'skills',

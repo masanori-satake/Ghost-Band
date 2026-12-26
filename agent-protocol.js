@@ -105,6 +105,14 @@
         obj[key] = clamp01(raw[key], key.endsWith('1') ? 0 : 1);
       }
     }
+    // Objects expanded from one request (a wrapped quote's lines)
+    // share a groupId so screens label the group once, not every
+    // line. Only the host's own expansion sets it; a wire value is
+    // kept only in the same id shape.
+    if (typeof raw.groupId === 'string' &&
+        /^[A-Za-z0-9._-]{1,80}$/.test(raw.groupId)) {
+      obj.groupId = raw.groupId;
+    }
     return obj;
   }
 
@@ -326,9 +334,13 @@
       const objects = visible.map((rect, i) => {
         const id = derivedId(
           request.id, i, visible.length, reserved);
+        // One label for the whole wrapped quote, not one per line
+        // over the text (real-device report 2026-12-26).
+        const group = visible.length > 1
+          ? { groupId: request.id } : {};
         if (request.type === 'line') {
           return sanitizeAgentObject({
-            ...base, id, x: rect.x,
+            ...base, ...group, id, x: rect.x,
             y: Math.min(0.999, rect.y + rect.h),
             w: rect.w, h: 0.004,
             lineStyle: request.lineStyle, arrow: request.arrow,
@@ -336,7 +348,8 @@
           }, identity);
         }
         return sanitizeAgentObject({
-          ...base, id, x: rect.x, y: rect.y, w: rect.w, h: rect.h,
+          ...base, ...group, id, x: rect.x, y: rect.y,
+          w: rect.w, h: rect.h,
         }, identity);
       }).filter(Boolean);
       return { objects, error: null,
@@ -477,6 +490,38 @@
       'ホスト画面の診断表示を確認してください。';
   }
 
+  // Agent-client bookkeeping for annotation acknowledgements.
+  // `results` maps object id -> outcome, `expansions` maps a
+  // request id -> the object ids it expanded to (announced by
+  // quote-anchored). An ack can be lost on the signaling channel
+  // while the annotation itself lands (real device 2026-12-26:
+  // the underline was drawn, the client still timed out), so the
+  // client re-sends whatever is unsettled -- upserts are
+  // idempotent by id -- and only reports failure once re-sends
+  // also go unanswered.
+  function annotationSettled(object, results, expansions) {
+    if (results.has(object.id)) return true;
+    const expanded = expansions.get(object.id);
+    return !!expanded && expanded.length > 0 &&
+      expanded.every((id) => results.has(id));
+  }
+
+  function unsettledAnnotations(objects, results, expansions) {
+    return (objects || []).filter(
+      (o) => !annotationSettled(o, results, expansions));
+  }
+
+  function annotationOutcome(object, results, expansions) {
+    if (results.has(object.id)) return results.get(object.id);
+    const expanded = expansions.get(object.id) || [];
+    const outcomes = expanded.map((id) => results.get(id));
+    if (outcomes.length &&
+        outcomes.every((r) => r === 'accepted')) {
+      return 'accepted';
+    }
+    return outcomes.find((r) => r && r !== 'accepted') || null;
+  }
+
   global.MPAgentProtocol = {
     MAX_OBJECTS_PER_BATCH,
     MAX_TEXT_LENGTH,
@@ -498,6 +543,9 @@
     pickTargetPage,
     existingPeerAction,
     joinFailureText,
+    annotationSettled,
+    unsettledAnnotations,
+    annotationOutcome,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPAgentProtocol;

@@ -2504,7 +2504,7 @@ function handleParticipantMessage(msg, port) {
     // it must not flip a saved archive back to unsaved.
     const changed = !existingObj || ['pageId','ownerId','ownerName',
       'color','type','x','y','w','h','text','symbol','lineStyle',
-      'arrow','fx1','fy1','fx2','fy2'].some((key) =>
+      'arrow','fx1','fy1','fx2','fy2','groupId'].some((key) =>
         existingObj[key] !== msg.object[key]);
     msg.object.rev = ++objectRevSeq;
     msg.object.generation = objectGeneration;
@@ -2735,6 +2735,11 @@ function buildArchive() {
       type: obj.type,
       x: obj.x, y: obj.y, w: obj.w, h: obj.h,
       text: obj.text || '',
+      symbol: obj.symbol || null,
+      lineStyle: obj.lineStyle || null,
+      arrow: obj.arrow || null,
+      fx1: obj.fx1, fy1: obj.fy1, fx2: obj.fx2, fy2: obj.fy2,
+      groupId: obj.groupId || null,
       createdAt: obj.createdAt || null,
       resolved: !!obj.resolved,
       resolvedBy: obj.resolvedBy || null,

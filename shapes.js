@@ -255,6 +255,61 @@
     ctx.restore();
   }
 
+  // Where the owner-name label sits for one annotation. Lines and
+  // markers hug the text they underline/highlight, so a label
+  // above the rect lands on the text itself (real-device report
+  // 2026-12-26: a two-line quote underline carried a label over
+  // each line's first words). Those go beside the start instead:
+  // left of it when there is room, right of the end when not, and
+  // only above (clamped inside the canvas) when neither side fits.
+  // Other shapes keep the label above the box. canvasW may be
+  // omitted; then the right side is assumed to fit.
+  function labelRect(obj, rect, textWidth, canvasW) {
+    const w = textWidth + 8;
+    const h = 16;
+    if (obj.type === 'line' || obj.type === 'marker') {
+      const cy = rect.y + rect.h / 2;
+      const left = rect.x - w - 4;
+      if (left >= 0) return { x: left, y: cy - h / 2, w, h };
+      const right = rect.x + rect.w + 4;
+      if (!canvasW || right + w <= canvasW) {
+        return { x: right, y: cy - h / 2, w, h };
+      }
+      const x = Math.max(0, Math.min(rect.x, canvasW - w));
+      return { x, y: rect.y - 18, w, h };
+    }
+    return { x: rect.x, y: rect.y - 18, w, h };
+  }
+
+  // Which annotations carry the owner-name label. A wrapped quote
+  // line/marker is several objects (one per visual line) sharing a
+  // groupId; labelling every line buried the text under repeated
+  // names, so only the topmost remaining member of a group is
+  // labelled. Computed from the visible list at draw time, so
+  // deleting or resolving the labelled line hands the label to
+  // the next line instead of losing it. Ungrouped annotations
+  // always carry their own label.
+  function labelBearerIds(objects) {
+    const bearers = new Set();
+    const groups = new Map();
+    for (const obj of objects || []) {
+      if (!obj || !obj.ownerName || obj.type === 'sticky') continue;
+      if (!obj.groupId) {
+        bearers.add(obj.id);
+        continue;
+      }
+      const key = obj.groupId + '|' + (obj.ownerId || '') +
+        '|' + (obj.pageId || '');
+      const current = groups.get(key);
+      if (!current || obj.y < current.y ||
+          (obj.y === current.y && obj.x < current.x)) {
+        groups.set(key, obj);
+      }
+    }
+    for (const obj of groups.values()) bearers.add(obj.id);
+    return bearers;
+  }
+
   // obj: {type, color, ownerName, text?}; rect: {x, y, w, h} in canvas pixels.
   function drawObject(ctx, obj, rect, opts) {
     const options = opts || {};
@@ -423,12 +478,13 @@
       ctx.font = '12px sans-serif';
       const label = obj.ownerName;
       const tw = ctx.measureText(label).width;
-      const lx = rect.x;
       // No clamping to the canvas top: a clamped label stayed
       // pinned at y=0 after its shape scrolled out, while a sticky
       // note (name in its header) vanished whole -- inconsistent
       // (real-device report 2026-12-23). Let the canvas clip it.
-      const ly = rect.y - 18;
+      const box = labelRect(obj, rect, tw, options.canvasW);
+      const lx = box.x;
+      const ly = box.y;
       // Opaque, not 0.9: a translucent label is un-blended during
       // screenshot subtraction and JPEG error leaves an orange
       // fringe (see SUBTRACT_OPAQUE_ALPHA). Opaque pixels are
@@ -476,6 +532,7 @@
   global.MPShapes = {
     drawObject, drawLaser, LASER_FADE_MS, normalizeLaserPoints,
     symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
+    labelRect, labelBearerIds,
     SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,
     DRAG_SEND_INTERVAL_MS, dragSendDue,
     SUBTRACT_OPAQUE_ALPHA, subtractPixelKind, SUBTRACT_DILATE_PX,

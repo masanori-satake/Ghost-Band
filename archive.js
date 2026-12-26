@@ -100,7 +100,7 @@
   // stretched to the screenshot box (preserveAspectRatio="none"), so
   // relative coordinates map directly. Stroke width is in viewBox
   // units; vector-effect keeps it readable at any display size.
-  function annotationSvg(obj) {
+  function annotationSvg(obj, options) {
     const x = (Number(obj.x) || 0) * 1000;
     const y = (Number(obj.y) || 0) * 1000;
     const w = Math.max(1, (Number(obj.w) || 0) * 1000);
@@ -189,12 +189,59 @@
         '" font-size="24" font-weight="bold" text-anchor="end" fill="' +
         color + '">前回以前</text>'
       : '';
-    const label = obj.ownerName
-      ? '<text x="' + x + '" y="' + Math.max(14, y - 6) +
-        '" font-size="26" fill="' + color + '"' + opacity + '>' +
-        escapeHtml(obj.ownerName) + '</text>'
-      : '';
+    // Lines/markers hug the text: the name goes beside the start
+    // (left, or right of the end near the left edge), matching the
+    // canvas, instead of over the text above. Grouped lines are
+    // labelled once by the caller via options.label.
+    let label = '';
+    if (obj.ownerName && !(options && options.label === false)) {
+      if (obj.type === 'line' || obj.type === 'marker') {
+        const ly = y + h / 2 + 9;
+        // Rough text width in viewBox units (26px font); only
+        // used to decide whether the left side has room.
+        const estW = String(obj.ownerName).length * 26;
+        label = x - estW - 8 >= 0
+          ? '<text x="' + (x - 8) + '" y="' + ly +
+            '" font-size="26" text-anchor="end" fill="' + color +
+            '"' + opacity + '>' + escapeHtml(obj.ownerName) +
+            '</text>'
+          : '<text x="' + Math.min(1000, x + w + 8) + '" y="' + ly +
+            '" font-size="26" fill="' + color + '"' + opacity +
+            '>' + escapeHtml(obj.ownerName) + '</text>';
+      } else {
+        label = '<text x="' + x + '" y="' + Math.max(14, y - 6) +
+          '" font-size="26" fill="' + color + '"' + opacity + '>' +
+          escapeHtml(obj.ownerName) + '</text>';
+      }
+    }
     return shape + label + resolvedTag + carriedTag;
+  }
+
+  // A grouped annotation (a wrapped quote's lines) is one
+  // annotation in the record too: one label on the figure, one
+  // row/line in the table and minutes, not one per visual line.
+  function groupedOnce(objs) {
+    const bearers = Shapes && Shapes.labelBearerIds
+      ? Shapes.labelBearerIds(objs) : null;
+    const seen = new Set();
+    const out = [];
+    for (const obj of objs) {
+      if (!obj.groupId) {
+        out.push(obj);
+        continue;
+      }
+      const key = obj.groupId + '|' + (obj.ownerId || '') + '|' +
+        (obj.pageId || '');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const bearer = bearers
+        ? objs.find((o) => bearers.has(o.id) &&
+            o.groupId === obj.groupId &&
+            (o.ownerId || '') === (obj.ownerId || ''))
+        : obj;
+      out.push(bearer || obj);
+    }
+    return out;
   }
 
   const PRESENCE_LABELS = {
@@ -223,13 +270,17 @@
     }).join('\n');
     const pageSections = pages.map((page, index) => {
       const objs = byPage.get(page.pageId) || [];
+      const bearers = Shapes && Shapes.labelBearerIds
+        ? Shapes.labelBearerIds(objs) : null;
       const figure = page.screenshot
         ? '<div class="figure"><img alt="共有画面" src="' +
           escapeHtml(page.screenshot) + '">' +
           '<svg viewBox="0 0 1000 1000" preserveAspectRatio="none">' +
-          objs.map(annotationSvg).join('') + '</svg></div>'
+          objs.map((obj) => annotationSvg(obj, {
+            label: !bearers || bearers.has(obj.id),
+          })).join('') + '</svg></div>'
         : '<p class="note">このページの画面画像は保存されていません。</p>';
-      const rows = objs.map((obj) =>
+      const rows = groupedOnce(objs).map((obj) =>
         '<tr' + (obj.resolved ? ' class="resolved"' : '') + '><td>' +
         '<span class="swatch" style="background:' +
         escapeHtml(obj.color || '#999') + '"></span>' +
@@ -331,7 +382,7 @@
         lines.push('');
         return;
       }
-      for (const obj of objs) {
+      for (const obj of groupedOnce(objs)) {
         const state = obj.resolved
           ? '解決済み（' + (obj.resolvedBy || '') + ' ' +
             timeText(obj.resolvedAt) + '）'

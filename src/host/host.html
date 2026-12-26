@@ -2,12 +2,12 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>Ghost-Band 受付画面</title>
+<title>Ghost-Band セッション画面</title>
 <link rel="stylesheet" href="host.css">
 </head>
 <body>
 <header id="host-header">
-  <h1 title="会議の間、このページは開いたままにしてください（閉じると参加者は切断されます）">Ghost-Band 受付画面</h1>
+  <h1 title="セッションの間、このページは開いたままにしてください（閉じると参加者は切断されます）">Ghost-Band セッション画面</h1>
   <p id="host-status">状態を確認中…</p>
   <p id="next-step" role="status" aria-live="polite"></p>
 </header>
@@ -32,19 +32,19 @@
     接続設定が未完了です。<code>src/lib/ghost-band-config.js</code> の
     公開設定（app key・cluster・認証サーバーURL）を確認してください。
   </p>
-  <p id="pusher-status">受付は閉じています</p>
-  <p id="join-code-display" hidden>参加コード: <strong id="join-code"></strong>
+  <p id="pusher-status">参加の受付は閉じています</p>
+  <p id="join-code-display" hidden>招待コード: <strong id="join-code"></strong>
     <span id="join-code-expiry"></span></p>
   <div class="row primary-row">
-    <button id="open-acceptance-button" class="filled" data-icon="accept" title="参加コードを発行して参加者の受付を開きます">受付を開く</button>
-    <button id="copy-invite-link-button" class="tonal" data-icon="link" title="参加コード入りの招待リンクをコピーします" disabled>招待リンクをコピー</button>
+    <button id="open-acceptance-button" class="filled" data-icon="accept" title="招待コードを発行して参加の受付を開きます">参加の受付を開く</button>
+    <button id="copy-invite-link-button" class="tonal" data-icon="link" title="招待コード入りの招待リンクをコピーします" disabled>招待リンクをコピー</button>
     <button id="copy-invite-button" class="tonal" data-icon="copy" title="参加者へ送る招待文をコピーします" disabled>招待文をコピー</button>
   </div>
   <p id="invite-status" class="invite-status" role="status"></p>
   <div class="row secondary-row">
-    <button id="copy-join-code-button" class="outlined" data-icon="copy" title="6桁の参加コードをコピーします" disabled>参加コードをコピー</button>
-    <button id="reissue-code-button" class="outlined" data-icon="refresh" title="参加コードを新しく発行し直します" disabled>コードを再発行</button>
-    <button id="close-acceptance-button" class="danger-outlined" data-icon="close" title="新しい参加者の受付を閉じます" disabled>受付を閉じる</button>
+    <button id="copy-join-code-button" class="outlined" data-icon="copy" title="6桁の招待コードをコピーします" disabled>招待コードをコピー</button>
+    <button id="reissue-code-button" class="outlined" data-icon="refresh" title="招待コードを新しく発行し直します" disabled>招待コードを再発行</button>
+    <button id="close-acceptance-button" class="danger-outlined" data-icon="close" title="参加の受付を閉じて新しい参加を受け付けなくします（参加中の人はそのままです）" disabled>参加の受付を閉じる</button>
   </div>
   <details class="help"><summary title="接続や画面取り込みの状態">ⓘ 困ったときの情報</summary><p id="pusher-diagnostic" class="pusher-diagnostic" hidden></p><p id="capture-diagnostic" class="pusher-diagnostic"></p></details>
   <div class="join-guide" id="participant-guide">
@@ -52,14 +52,14 @@
     <summary title="参加者の手順">ⓘ 参加者の手順</summary>
     <ol>
       <li>招待リンクを送れば、参加者はリンクを押すだけで参加できます
-        （コード入力は不要です）。参加者ページは
+        （招待コード入力は不要です）。参加者ページは
         <a href="https://masanori-satake.github.io/Ghost-Band/" target="_blank" rel="noopener">https://masanori-satake.github.io/Ghost-Band/</a>
         で、拡張のインストールは不要です</li>
-      <li>コードだけを伝えた場合は、参加者ページ上部の
-        「参加コードで接続」に6桁コードを入力してもらいます
+      <li>招待コードだけを伝えた場合は、参加者ページ上部の
+        「招待コードで接続」に6桁の招待コードを入力してもらいます
         （6桁揃うと自動で接続が始まります）</li>
-      <li>参加コードの有効期限は10分です。期限後は使えません。
-        コードを知っていることが参加の資格で、ホストの承認操作はありません</li>
+      <li>招待コードの有効期限は10分です。期限後は使えません。
+        招待コードを知っていることが参加の資格で、ホストの承認操作はありません</li>
       <li>参加者ページは公開URLが正です。URLが開けない環境向けの
         予備として、下のボタンで参加者ページのファイル
         <code>participant-standalone.html</code> をダウンロードし、
@@ -88,8 +88,11 @@
     </p>
   <div class="stop-all-sharing">
     <button id="stop-all-sharing-button" class="danger-outlined"
-      data-icon="stop" title="現在共有中のタブをすべて止めて共有を終了します（1つだけ止める場合はその行の停止ボタン）" disabled>
-      全タブの共有を停止</button>
+      data-icon="stop" title="現在共有中のタブをすべて止めます。セッション・招待コード・参加者の接続は維持され、共有し直せば同じ参加者が見られます" disabled>
+      全ての共有を停止</button>
+    <button id="end-session-button" class="danger-outlined"
+      data-icon="close" title="セッションを終了します。参加者は切断され、招待コードは無効になります" disabled>
+      セッションを終了する</button>
   </div>
   <p id="shared-tabs-status" role="status" aria-live="polite"></p>
 </section>
@@ -112,15 +115,15 @@
       <button id="export-pdf-button" class="tonal" data-icon="download"
         title="記録を開き、印刷ダイアログからPDFに保存します">PDF保存</button>
       <button id="export-markdown-button" class="tonal" data-icon="sticky"
-        title="注釈を文章としてMarkdownで書き出します（会議メモとして貼る用）">Markdown保存</button>
+        title="注釈を文章としてMarkdownで書き出します（セッションメモとして貼る用）">Markdown保存</button>
       <button id="resume-session-button" class="tonal" data-icon="refresh"
         title="前回のページを開いた状態で押すと、残っている注釈を引き継いで共有を再開します">再開する</button>
       <button id="discard-session-button" class="danger-outlined" data-icon="delete"
-        title="残っている注釈を保存せずに消して、次の会議をまっさらな状態で始められるようにします">破棄する</button>
+        title="残っている注釈を保存せずに消して、次のセッションをまっさらな状態で始められるようにします">破棄する</button>
     </div>
   </div>
   <div class="row">
-    <label class="file-label">保存した会議を読み込む
+    <label class="file-label">保存したセッションを読み込む
       <input id="import-archive-input" type="file"
         accept=".json,application/json">
     </label>
@@ -152,12 +155,17 @@
 
 <section id="name-entry-section">
   <details>
-  <summary><h2>設定</h2></summary>
+  <summary><h2>設定（エージェントの参加・参加者名）</h2></summary>
+  <fieldset class="setting-group">
+    <legend>エージェントの参加</legend>
   <label class="check-label"
-    title="オンの間、エージェントが参加コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
+    title="オンの間、エージェントが招待コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
     <input type="checkbox" id="agent-participation-checkbox" checked>
-    エージェントの参加
+    許可する
   </label>
+  </fieldset>
+  <fieldset class="setting-group">
+    <legend>参加者名の入力方式</legend>
   <p class="note">
     参加者は、共有画面が見える前に名前を確定します。
     変更は、その後に参加する人に適用され、次回も保持されます。
@@ -171,6 +179,7 @@
     <input type="radio" name="name-entry-mode" value="blank">
     空欄で入力を促す（名前を入力しないと入れない）
   </label>
+  </fieldset>
   </details>
 </section>
 
@@ -178,7 +187,7 @@
   <details>
   <summary><h2>手渡し（予備）</h2></summary>
   <p class="note">
-    招待リンクが使えない場合の予備です。コードは会議の参加者以外に
+    招待リンクが使えない場合の予備です。招待コードはセッションの参加者以外に
     渡さないでください。
   </p>
   <button id="new-manual-button" class="tonal" data-icon="join" title="手渡しで参加者1人分の入力欄を作ります">参加者1人分の入力欄を作る</button>
@@ -200,6 +209,5 @@
 <script src="../lib/archive.js"></script>
 <script src="../lib/screenshot-transport.js"></script>
 <script src="host.js"></script>
-<details class="info"><summary title="ライセンス表示" aria-label="ライセンス表示">ⓘ</summary><p class="note">ボタンアイコン: Material Symbols（Google、Apache License 2.0）</p></details>
 </body>
 </html>

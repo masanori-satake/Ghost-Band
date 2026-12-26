@@ -3,8 +3,8 @@
 Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを共有し、
 参加者は原本に触れずポインターと注釈で示す。参加者側の言葉は
 「ポインター」で「レーザー」ではない。用語は `docs/glossary.md`
-に揃える（受付画面／参加者ページ／共有画面、注釈受付、
-接続申込コード／接続承認コード、会議の保存ファイル等）。
+に揃える（セッション画面／参加者ページ／共有画面、注釈受付、
+接続申込コード／接続承認コード、セッションの保存ファイル等）。
 
 ## 構成
 
@@ -13,7 +13,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
   読み込める形を保つ。`projects/app` 構成へ寄せない代わりに、
   内側はSolo系Chrome拡張の `projects/app/src` に揃える:
   拡張コードは `src/` 配下（`background/`・`content/`・
-  `host/`（受付画面）・`participant/`（参加者ページ）・
+  `host/`（セッション画面）・`participant/`（参加者ページ）・
   `popup/`・`lib/`（共通））、アイコンは `icons/`。
   トップに残すのは `manifest.json`・`icons/` と、プロジェクト
   ファイル（README・CHANGELOG・LICENSE・package.json・設定類）と
@@ -34,7 +34,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
 
 ## 画面・意匠
 
-- Material Design 3を土台とする。ポップアップ・受付画面は
+- Material Design 3を土台とする。ポップアップ・セッション画面は
   明るい面、参加者ページは共有画面を見やすくする暗い面。
   主アクションはfilled、副次はtonal、弱い操作はoutlined。
   取り消せない操作はエラー色outlinedで主アクションから離す。
@@ -67,7 +67,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
 - 単体テストは `npm test`。E2Eは `tools/`（puppeteer-coreと
   拡張を読み込めるChromiumが必要。各ファイル冒頭を参照）。
   `tools/host-participant-e2e.js` は疑似ホスト・参加者で
-  共有〜認証遷移〜会議終了を通す。CIの `e2e.yml` では
+  共有〜認証遷移〜セッション終了を通す。CIの `e2e.yml` では
   host-participant・archive・layout-check が回る
   （必須チェックではない。本人の決定で、機能追加による
   デグレードが懸念される当面は必要に応じてこちらで実行する）。

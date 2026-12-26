@@ -394,11 +394,6 @@ button {
   font-size: 12px;
   line-height: 1.45;
 }
-#icon-license {
-  color: var(--md-sys-color-on-surface-variant, #49454f);
-  font-size: 11px;
-  margin: 0 12px 12px;
-}
 #overlay { touch-action: none; }
 .roster-color-dot {
   display: inline-block;
@@ -497,10 +492,6 @@ button { min-height: 44px; padding: 8px 14px; }
 #hidden-banner, #annotations-banner { bottom: 24px; padding: 8px 16px; }
 #presence-notice { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 60; }
 #pusher-join-status { min-height: 1.5em; }
-details.info { display: inline-block; }
-details.info > summary { list-style: none; cursor: pointer; min-height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; }
-details.info > summary::-webkit-details-marker { display: none; }
-details.info[open] { display: block; }
 
 /* 0.5.5: annotation buttons grouped by meaning (draw / select &
    fix / view / save), icon-only with tooltip + aria-label.
@@ -644,7 +635,6 @@ body {
   align-items: safe center;
   padding: 8px;
 }
-#icon-license { flex: none; margin: 0 12px 4px; }
 
 /* Split tool buttons: the main button places with the current
    preset (shown on the button itself), the small ▾ opens a menu

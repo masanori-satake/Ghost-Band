@@ -10,9 +10,11 @@
 <p id="status">状態を確認中…</p>
 <p id="remote-status" class="note"></p>
 <p id="next-step" role="status" aria-live="polite"></p>
+<div class="button-row">
 <button id="start-button" class="filled" data-icon="screenShare" title="このタブの共有を開始します">共有開始</button>
-<button id="host-button" class="tonal" data-icon="groups" title="別のパソコンの参加者を受け付ける受付画面を開きます">招待（受付画面）</button>
-<button id="participant-button" class="outlined" data-icon="group" title="同じChromeで参加者ページを開きます">参加者ページを開く</button>
+<button id="host-button" class="tonal" data-icon="groups" title="招待（セッション画面）を開きます。別のパソコンの参加者を受け付けます">招待</button>
+<button id="participant-button" class="outlined" data-icon="group" title="同じChromeで参加者ページを開きます">参加者ページ</button>
+</div>
 <section id="tab-groups" aria-label="共有タブ">
   <h2 id="active-tabs-heading">現在共有中</h2>
   <ul id="page-list"></ul>
@@ -21,21 +23,27 @@
   <ul id="inactive-page-list"></ul>
   <p class="note" id="inactive-tabs-empty"></p>
 </section>
-<button id="annotations-button" class="outlined" data-icon="comment" title="このタブの注釈受付を切り替えます" disabled>注釈受付の切り替え</button>
-<button id="toggle-button" class="outlined" data-icon="visibility" title="共有タブ上の注釈を表示／非表示します">注釈の表示／非表示</button>
+<div class="button-row">
+<button id="annotations-button" class="outlined" data-icon="comment" title="このタブの注釈受付を切り替えます" disabled>注釈受付</button>
+<button id="toggle-button" class="outlined" data-icon="visibility" title="共有タブ上の注釈を表示／非表示します（Alt+Shift+H）">注釈表示</button>
+</div>
 <p id="capture-warning" class="note" hidden></p>
 <div class="danger-zone">
-  <button id="stop-button" class="danger-outlined destructive" data-icon="stop" title="現在共有中のタブをすべて止めて共有を終了します">全タブの共有を停止</button>
-  <button id="clear-button" class="danger-outlined destructive" data-icon="deleteSweep" title="すべての注釈を消します">注釈を全部消す</button>
+  <button id="stop-all-button" class="danger-outlined destructive" data-icon="stop" title="現在共有中のタブをすべて止めます。セッション・参加者の接続は維持されます">全ての共有を停止</button>
+  <button id="stop-button" class="danger-outlined destructive" data-icon="close" title="セッションを終了します。参加者は切断され、招待コードは無効になります">セッション終了</button>
+  <button id="clear-button" class="danger-outlined destructive" data-icon="deleteSweep" title="すべての注釈を消します">注釈を消す</button>
 </div>
 <details id="name-entry-details">
-  <summary>設定</summary>
+  <summary>設定（エージェントの参加・参加者名）</summary>
+  <fieldset class="setting-group">
+    <legend>エージェントの参加</legend>
   <label class="check-label"
-    title="オンの間、エージェントが参加コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
+    title="オンの間、エージェントが招待コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
     <input type="checkbox" id="agent-participation-checkbox" checked>
-    エージェントの参加
+    許可する
   </label>
-  <fieldset id="name-entry-mode-setting">
+  </fieldset>
+  <fieldset id="name-entry-mode-setting" class="setting-group">
     <legend>参加者名の入力方式</legend>
     <label>
       <input type="radio" name="name-entry-mode" value="default">
@@ -57,6 +65,5 @@
 <script src="../lib/material-icons.js"></script>
 <script src="../lib/shapes.js"></script>
 <script src="popup.js"></script>
-<details class="info"><summary title="ライセンス表示" aria-label="ライセンス表示">ⓘ</summary><p class="note">ボタンアイコン: Material Symbols（Google、Apache License 2.0）</p></details>
 </body>
 </html>

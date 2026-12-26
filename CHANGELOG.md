@@ -7,6 +7,59 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.29] - 2026-12-26
+
+### English
+
+- Unified the wording around "session": the host page is now
+  the session screen, "meeting" became "session" (the actual
+  meeting in the product description stays "meeting"), and the
+  join code is now the invite code. Opening/closing admission
+  is "参加の受付を開く／閉じる" so it cannot be confused with
+  ending the session.
+- Stopping all sharing (including stopping the last tab) no
+  longer ends the session: participants stay connected, the
+  invite code stays valid, annotations stay, and sharing again
+  resumes for the same participants with no new code. Ending
+  the session is a separate action that disconnects
+  participants and invalidates the code.
+- Compacted the popup: the next-step guidance no longer looks
+  like a button, paired actions share rows with shorter labels
+  ("セッション終了", "注釈を消す", "注釈受付停止/再開",
+  "注釈表示"), the settings summary names its contents, and the
+  icon license notice left the screens (attribution is in the
+  README license section).
+- Pointer trails now stay whole while dragging and disappear all
+  at once about 2 seconds after release, instead of fading away
+  from the tail. The same behaviour applies on the host overlay
+  and participant screens, counted from when the release signal
+  arrives. Trails are capped at 1200 points.
+
+### Japanese
+
+- 言葉を「セッション」に揃えました。受付画面は
+  「セッション画面」、「会議」は「セッション」（製品説明で
+  実際の会議を指す箇所は「会議」のまま）、「参加コード」は
+  「招待コード」になりました。新しい参加を受け付ける／
+  受け付けなくすることは、セッション終了と混同しないよう
+  「参加の受付を開く／閉じる」としました。
+- 全ての共有を停止しても（最後の1タブを止めた場合も）
+  セッションは終わらなくなりました。参加者は接続したまま
+  次の共有を待ち、招待コードも注釈も維持され、共有し直せば
+  新しい招待コードなしで同じ参加者が見られます。
+  「セッションを終了する」は別操作で、そちらでは参加者が
+  切断され、招待コードが無効になります。
+- ポップアップを詰めました。「次にすること」の案内はボタンに
+  見えない形にし、並ぶ操作は横並びで短い文言（「セッション終了」
+  「注釈を消す」「注釈受付停止／再開」「注釈表示」）にしました。
+  設定の見出しには中身を書き、アイコンのライセンス表示は
+  画面から外しました（帰属表示はREADMEのライセンス節）。
+- ポインターの軌跡は、ドラッグしている間は全体が残り、
+  マウスを離してから約2秒後に全体が一度に消えるように
+  しました。端から少しずつ薄くなる形ではありません。
+  ホスト画面と参加者画面で同じ振る舞いで、離した信号が
+  届いた時刻から数えます。軌跡の点は最大1200点までです。
+
 ## [0.6.28] - 2026-12-26
 
 ### English

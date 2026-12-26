@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.6.28-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.29-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">
@@ -88,6 +88,9 @@ credentials are ever handed to the agent.
 
 MIT. See [LICENSE](LICENSE).
 
+Button icons are Material Symbols by Google, licensed under the
+Apache License 2.0 (https://github.com/google/material-design-icons).
+
 ---
 
 <a id="japanese"></a>
@@ -96,9 +99,9 @@ MIT. See [LICENSE](LICENSE).
 
 Ghost-Bandは、会議で共有されているブラウザタブを参加者が指して注釈できる
 Chrome拡張の試作です。ホストが選んだタブを共有し、参加者は拡張なしで
-参加者ページを開いて6桁コードで参加し、原本には触れずにポインターや
-注釈で示せます。会議後の注釈は記録HTML・PDF・Markdownとして残せて、
-保存した会議を次回に再開することもできます。
+参加者ページを開いて6桁の招待コードで参加し、原本には触れずにポインターや
+注釈で示せます。セッション後の注釈は記録HTML・PDF・Markdownとして残せて、
+保存したセッションを次回に再開することもできます。
 
 ストア公開版ではなく、実地で試している段階の試作です。最新版は
 [GitHub Releases](https://github.com/masanori-satake/Ghost-Band/releases)
@@ -117,11 +120,11 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
    ルートフォルダを選ぶ。secretの設定は不要です。
    `src/lib/ghost-band-config.js` には公開設定（Pusher app key・cluster・
    認証サーバーURL）だけが入っています。Pusher secretは認証
-   エンドポイント（`auth-worker/`）側だけにあり、会議登録・
-   参加コード検証・チャネル認証署名を担います。
-3. Ghost-Bandボタンからタブを共有し、受付画面を開いて、招待リンク
-   または6桁コードを参加者へ渡す。
-4. 参加者は参加者ページを開いてコードを入力する:
+   エンドポイント（`auth-worker/`）側だけにあり、セッション登録・
+   招待コード検証・チャネル認証署名を担います。
+3. Ghost-Bandボタンからタブを共有し、セッション画面を開いて、招待リンク
+   または6桁の招待コードを参加者へ渡す。
+4. 参加者は参加者ページを開いて招待コードを入力する:
    <https://masanori-satake.github.io/Ghost-Band/>
 
 認証サーバーやPusherに届かない環境では、予備として接続コードの
@@ -130,13 +133,13 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 ## エージェントの参加
 
 AIエージェントがブラウザを介さず参加者として入り、共有ページに
-注釈（記号・線・マーカー・付箋）を置けます。許可は受付画面とポップアップの「設定」にある
+注釈（記号・線・マーカー・付箋）を置けます。許可はセッション画面とポップアップの「設定」にある
 「エージェントの参加」でホストが決めます。既定は
-リリースまでオンで、会議中にも切り替えられます。
+リリースまでオンで、セッション中にも切り替えられます。
 
 スキル一式はRelease zipの `skills/ghost-band-agent/` に同梱されて
 います（`SKILL.md` と `scripts/agent-join.mjs`、Node.js 22以上、
-追加インストール不要）。参加者ページが作る依頼文（参加コード、
+追加インストール不要）。参加者ページが作る依頼文（招待コード、
 表示名、対象ページとページID、依頼）をエージェントへ渡すと、
 スキルに従って参加し注釈を置きます。対象URLをエージェントが
 開けない場合（権限が要るページ等）は、ホストへ共有ページの
@@ -164,3 +167,6 @@ AIエージェントがブラウザを介さず参加者として入り、共有
 ## ライセンス
 
 MIT。[LICENSE](LICENSE) を参照してください。
+
+ボタンアイコンはGoogleのMaterial Symbolsで、Apache License 2.0
+（https://github.com/google/material-design-icons）です。

@@ -32,15 +32,26 @@ function fakeCtx() {
   return ctx;
 }
 
-check('one fade duration shared by every screen', () => {
-  assert.strictEqual(MPShapes.POINTER_FADE_MS, 1800);
+check('pointer trail holds while dragging, vanishes whole after release', () => {
+  assert.strictEqual(MPShapes.POINTER_HOLD_MS, 2000);
+  assert.strictEqual(MPShapes.POINTER_MAX_POINTS, 1200);
   for (const file of ['src/participant/participant.js', 'src/content/content.js']) {
     const src = fs.readFileSync(
       path.join(__dirname, '..', file), 'utf8');
     assert.ok(src.includes(
-      'const POINTER_FADE_MS = window.MPShapes.POINTER_FADE_MS;'), file);
-    assert.ok(src.includes('normalizePointerPoints'), file);
+      'const POINTER_HOLD_MS = window.MPShapes.POINTER_HOLD_MS;'), file);
+    assert.ok(src.includes('pointerTrailAlive'), file);
   }
+  const pts = [{ x: 0, y: 0, t: 0 }];
+  // Dragging (endedAt null): alive however old the first point is.
+  assert.ok(MPShapes.pointerTrailAlive(pts, null, 60000));
+  // Released: alive through the hold, then gone all at once.
+  assert.ok(MPShapes.pointerTrailAlive(pts, 10000, 12000));
+  assert.ok(!MPShapes.pointerTrailAlive(pts, 10000, 12001));
+  const many = Array.from({ length: 1300 }, (_, i) => ({ x: i, y: 0, t: i }));
+  const trimmed = MPShapes.trimPointerPoints(many);
+  assert.strictEqual(trimmed.length, 1200);
+  assert.strictEqual(trimmed[0].x, 100);
 });
 
 check('received trail re-anchors to arrival, spacing preserved', () => {
@@ -53,7 +64,7 @@ check('received trail re-anchors to arrival, spacing preserved', () => {
   ], now);
   assert.strictEqual(points[1].t, now);
   assert.strictEqual(points[0].t, now - 300);
-  assert.ok(now - points[0].t < MPShapes.POINTER_FADE_MS);
+  assert.ok(now - points[0].t < MPShapes.POINTER_HOLD_MS);
 });
 
 check('symbol size is square in pixels on any stage aspect', () => {
@@ -513,7 +524,7 @@ check('indicator labels name both sharing levels', () => {
     overlayVisible: true, annotationsEnabled: true,
   });
   assert.strictEqual(suspended.label,
-    '会議は共有中・このページは未共有');
+    'セッションは共有中・このページは未共有');
   assert.strictEqual(suspended.addVisible, true);
   assert.strictEqual(suspended.addLabel, 'このページも共有する');
   assert.strictEqual(suspended.inviteVisible, false);
@@ -523,7 +534,7 @@ check('indicator labels name both sharing levels', () => {
     suspended: true, sharedTabCount: 3, stopArmed: true,
   });
   assert.strictEqual(suspendedMany.stopLabel,
-    '本当にこのタブの共有を停止？');
+    '本当に共有を停止？');
   assert.match(suspendedMany.stopTitle, /他のタブの共有は続きます/);
   // Shared page: no add button, invite visible, sharing label.
   const shared = MPShapes.indicatorLabels({
@@ -541,7 +552,7 @@ check('indicator labels name both sharing levels', () => {
   });
   assert.strictEqual(sharedMany.label,
     '● 共有中（注釈を隠しています・注釈受付停止）');
-  assert.strictEqual(sharedMany.stopLabel, 'このタブの共有を停止');
+  assert.strictEqual(sharedMany.stopLabel, '共有を停止');
   // content.js actually uses the table.
   const content = fs.readFileSync(
     path.join(__dirname, '..', 'src/content/content.js'), 'utf8');
@@ -591,14 +602,14 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
   assert.deepStrictEqual(MPShapes.sharedTabMarks({}, false),
     ['共有停止済み']);
   assert.strictEqual(MPShapes.stopTabButtonLabel(false, 2),
-    'このタブだけ停止');
+    '共有を停止');
   assert.strictEqual(MPShapes.stopTabButtonLabel(true, 2),
-    '本当にこのタブだけ停止？');
+    '本当に共有を停止？');
   assert.strictEqual(MPShapes.stopTabButtonLabel(false, 1),
-    'このタブの共有を停止');
+    '共有を停止');
   assert.strictEqual(MPShapes.stopTabButtonLabel(true, 1),
-    '本当に共有を終了？');
-  assert.match(MPShapes.stopTabButtonTitle(1), /共有全体が終了/);
+    '本当に共有を停止？');
+  assert.match(MPShapes.stopTabButtonTitle(1), /セッションと参加者の接続は続きます/);
   assert.strictEqual(MPShapes.rosterStatusLabel('connected'), '接続中');
   assert.strictEqual(MPShapes.rosterStatusLabel('left', true), '（退席）');
   assert.strictEqual(

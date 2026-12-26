@@ -382,3 +382,12 @@ ul { margin: 4px 0; }
 .shareable-tab-row button { flex: none; }
 ul.note { padding-left: 1.2em; }
 ul.note li { margin: 2px 0; }
+
+/* Settings: one bordered group per setting item. */
+.setting-group {
+  border: 1px solid #c8c5d0; border-radius: 16px;
+  padding: 8px 14px 10px; margin: 10px 0;
+  background: var(--md-surface-container, #f1eff7);
+}
+.setting-group legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
+.setting-group .check-label { min-height: 36px; }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ghost-Band 参加者</title>
-<meta name="description" content="Ghost-Bandの会議参加者ページです。ホストから受け取った6桁の参加コードを入力すると、共有画面に参加できます。">
+<meta name="description" content="Ghost-Bandのセッション参加者ページです。ホストから受け取った6桁の招待コードを入力すると、共有画面に参加できます。">
 <link rel="stylesheet" href="participant.css">
 </head>
 <body>
@@ -18,7 +18,7 @@
         placeholder="名前を入力してください">
     </div>
     <p id="name-gate-error" role="alert" hidden></p>
-    <button id="name-gate-button" type="submit" data-icon="login" title="この名前で会議に入ります">この名前で入る</button>
+    <button id="name-gate-button" type="submit" data-icon="login" title="この名前でセッションに入ります">この名前で入る</button>
   </form>
 </div>
 <header id="toolbar">
@@ -99,28 +99,28 @@
     <button id="agent-request-button" class="tonal icon-only" aria-label="エージェントに依頼" data-icon="agent" title="エージェントとのチャットに貼る依頼文の雛形をコピー">エージェントに依頼</button>
     <button id="export-pdf-button" class="outlined" data-icon="download" title="全ページの画面と注釈一覧を記録として開き、印刷ダイアログからPDFに保存します">PDF保存</button>
     <button id="export-png-button" class="outlined" data-icon="image" title="今見ているページの画面と注釈を合成したPNGを保存します（LoopやTeamsへ貼る用）">PNG保存</button>
-    <button id="export-markdown-button" class="outlined" data-icon="sticky" title="注釈を文章としてMarkdownで保存します（会議メモとして貼る用）">Markdown保存</button>
+    <button id="export-markdown-button" class="outlined" data-icon="sticky" title="注釈を文章としてMarkdownで保存します（セッションメモとして貼る用）">Markdown保存</button>
   </div>
   <div class="group status">
     <span id="status-text">接続中…</span>
     <span id="connect-status-wrap">接続: <span id="connect-status">未接続</span></span>
     <button id="disconnect-button" class="danger-outlined destructive icon-only exit-button" aria-label="退出する"
       data-icon="disconnect"
-      title="会議から退出します（注釈は残り、PDF・PNG・Markdown保存はできます）"
+      title="セッションから退出します（注釈は残り、PDF・PNG・Markdown保存はできます）"
       disabled>退出する</button>
   </div>
 </header>
 <details id="connect-panel" open>
-  <summary title="別PCから参加するときの接続">参加コードで接続</summary>
+  <summary title="別PCから参加するときの接続">招待コードで接続</summary>
   <div class="connect-body">
     <details id="join-help-panel">
-      <summary title="参加コードについて">ⓘ 参加コード</summary>
-      <p>空白やハイフンが混ざったコード（例: 123 456、123-456）を
+      <summary title="招待コードについて">ⓘ 招待コード</summary>
+      <p>空白やハイフンが混ざった招待コード（例: 123 456、123-456）を
       貼り付けても大丈夫です。
-      コードを知っていること自体が参加の資格で、ホストの承認なしに
+      招待コードを知っていること自体が参加の資格で、ホストの承認なしに
       自動で接続されます。途中参加でも、
       現在の共有ページ・注釈・参加者の一覧が見えるようになります。
-      コードを入力するまでは、どこにも接続しません。
+      招待コードを入力するまでは、どこにも接続しません。
       画面と注釈は、ホストと直接やり取りします。</p>
     </details>
     <p id="signaling-config-warning" class="signaling-config-warning" hidden role="alert">
@@ -129,17 +129,17 @@
         href="https://masanori-satake.github.io/Ghost-Band/"
         target="_blank" rel="noopener">招待リンクのページを開く</a>
     </p>
-    <label title="6桁揃うと自動で接続が始まります">参加コード（6桁）</label>
+    <label title="6桁揃うと自動で接続が始まります">招待コード（6桁）</label>
     <div id="join-code-row">
     <div id="join-code-inputs">
-      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 1桁目" autocomplete="one-time-code" autocapitalize="off" spellcheck="false">
-      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 2桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 3桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 4桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 5桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="参加コード 6桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="招待コード 1桁目" autocomplete="one-time-code" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="招待コード 2桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="招待コード 3桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="招待コード 4桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="招待コード 5桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" pattern="[0-9]*" inputmode="numeric" maxlength="1" class="join-digit-input" aria-label="招待コード 6桁目" autocomplete="off" autocapitalize="off" spellcheck="false">
     </div>
-    <button id="join-pusher-button" class="filled" data-icon="join" title="入力した参加コードで会議に参加します">参加する</button>
+    <button id="join-pusher-button" class="filled" data-icon="join" title="入力した招待コードでセッションに参加します">参加する</button>
     </div>
     <p id="join-code-hint" class="join-code-hint" role="alert" hidden></p>
     <p id="pusher-join-status"></p>
@@ -165,7 +165,7 @@
       <button id="accept-approval-button" class="filled" data-icon="link" title="ホストから受け取った接続承認コードで接続します">接続承認コードを受け付けて接続する</button>
     </details>
     <button id="rejoin-local-button" class="tonal" data-icon="join"
-      title="同じChromeで会議に再参加します" hidden>同じChromeで再参加する</button>
+      title="同じChromeでセッションに再参加します" hidden>同じChromeで再参加する</button>
   </div>
 </details>
 <div id="roster-bar">参加者: <span id="roster-list"></span></div>
@@ -237,7 +237,6 @@
     </ul>
   </section>
 </main>
-<details class="info" id="icon-license"><summary title="ライセンス表示" aria-label="ライセンス表示">ⓘ</summary><p>ボタンアイコン: Material Symbols（Google、Apache License 2.0）</p></details>
 <script src="../lib/material-icons.js"></script>
 <script src="../lib/participant-identity.js"></script>
 <script src="../lib/host-display.js"></script>

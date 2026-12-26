@@ -23,11 +23,18 @@ importScripts('../lib/agent-protocol.js');
 
 const state = {
   sharing: false,
+  // A session outlives sharing: stopping every tab keeps the
+  // session, its invite code and participant connections alive
+  // (phase 'waiting'); only ending the session disconnects
+  // participants and invalidates the code (host decision
+  // 2026-12-26).
+  sessionActive: false,
   // Incremented every time sharing starts after an end. Participants
   // carry the epoch they joined for; a connection from an ended
   // meeting can never silently become part of the next one.
   meetingEpoch: 0,
-  // idle: never started, active: sharing, ended: host stopped normally.
+  // idle: never started, active: sharing, waiting: session alive
+  // with no shared tab, ended: host ended the session.
   // Participants use this to tell a normal end from a lost connection.
   phase: 'idle',
   endedReason: null,
@@ -409,7 +416,8 @@ function registerPresence(sourceKey, identity, method) {
   person.method = method || person.method;
   person.sources.add(sourceKey);
   participantSourceEpochs.set(sourceKey,
-    state.sharing ? state.meetingEpoch : state.meetingEpoch + 1);
+    (state.phase === 'active' || state.phase === 'waiting')
+      ? state.meetingEpoch : state.meetingEpoch + 1);
   person.presenceStatus = 'connected';
   person.presenceEpoch = participantSourceEpochs.get(sourceKey);
   person.lastSeenAt = Date.now();
@@ -1009,6 +1017,7 @@ function dropViewingIfGone(ownerId) {
 function publicState() {
   return {
     sharing: state.sharing,
+    sessionActive: state.sessionActive,
     meetingEpoch: state.meetingEpoch,
     phase: state.phase,
     endedReason: state.endedReason,
@@ -1091,6 +1100,7 @@ function participantPublicState(port) {
   return {
     ...full,
     sharing: false,
+    sessionActive: waitingNext ? false : full.sessionActive,
     phase: waitingNext ? 'idle' : full.phase,
     endedReason: waitingNext ? null : full.endedReason,
     paused: false,
@@ -1902,6 +1912,9 @@ function startCaptureLoop() {
 }
 
 function stopCaptureLoop() {
+  // Invalidate any capture already in flight so its result cannot
+  // land after sharing stopped (or after a quick reshare).
+  captureTickSeq++;
   if (captureTimer != null) {
     clearInterval(captureTimer);
     captureTimer = null;
@@ -1939,7 +1952,7 @@ async function addSharedTab(tabId, options) {
   // path). End it as interrupted first so the clean-start rule
   // below applies instead of inheriting the old meeting.
   if (state.sharing && sharedTabs.size === 0) {
-    stopSharing('shared-tab-closed');
+    stopAllSharing();
   }
   const tab = await chrome.tabs.get(tabId);
   if (splitViewIdOf(tab) != null) {
@@ -1959,7 +1972,8 @@ async function addSharedTab(tabId, options) {
   // leftover an abnormal end left behind (ended phase, annotations,
   // pages, roster), starting a new meeting without explicitly
   // resuming clears it. Resuming passes preserveEndedSession.
-  if (!state.sharing && !(options && options.preserveEndedSession) &&
+  if (!state.sharing && state.phase !== 'waiting' &&
+      !(options && options.preserveEndedSession) &&
       (state.phase === 'ended' || objects.size > 0 || pages.size > 0 ||
        state.sessionStartedAt)) {
     clearEndedSession({
@@ -1968,8 +1982,60 @@ async function addSharedTab(tabId, options) {
   }
   sharedTabs.add(tabId);
   if (!state.sessionStartedAt) state.sessionStartedAt = Date.now();
+  const pageIsNew = !pages.has(pageIdFor(tab.id, tab.url || ''));
   const page = ensurePage(tab, { explicit: true });
-  if (!state.sharing) {
+  if (state.sessionActive && pageIsNew) {
+    // Resharing the same page from a different tab: move its
+    // annotations (and last screenshot) to the new page entry so
+    // they show again, without marking them carried over.
+    const canonical = page.canonicalUrl ||
+      canonicalPageUrl(page.url || '');
+    const oldPage = sortedPages().find((candidate) =>
+      candidate.pageId !== page.pageId && candidate.shareStopped &&
+      (candidate.canonicalUrl ||
+        canonicalPageUrl(candidate.url || '')) === canonical);
+    if (oldPage) {
+      if (!page.lastScreenshot && oldPage.lastScreenshot) {
+        page.lastScreenshot = oldPage.lastScreenshot;
+        page.lastScreenshotRects = oldPage.lastScreenshotRects || null;
+        page.screenshotViewport = oldPage.screenshotViewport || null;
+      }
+      for (const obj of objects.values()) {
+        if (obj.pageId === oldPage.pageId) {
+          const oldRev = obj.rev;
+          obj.pageId = page.pageId;
+          obj.pageUrl = page.url;
+          obj.pageTitle = page.title;
+          obj.rev = ++objectRevSeq;
+          // Keep the copied screenshot's rect for this annotation
+          // in step, but only when it matched the pre-move rev.
+          for (const rect of page.lastScreenshotRects || []) {
+            if (rect.id === obj.id && rect.rev === oldRev) {
+              rect.rev = obj.rev;
+            }
+          }
+        }
+      }
+      pages.delete(oldPage.pageId);
+      sendToParticipants({
+        type: 'sync',
+        objects: Array.from(objects.values()),
+        generation: objectGeneration,
+        state: publicState(),
+      });
+      if (page.lastScreenshot) {
+        sendToParticipants({
+          type: 'screenshot',
+          pageId: page.pageId,
+          dataUrl: page.lastScreenshot,
+          rects: page.lastScreenshotRects || null,
+          viewport: page.screenshotViewport ||
+            page.hostViewport || null,
+        });
+      }
+    }
+  }
+  if (!state.sharing && state.phase !== 'waiting') {
     state.overlayVisible = true;
     // A fresh epoch for every meeting (including a resumed one):
     // connections from the ended meeting were disconnected at the
@@ -1978,6 +2044,7 @@ async function addSharedTab(tabId, options) {
     state.meetingEpoch++;
   }
   state.sharing = true;
+  state.sessionActive = true;
   state.phase = 'active';
   state.endedReason = null;
   state.sessionInterrupted = false;
@@ -2080,9 +2147,39 @@ function disconnectAllParticipantsAfterMeetingEnd(reason) {
   }
 }
 
-function stopSharing(reason) {
-  const wasSharing = state.sharing;
+// Stop sharing every tab but keep the session: participants stay
+// connected, the invite code stays valid, annotations stay, and
+// sharing again resumes for the same participants with no new
+// code. Ending the session is endSession below.
+function stopAllSharing() {
+  if (!state.sharing) return false;
   state.sharing = false;
+  state.phase = 'waiting';
+  state.paused = false;
+  state.currentPageId = null;
+  state.hostDisplayStatus = 'none';
+  state.captureWarning = null;
+  participantViewing.clear();
+  sharedTabs.clear();
+  hostTabOnUnsharedPage.clear();
+  for (const page of pages.values()) {
+    page.shareStopped = true;
+    page.explicitShared = false;
+  }
+  stopCaptureLoop();
+  sendToAllHosts({ type: 'stop' });
+  hostPorts.clear();
+  hostTabPage.clear();
+  broadcastState();
+  refreshLaunchers();
+  persistSessionSnapshot().catch(() => {});
+  return true;
+}
+
+function endSession(reason) {
+  const wasSharing = state.sharing || state.sessionActive;
+  state.sharing = false;
+  state.sessionActive = false;
   if (wasSharing) {
     state.sessionEndedAt = Date.now();
     if (objects.size > 0) touchArchive();
@@ -2147,11 +2244,11 @@ function stopSharing(reason) {
 // shared, only this tab stops: participants keep the session, this
 // page stays listed as share-stopped with its annotations, and no
 // new annotations are accepted on it. Stopping the last shared tab
-// is the normal whole-session end.
+// stops all sharing but keeps the session (see stopAllSharing).
 function stopSharingTab(tabId) {
   if (!sharedTabs.has(tabId)) return false;
   if (sharedTabs.size <= 1) {
-    stopSharing();
+    stopAllSharing();
     return true;
   }
   sharedTabs.delete(tabId);
@@ -2191,7 +2288,7 @@ async function focusSharedTab(pageId, fallback) {
   }
   if (tabId == null) {
     throw new Error(
-      'この一覧の情報が古くなっています。受付画面を再読み込みして、' +
+      'この一覧の情報が古くなっています。セッション画面を再読み込みして、' +
       'もう一度題名を選んでください。');
   }
   let tab;
@@ -2210,7 +2307,7 @@ async function focusSharedTab(pageId, fallback) {
   if (!page && expectedUrl && tab.url &&
       canonicalPageUrl(tab.url) !== canonicalPageUrl(expectedUrl)) {
     throw new Error(
-      'この一覧の情報が古くなっています。受付画面を再読み込みして、' +
+      'この一覧の情報が古くなっています。セッション画面を再読み込みして、' +
       'もう一度題名を選んでください。');
   }
   await chrome.tabs.update(tabId, { active: true });
@@ -2383,6 +2480,7 @@ function handleRelayMessage(msg, relayPort) {
       joinAcceptanceByRelay.set(relayPort, msg.acceptance ||
         { open: false, code: null, expiresAt: null });
       refreshJoinAcceptance();
+      if (state.joinAcceptance.open) state.sessionActive = true;
     }
     broadcastState();
   } else if (msg.type === 'invite-link-result') {
@@ -2672,7 +2770,13 @@ function handleParticipantMessage(msg, port) {
       if (person.color) msg.color = person.color;
     }
     const page = pages.get(msg.pageId);
-    if (state.sharing && page && page.annotationsEnabled && !page.tabClosed &&
+    if (msg.ended && state.sessionActive && !state.sharing && page) {
+      // Sharing stopped mid-drag: still relay the release so other
+      // participants' trails end and disappear on schedule.
+      sendToParticipants(msg, port);
+    } else if (state.sharing && page &&
+        (page.annotationsEnabled || msg.ended) &&
+        !page.tabClosed &&
         !page.shareStopped && page.explicitShared &&
         sharedTabs.has(page.tabId) && isTabCurrentPage(page)) {
       sendToHostTab(page.tabId, msg);
@@ -2780,8 +2884,8 @@ function handleHostMessage(msg, tabId) {
         pendingInviteTabIds.delete(tabId);
         sendToHostTab(tabId, {
           type: 'invite-link-result', link: null,
-          error: '受付画面を開けませんでした。拡張アイコンから' +
-            '受付画面を開いて「受付を開く」を押してください。',
+          error: 'セッション画面を開けませんでした。拡張アイコンから' +
+            'セッション画面を開いて「参加の受付を開く」を押してください。',
         });
       });
     }
@@ -2883,6 +2987,7 @@ function clearEndedSession(options) {
   }
   state.sessionStartedAt = null;
   state.sessionEndedAt = null;
+  state.sessionActive = false;
   state.unsavedArchive = false;
   state.sessionInterrupted = false;
   state.restoredFromSnapshot = false;
@@ -3256,7 +3361,7 @@ async function resumeEndedSession() {
 // the explicit clean slate for hosts who do not need the record;
 // starting the next meeting without choosing does the same thing.
 function discardEndedSession() {
-  if (state.sharing) return false;
+  if (state.sharing || state.sessionActive) return false;
   clearEndedSession();
   state.phase = 'idle';
   state.endedReason = null;
@@ -3436,8 +3541,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'start-sharing') {
         const result = await addSharedTab(msg.tabId);
         sendResponse({ ...result, state: publicState() });
-      } else if (msg.type === 'stop-sharing') {
-        stopSharing();
+      } else if (msg.type === 'stop-all-sharing') {
+        stopAllSharing();
+        sendResponse({ ok: true, state: publicState() });
+      } else if (msg.type === 'end-session') {
+        endSession();
         sendResponse({ ok: true, state: publicState() });
       } else if (msg.type === 'stop-sharing-tab') {
         const stopped = stopSharingTab(msg.tabId);
@@ -3685,13 +3793,11 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   hostTabOnUnsharedPage.delete(tabId);
   sharedTabs.delete(tabId);
   if (state.sharing && wasShared && sharedTabs.size === 0) {
-    // The last shared tab (or its whole window) vanished without
-    // the stop operation. End the meeting as interrupted instead
-    // of leaving sharing=true forever: participants get the ended
-    // display, capture stops, annotations stay for resume/save/
-    // discard, and the next meeting starts clean. Closing one of
+    // The last shared tab (or its whole window) vanished. Like
+    // stopping every tab, the session stays alive waiting for the
+    // next share; participants stay connected. Closing one of
     // several shared tabs simply continues with the rest.
-    stopSharing('shared-tab-closed');
+    stopAllSharing();
     return;
   }
   if (changed) broadcastState();

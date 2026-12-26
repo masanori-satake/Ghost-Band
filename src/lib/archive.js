@@ -1,7 +1,7 @@
-// Ghost-Band 会議の保存ファイル (archive): helpers shared by the
+// Ghost-Band セッションの保存ファイル (archive): helpers shared by the
 // background worker (build / import), the host page, the
 // participant page and the Node test suite. The user-facing name
-// is 「会議の保存ファイル」; `archive` is the internal name.
+// is 「セッションの保存ファイル」; `archive` is the internal name.
 //
 // Archive format v1 (single JSON, screenshots as base64 data URLs):
 // { format:'ghost-band-archive', version:1, startedAt, endedAt,
@@ -65,7 +65,7 @@
 
   function validateArchive(data) {
     if (!data || typeof data !== 'object') {
-      return { ok: false, error: '会議の保存ファイルの形式が違います。保存したJSONファイルを選んでください。' };
+      return { ok: false, error: 'セッションの保存ファイルの形式が違います。保存したJSONファイルを選んでください。' };
     }
     if (data.format !== FORMAT) {
       return { ok: false, error: 'Ghost-Bandの保存ファイルではありません。保存したJSONファイルを選んでください。' };
@@ -335,7 +335,7 @@
   const PRESENCE_LABELS = {
     joined: '参加', rejoined: '再参加',
     left: '退席', disconnected: '切断',
-    'meeting-ended': '会議終了で切断',
+    'meeting-ended': 'セッション終了で切断',
   };
 
   function buildRecordHtml(archive, options) {
@@ -394,7 +394,7 @@
         '</section>';
     }).join('\n');
     return '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n' +
-      '<title>Ghost-Band 会議記録 ' +
+      '<title>Ghost-Band セッション記録 ' +
       escapeHtml(timeText(archive.startedAt)) + '</title>\n<style>\n' +
       'body{font-family:sans-serif;margin:24px;color:#263238;' +
       'background:#fff;line-height:1.6}' +
@@ -414,7 +414,7 @@
       '.figure{max-width:100%}table{max-width:100%;width:100%}}' +
       '@page{margin:12mm}' +
       '</style>\n</head>\n<body>\n' +
-      '<h1>Ghost-Band 会議記録</h1>\n' +
+      '<h1>Ghost-Band セッション記録</h1>\n' +
       '<p>開始: ' + escapeHtml(timeText(archive.startedAt)) +
       ' ／ 終了: ' + escapeHtml(timeText(archive.endedAt)) +
       ' ／ 注釈 ' + annotations.length + '件</p>\n' +
@@ -424,8 +424,8 @@
           '</thead><tbody>' + rosterRows + '</tbody></table>'
         : '<p class="note">参加者の記録はありません。</p>') +
       '\n' + pageSections +
-      '\n<p class="note">Ghost-Bandの会議の保存ファイルから書き出した記録です。' +
-      '画面は会議終了時点の最後の静止画で、注釈はその上に重ねて表示しています。</p>\n' +
+      '\n<p class="note">Ghost-Bandのセッションの保存ファイルから書き出した記録です。' +
+      '画面はセッション終了時点の最後の静止画で、注釈はその上に重ねて表示しています。</p>\n' +
       (options && options.autoPrint
         ? '<script>window.addEventListener("load",function(){' +
           'setTimeout(function(){window.print();},300);});</' + 'script>\n'
@@ -448,7 +448,7 @@
       byPage.get(obj.pageId).push(obj);
     }
     const lines = [];
-    lines.push('# Ghost-Band 会議メモ');
+    lines.push('# Ghost-Band セッションメモ');
     lines.push('');
     lines.push('- 開始: ' + timeText(archive.startedAt));
     lines.push('- 終了: ' + timeText(archive.endedAt));
@@ -485,7 +485,7 @@
       }
       lines.push('');
     });
-    lines.push('Ghost-Bandの会議記録から書き出したメモです。' +
+    lines.push('Ghost-Bandのセッション記録から書き出したメモです。' +
       '画面そのものはPDF／記録HTMLで確認してください。');
     lines.push('');
     return lines.join('\n');

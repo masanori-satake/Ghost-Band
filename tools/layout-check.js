@@ -65,10 +65,10 @@ function stable(name, a, b, ids) {
       await part.click('#name-gate-button'); await sleep(600);
     }
     const HOST_IDS = ['open-acceptance-button', 'copy-invite-link-button',
-      'stop-all-sharing-button', 'save-archive-button', 'resume-session-button',
+      'stop-all-sharing-button', 'end-session-button', 'save-archive-button', 'resume-session-button',
       'discard-session-button', 'archive-section', 'presence-section'];
     const POP_IDS = ['start-button', 'host-button', 'participant-button',
-      'annotations-button', 'toggle-button', 'stop-button', 'clear-button'];
+      'annotations-button', 'toggle-button', 'stop-all-button', 'stop-button', 'clear-button'];
     const PART_IDS = ['toolbar', 'disconnect-button', 'export-pdf-button',
       'roster-bar', 'page-bar', 'stage-shell'];
     const hostIdle = await host.evaluate(POS(HOST_IDS));
@@ -91,7 +91,7 @@ function stable(name, a, b, ids) {
       ['toolbar', 'disconnect-button', 'export-pdf-button', 'roster-bar', 'page-bar']);
     // sharing -> ended (participant banner overlays; stage must not move)
     await host.evaluate(() =>
-      chrome.runtime.sendMessage({ type: 'stop-sharing' }));
+      chrome.runtime.sendMessage({ type: 'end-session' }));
     await sleep(1200);
     const hostEnded = await host.evaluate(POS(HOST_IDS));
     const popEnded = await popup.evaluate(POS(POP_IDS));

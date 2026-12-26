@@ -79,7 +79,7 @@ check('record HTML escapes titles and shows roster history', () => {
   assert.ok(html.includes('会議ページ&lt;script&gt;'));
   assert.ok(html.includes('赤いキツネ'));
   assert.ok(html.includes('参加'));
-  assert.ok(html.includes('会議終了で切断'));
+  assert.ok(html.includes('セッション終了で切断'));
 });
 check('record HTML lists annotations with state', () => {
   const html = MPArchive.buildRecordHtml(archive);
@@ -102,7 +102,7 @@ check('annotation SVG fades resolved and dashes carried', () => {
 
 check('markdown minutes carry owner, sticky text, state, time', () => {
   const md = MPArchive.buildMarkdown(archive);
-  assert.ok(md.startsWith('# Ghost-Band 会議メモ'));
+  assert.ok(md.startsWith('# Ghost-Band セッションメモ'));
   assert.ok(md.includes('- [x] 赤いキツネ・付箋・解決済み（ホスト'));
   assert.ok(md.includes('  > ここを確認'));
   assert.ok(md.includes('  > 2行目'));

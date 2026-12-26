@@ -584,7 +584,7 @@
   // subscription through the auth endpoint.
   async function createClient(options) {
     const meetingId = String(options.meetingId || '');
-    if (!meetingId) throw new Error('会議IDがありません');
+    if (!meetingId) throw new Error('セッションIDがありません');
     const codes = [];
     const addCode = (code) => {
       const value = String(code || '');
@@ -594,7 +594,7 @@
       return value;
     };
     let primaryCode = addCode(options.code);
-    if (!primaryCode) throw new Error('参加コードは6桁の数字です');
+    if (!primaryCode) throw new Error('招待コードは6桁の数字です');
     const selfId = options.selfId || randomId('s-');
     const transport = options.transport || defaultTransport(options);
     const channel = options.channel || channelForMeeting(meetingId);

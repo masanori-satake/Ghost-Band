@@ -392,7 +392,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       };
     });
     check('unshared page shows add-page button, not sharing form',
-      unsharedBar.label === '会議は共有中・このページは未共有' &&
+      unsharedBar.label === 'セッションは共有中・このページは未共有' &&
         unsharedBar.addVisible && unsharedBar.inviteHidden &&
         unsharedBar.canvasHidden,
       JSON.stringify(unsharedBar));
@@ -649,7 +649,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       !sharedText.includes('http://127.0.0.1'), sharedText.slice(0, 200));
     // stop sharing -> save box
     await host.evaluate(async () =>
-      chrome.runtime.sendMessage({ type: 'stop-sharing' }));
+      chrome.runtime.sendMessage({ type: 'end-session' }));
     await sleep(800);
     const saveVisible = await host.evaluate(() =>
       !document.getElementById('archive-save-box').hidden);
@@ -669,8 +669,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       endedUi.button.includes('閉じる') &&
         !endedUi.button.includes('退出する') &&
         !endedUi.bannerHidden &&
-        endedUi.banner.includes('共有を終了しました') &&
-        endedUi.banner.includes('再参加には新しい参加コードが必要') &&
+        endedUi.banner.includes('セッションを終了しました') &&
+        endedUi.banner.includes('再参加には新しい招待コードが必要') &&
         endedUi.banner.includes('閉じて大丈夫'),
       JSON.stringify(endedUi));
     // archive content
@@ -693,7 +693,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       JSON.stringify(archive.participants));
     // record HTML via host page MPArchive
     const record = await host.evaluate((a) => window.MPArchive.buildRecordHtml(a), archive);
-    check('record HTML generated', record.includes('会議記録') &&
+    check('record HTML generated', record.includes('セッション記録') &&
       record.includes('data:image') && record.includes('解決済み'));
     // purpose-based exports: PDF / PNG / Markdown, no JPEG/JSON UI
     const exportUi = await part.evaluate(() => ({
@@ -717,7 +717,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const partMd = await part.evaluate((a) =>
       window.MPArchive.buildMarkdown(a), partArchive);
     check('participant markdown minutes generated',
-      partMd.includes('# Ghost-Band 会議メモ') &&
+      partMd.includes('# Ghost-Band セッションメモ') &&
       partMd.includes('解決済み'), partMd.slice(0, 200));
     const partPdfHtml = await part.evaluate((a) =>
       window.MPArchive.buildRecordHtml(a, { autoPrint: true }),
@@ -755,7 +755,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       .filter(f => f.endsWith('.md'));
     check('Markdown export downloaded', mds.length >= 1 &&
       fs.readFileSync('/tmp/ghost-dl-png/' + mds[0], 'utf8')
-        .includes('Ghost-Band 会議メモ'), mds.join(','));
+        .includes('Ghost-Band セッションメモ'), mds.join(','));
     await host.bringToFront(); await sleep(400);
     // unsaved warning state: before save the host page must warn
     const warnBefore = await host.evaluate(() => {
@@ -805,7 +805,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     });
     check('saved: no close warning after save', warnAfter === false);
     await host.evaluate(async () =>
-      chrome.runtime.sendMessage({ type: 'stop-sharing' }));
+      chrome.runtime.sendMessage({ type: 'end-session' }));
     await sleep(500);
     const afterRestop = await host.evaluate(async () => ({
       unsaved: (await chrome.runtime.sendMessage({ type: 'get-state' }))
@@ -863,7 +863,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // meeting's annotations must not revive (host decision
     // 2026-12-23), and the host list must be empty
     await host.evaluate(async () =>
-      chrome.runtime.sendMessage({ type: 'stop-sharing' }));
+      chrome.runtime.sendMessage({ type: 'end-session' }));
     await sleep(600);
     // host Markdown export carries the meeting (not an empty stub)
     for (const f of fs.readdirSync('/tmp/ghost-dl')) {
@@ -890,7 +890,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const pdfStatus = await host.evaluate(() =>
       document.getElementById('archive-status').textContent);
     check('host PDF opens record and requests print dialog',
-      allPages.length > pagesBefore && pdfText.includes('会議記録') &&
+      allPages.length > pagesBefore && pdfText.includes('セッション記録') &&
       pdfStatus.includes('印刷ダイアログ'),
       'pages=' + allPages.length + ' status=' + pdfStatus);
     if (pdfPage) await pdfPage.close().catch(() => {});

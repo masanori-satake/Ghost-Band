@@ -461,9 +461,9 @@ async function main() {
       assert.match(Protocol.joinFailureText({ presenceCount: 3 }),
         /応答信号は届いています（3件）/);
       assert.match(Protocol.joinFailureText(
-        { reason: 'meeting-ended' }), /会議が終了/);
+        { reason: 'meeting-ended' }), /セッションが終了/);
       assert.match(Protocol.joinFailureText(
-        { reason: 'already-joined' }), /既にこの会議に参加/);
+        { reason: 'already-joined' }), /既にこのセッションに参加/);
       assert.match(Protocol.joinFailureText(
         { reason: 'signaling-closed' }), /接続用のチャネル/);
       assert.match(Protocol.joinFailureText(

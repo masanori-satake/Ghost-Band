@@ -7,6 +7,20 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.27] - 2026-12-26
+
+### English
+
+- Replaced the extension icon with a band logo mark: a bold G
+  with a large musical note standing in its opening, on a yellow
+  ground. The mark stays readable at small sizes.
+
+### Japanese
+
+- 拡張アイコンをバンドのロゴマークへ差し替えました。Gの
+  開いたところに大きな音符が立つ形で、黄地に黒の記号です。
+  小さいサイズでも形が残ります。
+
 ## [0.6.26] - 2026-12-26
 
 ### English

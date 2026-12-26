@@ -676,7 +676,7 @@
     return '参加が時間内に終わりませんでした。' +
       'ホストの応答信号は届いています（' + info.presenceCount +
       '件）が、参加申し込みへの応答がありません。' +
-      'セッション画面の「困ったときの情報」を確認してください。';
+      'セッション画面の「セッション情報」を確認してください。';
   }
 
   // Agent-client bookkeeping for annotation acknowledgements.

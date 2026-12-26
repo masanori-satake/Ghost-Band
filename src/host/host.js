@@ -1390,7 +1390,7 @@
         '同じネットワークにつながっているか、VPNやファイアウォールが' +
         '端末同士の通信を止めていないか確認して、参加者に新しい' +
         '招待リンクで入り直してもらってください。' +
-        '下の「困ったときの情報」も確認してください。');
+        '下の「セッション情報」も確認してください。');
       notifyBackground({ type: 'remote-close', peerId: peer.id });
       try { peer.pc.close(); } catch (e) { /* already closed */ }
     }, CONNECT_TIMEOUT_MS);
@@ -1981,7 +1981,7 @@
       pusherStatus.textContent =
         '参加者への接続情報の送信に失敗しました。' +
         'ネットワークを確認して、セッションを開始し直してください。' +
-        '下の「困ったときの情報」も確認してください。';
+        '下の「セッション情報」も確認してください。';
       renderPusherDiagnostic();
       return false;
     }
@@ -2745,7 +2745,7 @@
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
         'Pusherとの接続が切れました。ネットワークを確認し、' +
-        'セッションを開始し直してください。下の「困ったときの情報」も' +
+        'セッションを開始し直してください。下の「セッション情報」も' +
         '確認してください。';
       renderPusherDiagnostic();
       return;
@@ -2825,7 +2825,7 @@
             '認証に失敗しました。ネットワークを確認して、' +
             'セッションを開始し直してください。繰り返す場合は、下の' +
             '「予備（手渡し）」を使ってください。' +
-            '下の「困ったときの情報」も確認してください。';
+            '下の「セッション情報」も確認してください。';
           revealManualSection();
         } else if (type === 'client-events-disabled') {
           pusherStatusHoldUntil = Date.now() + 60000;
@@ -2839,7 +2839,7 @@
           pusherStatusHoldUntil = Date.now() + 10000;
           pusherStatus.textContent =
             'Pusherでエラーがありました。接続は続いています。' +
-            '下の「困ったときの情報」を確認してください。';
+            '下の「セッション情報」を確認してください。';
         } else if (detail && detail.fatal) {
           current.diag.subscribed = false;
           scheduleAcceptanceReconnect(current);

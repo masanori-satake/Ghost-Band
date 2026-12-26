@@ -19,6 +19,10 @@ All notable changes to Ghost-Band are documented here.
   (connected participants stay, the session continues), so it
   cannot be confused with ending the session, which disconnects
   participants and invalidates the invite code.
+- Renamed the "困ったときの情報" fold to "セッション情報"
+  (session info) on the host and participant screens — it shows
+  connection/capture state, not troubleshooting steps — and
+  moved it below "参加者の手順" in the invite section.
 
 ### Japanese
 
@@ -30,6 +34,10 @@ All notable changes to Ghost-Band are documented here.
   セッションが続くこと、参加者を切断して招待コードを無効に
   する「セッションを終了する」とは別であることを、文言と
   ホバー説明で分かるようにしました。
+- 「困ったときの情報」の折りたたみを「セッション情報」に
+  改めました（中身は接続・画面取り込みの状態表示で、
+  トラブルシュートの手順ではありません）。セッション画面の
+  招待の節では「参加者の手順」の下へ移しました。
 
 ## [0.6.30] - 2026-12-27
 

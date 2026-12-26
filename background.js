@@ -2440,7 +2440,8 @@ function handleParticipantMessage(msg, port) {
     // An identical re-send (reconnect/sync echo) is not a change:
     // it must not flip a saved archive back to unsaved.
     const changed = !existingObj || ['pageId','ownerId','ownerName',
-      'color','type','x','y','w','h','text'].some((key) =>
+      'color','type','x','y','w','h','text','symbol','lineStyle',
+      'arrow','fx1','fy1','fx2','fy2'].some((key) =>
         existingObj[key] !== msg.object[key]);
     msg.object.rev = ++objectRevSeq;
     msg.object.generation = objectGeneration;

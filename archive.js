@@ -18,7 +18,22 @@
   const TYPE_LABELS = {
     rect: '四角', ellipse: '丸', marker: 'マーカー',
     star: '星', triangle: '三角', sticky: '付箋',
+    symbol: '記号', line: '線',
   };
+
+  function typeLabel(obj) {
+    if (obj.type === 'symbol') {
+      return obj.symbol === 'triangle' ? '三角' : '星';
+    }
+    if (obj.type === 'line') {
+      const style = { dashed: '破線', dotted: '点線' }[obj.lineStyle] ||
+        '実線';
+      const arrow = { end: '・片方矢印', both: '・両方矢印' }[obj.arrow] ||
+        '';
+      return '線（' + style + arrow + '）';
+    }
+    return TYPE_LABELS[obj.type] || obj.type;
+  }
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -96,7 +111,35 @@
       shape = '<rect x="' + x + '" y="' + y + '" width="' + w +
         '" height="' + h + '" fill="' + color +
         '" fill-opacity="0.35" stroke="none"' + opacity + '/>';
-    } else if (obj.type === 'star') {
+    } else if (obj.type === 'line') {
+      const fx1 = typeof obj.fx1 === 'number' ? obj.fx1 : 0;
+      const fy1 = typeof obj.fy1 === 'number' ? obj.fy1 : 0;
+      const fx2 = typeof obj.fx2 === 'number' ? obj.fx2 : 1;
+      const fy2 = typeof obj.fy2 === 'number' ? obj.fy2 : 1;
+      const x1 = x + fx1 * w; const y1 = y + fy1 * h;
+      const x2 = x + fx2 * w; const y2 = y + fy2 * h;
+      const dashAttr = obj.lineStyle === 'dashed'
+        ? ' stroke-dasharray="14 10"'
+        : obj.lineStyle === 'dotted'
+          ? ' stroke-dasharray="0.1 10" stroke-linecap="round"' : '';
+      const arrowHead = (tx, ty, fx, fy) => {
+        const angle = Math.atan2(ty - fy, tx - fx);
+        const len = 34;
+        return [2.65, -2.65].map((spread) =>
+          '<line x1="' + tx + '" y1="' + ty + '" x2="' +
+          (tx + len * Math.cos(angle + spread)).toFixed(1) +
+          '" y2="' + (ty + len * Math.sin(angle + spread)).toFixed(1) +
+          '" stroke="' + color + '" stroke-width="3" ' +
+          'vector-effect="non-scaling-stroke"' + opacity + '/>').join('');
+      };
+      shape = '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 +
+        '" y2="' + y2 + '" stroke="' + color + '" stroke-width="3" ' +
+        'vector-effect="non-scaling-stroke"' + dashAttr + opacity + '/>' +
+        (obj.arrow === 'end' || obj.arrow === 'both'
+          ? arrowHead(x2, y2, x1, y1) : '') +
+        (obj.arrow === 'both' ? arrowHead(x1, y1, x2, y2) : '');
+    } else if (obj.type === 'star' ||
+        (obj.type === 'symbol' && obj.symbol !== 'triangle')) {
       const cx = x + w / 2; const cy = y + h / 2;
       const r = Math.max(w, h) / 2;
       const pts = [];
@@ -108,7 +151,8 @@
       }
       shape = '<polygon points="' + pts.join(' ') +
         '" fill-opacity="0.85"' + common + '/>';
-    } else if (obj.type === 'triangle') {
+    } else if (obj.type === 'triangle' ||
+        (obj.type === 'symbol' && obj.symbol === 'triangle')) {
       shape = '<polygon points="' + (x + w / 2) + ',' + y + ' ' +
         (x + w) + ',' + (y + h) + ' ' + x + ',' + (y + h) +
         '" fill-opacity="0.25"' + common + '/>';
@@ -177,7 +221,7 @@
         '<span class="swatch" style="background:' +
         escapeHtml(obj.color || '#999') + '"></span>' +
         escapeHtml(obj.ownerName || '名前未定') + '</td><td>' +
-        escapeHtml(TYPE_LABELS[obj.type] || obj.type) + '</td><td>' +
+        escapeHtml(typeLabel(obj)) + '</td><td>' +
         escapeHtml(obj.text || '') + '</td><td>' +
         escapeHtml(timeText(obj.createdAt)) + '</td><td>' +
         (obj.resolved
@@ -281,7 +325,7 @@
           : '未解決';
         lines.push('- [' + (obj.resolved ? 'x' : ' ') + '] ' +
           (obj.ownerName || '名前未定') + '・' +
-          (TYPE_LABELS[obj.type] || obj.type) + '・' + state +
+          (typeLabel(obj)) + '・' + state +
           '・' + timeText(obj.createdAt) +
           (obj.carriedOver ? '・前回以前から引き継ぎ' : ''));
         if (obj.text) {

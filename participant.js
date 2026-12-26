@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const LASER_FADE_MS = 1200;
+  const LASER_FADE_MS = window.MPShapes.LASER_FADE_MS;
   // Automated checks may shorten the grace period via the query string;
   // normal use always waits the full 30 seconds.
   const graceParam = Number(
@@ -73,6 +73,9 @@
 
   const identity = loadIdentity();
   let currentColor = identity.color;
+  let currentSymbol = 'star';
+  let currentLineStyle = 'solid';
+  let currentLineArrow = 'none';
   let tool = 'laser';
   const objects = new Map(); // id -> object (viewport-relative coords, per page)
   // Annotation generation as last reported by the host. Clearing all
@@ -153,6 +156,12 @@
   const deleteButton = document.getElementById('delete-button');
   const resolveButton = document.getElementById('resolve-button');
   const selectionStatus = document.getElementById('selection-status');
+  const annotationOptions = document.getElementById('annotation-options');
+  const symbolStarButton = document.getElementById('symbol-star-button');
+  const symbolTriangleButton =
+    document.getElementById('symbol-triangle-button');
+  const lineStyleSelect = document.getElementById('line-style-select');
+  const lineArrowSelect = document.getElementById('line-arrow-select');
   const stickyEditor = document.getElementById('sticky-editor');
   const viewerToggleButton =
     document.getElementById('viewer-toggle-button');
@@ -2271,12 +2280,11 @@
         remoteLaserTrails.push(trail);
       }
       trail.color = msg.color || trail.color;
-      for (const p of msg.points || []) {
-        if (typeof p.x === 'number' && typeof p.y === 'number') {
-          // Arrival time, not the sender's clock, drives fading here.
-          trail.points.push({ x: p.x, y: p.y, t: now });
-        }
-      }
+      // Arrival time, not the sender's clock, drives fading here
+      // (same rule as the host overlay; spacing inside the batch
+      // is preserved so the trail ages like the sender's own).
+      trail.points.push(
+        ...window.MPShapes.normalizeLaserPoints(msg.points, now));
       if (rafId == null) rafId = requestAnimationFrame(animateLaser);
       draw();
     }
@@ -2942,6 +2950,22 @@
         ? '選択中の自分の注釈を未解決に戻します'
         : '選択中の自分の注釈を解決済みにします（薄く表示されます）')
       : '解決済みにするには、選択ツールで自分の注釈を選んでください';
+    const isSymbol = ownSelected && selected.type === 'symbol';
+    const isLine = ownSelected && selected.type === 'line';
+    annotationOptions.classList.toggle('visible',
+      !!(canAnnotate() && (isSymbol || isLine)));
+    symbolStarButton.disabled = !(canAnnotate() && isSymbol);
+    symbolTriangleButton.disabled = !(canAnnotate() && isSymbol);
+    symbolStarButton.classList.toggle('active',
+      !!(isSymbol && selected.symbol !== 'triangle'));
+    symbolTriangleButton.classList.toggle('active',
+      !!(isSymbol && selected.symbol === 'triangle'));
+    lineStyleSelect.disabled = !(canAnnotate() && isLine);
+    lineArrowSelect.disabled = !(canAnnotate() && isLine);
+    if (isLine) {
+      lineStyleSelect.value = selected.lineStyle || 'solid';
+      lineArrowSelect.value = selected.arrow || 'none';
+    }
     if (ownSelected && canAnnotate()) {
       selectionStatus.textContent = '自分の注釈を選択中';
       deleteButton.title = '選択中の自分の注釈を削除します（Deleteキーでも可）';
@@ -2998,8 +3022,35 @@
       ? '解決済みにしました' : '未解決に戻しました';
     draw();
   });
+  function updateSelectedAnnotation(patch) {
+    const selected = selectedId && objects.get(selectedId);
+    if (!canAnnotate() || !selected ||
+        selected.ownerId !== identity.ownerId) return;
+    Object.assign(selected, patch);
+    send({ type: 'object-upsert', object: selected });
+    updateSelectionUi();
+    draw();
+  }
+  symbolStarButton.addEventListener('click', () => {
+    currentSymbol = 'star';
+    updateSelectedAnnotation({ symbol: 'star' });
+  });
+  symbolTriangleButton.addEventListener('click', () => {
+    currentSymbol = 'triangle';
+    updateSelectedAnnotation({ symbol: 'triangle' });
+  });
+  lineStyleSelect.addEventListener('change', () => {
+    currentLineStyle = lineStyleSelect.value;
+    updateSelectedAnnotation({ lineStyle: currentLineStyle });
+  });
+  lineArrowSelect.addEventListener('change', () => {
+    currentLineArrow = lineArrowSelect.value;
+    updateSelectedAnnotation({ arrow: currentLineArrow });
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && document.activeElement !== stickyEditor &&
+        !/SELECT/.test(document.activeElement &&
+          document.activeElement.tagName || '') &&
         (selectedId || inspectedOtherId)) {
       selectedId = null;
       inspectedOtherId = null;
@@ -3009,7 +3060,9 @@
     }
     if ((e.key === 'Delete' || e.key === 'Backspace') &&
         document.activeElement !== nameInput &&
-        document.activeElement !== stickyEditor) {
+        document.activeElement !== stickyEditor &&
+        !/SELECT|INPUT/.test(document.activeElement &&
+          document.activeElement.tagName || '')) {
       deleteSelected();
     }
   });
@@ -3090,7 +3143,20 @@
     const list = Array.from(objects.values())
       .filter((obj) => obj.pageId === viewingPageId)
       .reverse();
+    const { w, h } = stageSize();
     for (const obj of list) {
+      if (obj.type === 'line') {
+        const p = window.MPShapes.lineEndpoints(obj,
+          { x: obj.x * w, y: obj.y * h, w: obj.w * w, h: obj.h * h });
+        const px = pos.x * w; const py = pos.y * h;
+        const dx = p.x2 - p.x1; const dy = p.y2 - p.y1;
+        const len2 = dx * dx + dy * dy || 1;
+        const t = Math.min(1, Math.max(0,
+          ((px - p.x1) * dx + (py - p.y1) * dy) / len2));
+        if (Math.hypot(px - (p.x1 + t * dx),
+            py - (p.y1 + t * dy)) <= 12) return obj;
+        continue;
+      }
       if (pos.x >= obj.x && pos.x <= obj.x + obj.w &&
           pos.y >= obj.y && pos.y <= obj.y + obj.h) {
         return obj;
@@ -3104,6 +3170,16 @@
   // 100%-300% zoom. Returns 'nw' | 'ne' | 'sw' | 'se' | null.
   function resizeHandleAt(obj, pos) {
     const { w, h } = stageSize();
+    if (obj.type === 'line') {
+      const p = window.MPShapes.lineEndpoints(obj,
+        { x: obj.x * w, y: obj.y * h, w: obj.w * w, h: obj.h * h });
+      for (const [name, cx, cy] of
+        [['p1', p.x1, p.y1], ['p2', p.x2, p.y2]]) {
+        if (Math.abs(pos.x * w - cx) <= 14 &&
+            Math.abs(pos.y * h - cy) <= 14) return name;
+      }
+      return null;
+    }
     const corners = [
       ['nw', obj.x, obj.y],
       ['ne', obj.x + obj.w, obj.y],
@@ -3124,6 +3200,7 @@
     const selected = selectedId && objects.get(selectedId);
     if (selected && selected.ownerId === identity.ownerId) {
       const handle = resizeHandleAt(selected, pos);
+      if (handle === 'p1' || handle === 'p2') return 'move';
       if (handle === 'nw' || handle === 'se') return 'nwse-resize';
       if (handle === 'ne' || handle === 'sw') return 'nesw-resize';
     }
@@ -3266,7 +3343,7 @@
       updateSelectionUi();
       draw();
     } else {
-      // Shape creation by drag; star/triangle also accept a simple click.
+      // Shape creation by drag; symbols also accept a simple click.
       const page = viewingPage();
       const obj = {
         id: 'o-' + (window.crypto && crypto.randomUUID
@@ -3286,6 +3363,13 @@
         h: 0.001,
         color: currentColor,
         text: tool === 'sticky' ? '' : undefined,
+        symbol: tool === 'symbol' ? currentSymbol : undefined,
+        lineStyle: tool === 'line' ? currentLineStyle : undefined,
+        arrow: tool === 'line' ? currentLineArrow : undefined,
+        fx1: tool === 'line' ? 0 : undefined,
+        fy1: tool === 'line' ? 0 : undefined,
+        fx2: tool === 'line' ? 1 : undefined,
+        fy2: tool === 'line' ? 1 : undefined,
       };
       objects.set(obj.id, obj);
       drag = { kind: 'create', id: obj.id, startX: pos.x, startY: pos.y };
@@ -3341,10 +3425,30 @@
     } else if (drag.kind === 'create') {
       const obj = objects.get(drag.id);
       if (!obj) return;
-      obj.x = Math.min(drag.startX, pos.x);
-      obj.y = Math.min(drag.startY, pos.y);
-      obj.w = Math.abs(pos.x - drag.startX);
-      obj.h = Math.abs(pos.y - drag.startY);
+      if (obj.type === 'symbol') {
+        const { w, h } = stageSize();
+        const sidePx = Math.max(Math.abs(pos.x - drag.startX) * w,
+          Math.abs(pos.y - drag.startY) * h);
+        const size = window.MPShapes.symbolSize(sidePx, w, h);
+        obj.x = pos.x >= drag.startX ? drag.startX : drag.startX - size.w;
+        obj.y = pos.y >= drag.startY ? drag.startY : drag.startY - size.h;
+        obj.w = size.w;
+        obj.h = size.h;
+      } else if (obj.type === 'line') {
+        obj.x = Math.min(drag.startX, pos.x);
+        obj.y = Math.min(drag.startY, pos.y);
+        obj.w = Math.max(0.001, Math.abs(pos.x - drag.startX));
+        obj.h = Math.max(0.001, Math.abs(pos.y - drag.startY));
+        obj.fx1 = drag.startX <= pos.x ? 0 : 1;
+        obj.fy1 = drag.startY <= pos.y ? 0 : 1;
+        obj.fx2 = 1 - obj.fx1;
+        obj.fy2 = 1 - obj.fy1;
+      } else {
+        obj.x = Math.min(drag.startX, pos.x);
+        obj.y = Math.min(drag.startY, pos.y);
+        obj.w = Math.abs(pos.x - drag.startX);
+        obj.h = Math.abs(pos.y - drag.startY);
+      }
       draw();
     } else if (drag.kind === 'move') {
       const obj = objects.get(drag.id);
@@ -3357,6 +3461,47 @@
     } else if (drag.kind === 'resize') {
       const obj = objects.get(drag.id);
       if (!obj) return;
+      if (obj.type === 'line' &&
+          (drag.handle === 'p1' || drag.handle === 'p2')) {
+        const o = drag.orig;
+        const fixed = drag.handle === 'p1'
+          ? { x: o.x + (o.fx2 || 0) * o.w, y: o.y + (o.fy2 || 0) * o.h }
+          : { x: o.x + (o.fx1 || 0) * o.w, y: o.y + (o.fy1 || 0) * o.h };
+        const moved = {
+          x: Math.min(1, Math.max(0, pos.x)),
+          y: Math.min(1, Math.max(0, pos.y)),
+        };
+        const a = drag.handle === 'p1' ? moved : fixed;
+        const b = drag.handle === 'p1' ? fixed : moved;
+        obj.x = Math.min(a.x, b.x);
+        obj.y = Math.min(a.y, b.y);
+        obj.w = Math.max(0.001, Math.abs(b.x - a.x));
+        obj.h = Math.max(0.001, Math.abs(b.y - a.y));
+        obj.fx1 = a.x <= b.x ? 0 : 1;
+        obj.fy1 = a.y <= b.y ? 0 : 1;
+        obj.fx2 = 1 - obj.fx1;
+        obj.fy2 = 1 - obj.fy1;
+        draw();
+        return;
+      }
+      if (obj.type === 'symbol') {
+        const { w, h } = stageSize();
+        const o = drag.orig;
+        const anchorX = drag.handle.includes('w') ? o.x + o.w : o.x;
+        const anchorY = drag.handle.includes('n') ? o.y + o.h : o.y;
+        const sidePx = Math.max(24,
+          Math.abs(pos.x - anchorX) * w,
+          Math.abs(pos.y - anchorY) * h);
+        const size = window.MPShapes.symbolSize(sidePx, w, h);
+        obj.w = size.w;
+        obj.h = size.h;
+        obj.x = Math.min(1 - obj.w, Math.max(0,
+          drag.handle.includes('w') ? anchorX - obj.w : anchorX));
+        obj.y = Math.min(1 - obj.h, Math.max(0,
+          drag.handle.includes('n') ? anchorY - obj.h : anchorY));
+        draw();
+        return;
+      }
       // The opposite corner stays anchored. Minimum size is in
       // screen pixels (sticky notes keep room for their header), so
       // an annotation cannot be shrunk past grabbable at any zoom.
@@ -3415,12 +3560,22 @@
       flushLaser();
     } else if (drag.kind === 'create') {
       const obj = objects.get(drag.id);
-      if (obj) {
-        // Simple click: give symbols a default size centered on the click.
+      const endPos = relPos(e);
+      const stage = stageSize();
+      if (obj && !window.MPShapes.meetsMinDrag(obj.type,
+          (endPos.x - drag.startX) * stage.w,
+          (endPos.y - drag.startY) * stage.h)) {
+        // A click (or near-click) with a drag tool places nothing:
+        // rect/ellipse/marker/line need a deliberate range.
+        objects.delete(drag.id);
+      } else if (obj) {
         if (obj.w < 0.01 && obj.h < 0.01) {
+          // Simple click: default size centered on the click.
           const size = obj.type === 'marker' ? { w: 0.18, h: 0.035 }
             : obj.type === 'sticky' ? { w: 0.22, h: 0.2 }
-            : { w: 0.055, h: 0.09 };
+            : obj.type === 'symbol'
+              ? window.MPShapes.symbolSize(56, stage.w, stage.h)
+              : { w: 0.055, h: 0.09 };
           obj.x = obj.type === 'sticky'
             ? Math.min(drag.startX, 1 - size.w)
             : Math.max(0, drag.startX - size.w / 2);
@@ -3440,6 +3595,11 @@
           inspectedOtherId = null;
           updateSelectionUi();
           openStickyEditor(obj);
+        } else if (obj.type === 'symbol' || obj.type === 'line') {
+          selectedId = obj.id;
+          inspectedOtherId = null;
+          setTool('select');
+          updateSelectionUi();
         }
       }
     } else if (drag.kind === 'move' || drag.kind === 'resize') {

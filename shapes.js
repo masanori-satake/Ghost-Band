@@ -3,6 +3,73 @@
 (function (global) {
   'use strict';
 
+  // One fade duration for every screen (participant local, other
+  // participants, host overlay). 1200ms read as a flash on the host
+  // because the host used to age points by the sender's clock; see
+  // normalizeLaserPoints. 1800ms keeps a "here!" gesture readable
+  // while the host's eyes move to it.
+  const LASER_FADE_MS = 1800;
+
+  // Re-anchor received points to arrival time, preserving the
+  // spacing inside the batch: the newest point starts fading now,
+  // older points keep their age relative to it -- exactly what the
+  // sender sees locally. Using the sender's timestamps as-is (the
+  // old host behaviour) let network delay and clock skew eat the
+  // fade, so the trail was gone almost as soon as it appeared.
+  function normalizeLaserPoints(points, now) {
+    const list = (points || []).filter((p) => p &&
+      typeof p.x === 'number' && typeof p.y === 'number');
+    if (!list.length) return [];
+    const newest = Math.max(...list.map((p) =>
+      typeof p.t === 'number' ? p.t : now));
+    return list.map((p) => ({
+      x: p.x,
+      y: p.y,
+      t: now - Math.max(0, newest -
+        (typeof p.t === 'number' ? p.t : newest)),
+    }));
+  }
+
+  // Symbol annotations (star/triangle) keep a square on screen:
+  // size is one pixel length, converted per axis because relative
+  // coordinates stretch with the stage aspect ratio.
+  function symbolSize(sizePx, stageW, stageH) {
+    const side = Math.max(1, sizePx);
+    return { w: side / Math.max(1, stageW), h: side / Math.max(1, stageH) };
+  }
+
+  // Line endpoints are fractions of the bounding box (each 0 or 1
+  // for a straight segment), so anchoring/scrolling that moves the
+  // box moves the whole line with it.
+  function lineEndpoints(obj, rect) {
+    const fx1 = typeof obj.fx1 === 'number' ? obj.fx1 : 0;
+    const fy1 = typeof obj.fy1 === 'number' ? obj.fy1 : 0;
+    const fx2 = typeof obj.fx2 === 'number' ? obj.fx2 : 1;
+    const fy2 = typeof obj.fy2 === 'number' ? obj.fy2 : 1;
+    return {
+      x1: rect.x + fx1 * rect.w, y1: rect.y + fy1 * rect.h,
+      x2: rect.x + fx2 * rect.w, y2: rect.y + fy2 * rect.h,
+    };
+  }
+
+  // Drag-placed annotations need a deliberate drag: a bare click
+  // (a few px of jitter) must not leave a shape behind. 12px is
+  // half the 24px minimum annotation size and well above click
+  // jitter, while still shorter than any intentional range.
+  // Click-placed annotations (symbol, sticky) are exempt by design.
+  const MIN_DRAG_PX = 12;
+  const DRAG_PLACED_TYPES = ['rect', 'ellipse', 'marker', 'line'];
+  function meetsMinDrag(type, dxPx, dyPx) {
+    if (!DRAG_PLACED_TYPES.includes(type)) return true;
+    return Math.hypot(dxPx, dyPx) >= MIN_DRAG_PX;
+  }
+
+  function lineDash(style, width) {
+    if (style === 'dashed') return [width * 4, width * 3];
+    if (style === 'dotted') return [0.1, width * 2.4];
+    return [];
+  }
+
   function starPath(ctx, cx, cy, outerR, innerR) {
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -118,23 +185,58 @@
       ctx.globalAlpha = 0.35 * baseAlpha;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       ctx.globalAlpha = baseAlpha;
-    } else if (obj.type === 'star') {
-      const r = Math.max(rect.w, rect.h) / 2;
-      starPath(ctx, rect.x + rect.w / 2, rect.y + rect.h / 2, r, r * 0.45);
-      ctx.globalAlpha = 0.85 * baseAlpha;
-      ctx.fill();
-      ctx.globalAlpha = baseAlpha;
-      ctx.stroke();
-    } else if (obj.type === 'triangle') {
+    } else if (obj.type === 'symbol' || obj.type === 'star' ||
+        obj.type === 'triangle') {
+      const kind = obj.type === 'symbol' ? obj.symbol : obj.type;
+      // Square on screen regardless of the stored box: symbols do
+      // not stretch independently in width and height.
+      const side = Math.min(rect.w, rect.h);
+      const cx = rect.x + rect.w / 2;
+      const cy = rect.y + rect.h / 2;
+      if (kind === 'triangle') {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - side / 2);
+        ctx.lineTo(cx + side / 2, cy + side / 2);
+        ctx.lineTo(cx - side / 2, cy + side / 2);
+        ctx.closePath();
+        ctx.globalAlpha = 0.25 * baseAlpha;
+        ctx.fill();
+        ctx.globalAlpha = baseAlpha;
+        ctx.stroke();
+      } else {
+        starPath(ctx, cx, cy, side / 2, side * 0.225);
+        ctx.globalAlpha = 0.85 * baseAlpha;
+        ctx.fill();
+        ctx.globalAlpha = baseAlpha;
+        ctx.stroke();
+      }
+    } else if (obj.type === 'line') {
+      const p = lineEndpoints(obj, rect);
+      const width = Math.max(3, Math.min(6,
+        Math.hypot(rect.w, rect.h) * 0.02));
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.setLineDash(lineDash(obj.lineStyle, width));
       ctx.beginPath();
-      ctx.moveTo(rect.x + rect.w / 2, rect.y);
-      ctx.lineTo(rect.x + rect.w, rect.y + rect.h);
-      ctx.lineTo(rect.x, rect.y + rect.h);
-      ctx.closePath();
-      ctx.globalAlpha = 0.25 * baseAlpha;
-      ctx.fill();
-      ctx.globalAlpha = baseAlpha;
+      ctx.moveTo(p.x1, p.y1);
+      ctx.lineTo(p.x2, p.y2);
       ctx.stroke();
+      ctx.setLineDash([]);
+      const arrow = (tx, ty, fx, fy) => {
+        const angle = Math.atan2(ty - fy, tx - fx);
+        const len = Math.max(12, width * 4);
+        for (const spread of [2.65, -2.65]) {
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(tx + len * Math.cos(angle + spread),
+            ty + len * Math.sin(angle + spread));
+          ctx.stroke();
+        }
+      };
+      if (obj.arrow === 'end' || obj.arrow === 'both') {
+        arrow(p.x2, p.y2, p.x1, p.y1);
+      }
+      if (obj.arrow === 'both') arrow(p.x1, p.y1, p.x2, p.y2);
     }
 
     if (options.selected || options.selectedOther) {
@@ -153,12 +255,17 @@
       ctx.setLineDash([]);
       if (own) {
         const size = 14;
-        const corners = [
-          [rect.x, rect.y],
-          [rect.x + rect.w, rect.y],
-          [rect.x, rect.y + rect.h],
-          [rect.x + rect.w, rect.y + rect.h],
-        ];
+        const corners = obj.type === 'line'
+          ? (() => {
+              const p = lineEndpoints(obj, rect);
+              return [[p.x1, p.y1], [p.x2, p.y2]];
+            })()
+          : [
+              [rect.x, rect.y],
+              [rect.x + rect.w, rect.y],
+              [rect.x, rect.y + rect.h],
+              [rect.x + rect.w, rect.y + rect.h],
+            ];
         for (const [cx, cy] of corners) {
           ctx.fillStyle = '#fff';
           ctx.strokeStyle = '#111';
@@ -256,5 +363,11 @@
     ctx.restore();
   }
 
-  global.MPShapes = { drawObject, drawLaser };
+  global.MPShapes = {
+    drawObject, drawLaser, LASER_FADE_MS, normalizeLaserPoints,
+    symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
+  };
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = global.MPShapes;
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

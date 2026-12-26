@@ -649,7 +649,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       !sharedText.includes('http://127.0.0.1'), sharedText.slice(0, 200));
     // stop sharing -> save box
     await host.evaluate(async () =>
-      chrome.runtime.sendMessage({ type: 'stop-sharing' }));
+      chrome.runtime.sendMessage({ type: 'end-session' }));
     await sleep(800);
     const saveVisible = await host.evaluate(() =>
       !document.getElementById('archive-save-box').hidden);
@@ -669,7 +669,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       endedUi.button.includes('閉じる') &&
         !endedUi.button.includes('退出する') &&
         !endedUi.bannerHidden &&
-        endedUi.banner.includes('共有を終了しました') &&
+        endedUi.banner.includes('セッションを終了しました') &&
         endedUi.banner.includes('再参加には新しい招待コードが必要') &&
         endedUi.banner.includes('閉じて大丈夫'),
       JSON.stringify(endedUi));
@@ -805,7 +805,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     });
     check('saved: no close warning after save', warnAfter === false);
     await host.evaluate(async () =>
-      chrome.runtime.sendMessage({ type: 'stop-sharing' }));
+      chrome.runtime.sendMessage({ type: 'end-session' }));
     await sleep(500);
     const afterRestop = await host.evaluate(async () => ({
       unsaved: (await chrome.runtime.sendMessage({ type: 'get-state' }))
@@ -863,7 +863,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // meeting's annotations must not revive (host decision
     // 2026-12-23), and the host list must be empty
     await host.evaluate(async () =>
-      chrome.runtime.sendMessage({ type: 'stop-sharing' }));
+      chrome.runtime.sendMessage({ type: 'end-session' }));
     await sleep(600);
     // host Markdown export carries the meeting (not an empty stub)
     for (const f of fs.readdirSync('/tmp/ghost-dl')) {

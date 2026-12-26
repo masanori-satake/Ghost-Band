@@ -32,11 +32,11 @@
     接続設定が未完了です。<code>src/lib/ghost-band-config.js</code> の
     公開設定（app key・cluster・認証サーバーURL）を確認してください。
   </p>
-  <p id="pusher-status">セッションは閉じています</p>
+  <p id="pusher-status">参加の受付は閉じています</p>
   <p id="join-code-display" hidden>招待コード: <strong id="join-code"></strong>
     <span id="join-code-expiry"></span></p>
   <div class="row primary-row">
-    <button id="open-acceptance-button" class="filled" data-icon="accept" title="招待コードを発行してセッションを開いて参加を受け付けます">セッションを開く</button>
+    <button id="open-acceptance-button" class="filled" data-icon="accept" title="招待コードを発行して参加の受付を開きます">参加の受付を開く</button>
     <button id="copy-invite-link-button" class="tonal" data-icon="link" title="招待コード入りの招待リンクをコピーします" disabled>招待リンクをコピー</button>
     <button id="copy-invite-button" class="tonal" data-icon="copy" title="参加者へ送る招待文をコピーします" disabled>招待文をコピー</button>
   </div>
@@ -44,7 +44,7 @@
   <div class="row secondary-row">
     <button id="copy-join-code-button" class="outlined" data-icon="copy" title="6桁の招待コードをコピーします" disabled>招待コードをコピー</button>
     <button id="reissue-code-button" class="outlined" data-icon="refresh" title="招待コードを新しく発行し直します" disabled>招待コードを再発行</button>
-    <button id="close-acceptance-button" class="danger-outlined" data-icon="close" title="セッションを閉じて新しい参加を受け付けなくします（参加中の人はそのままです）" disabled>セッションを閉じる</button>
+    <button id="close-acceptance-button" class="danger-outlined" data-icon="close" title="参加の受付を閉じて新しい参加を受け付けなくします（参加中の人はそのままです）" disabled>参加の受付を閉じる</button>
   </div>
   <details class="help"><summary title="接続や画面取り込みの状態">ⓘ 困ったときの情報</summary><p id="pusher-diagnostic" class="pusher-diagnostic" hidden></p><p id="capture-diagnostic" class="pusher-diagnostic"></p></details>
   <div class="join-guide" id="participant-guide">
@@ -88,7 +88,10 @@
     </p>
   <div class="stop-all-sharing">
     <button id="stop-all-sharing-button" class="danger-outlined"
-      data-icon="stop" title="現在共有中のタブをすべて止めて共有を終了します（1つだけ止める場合はその行の停止ボタン）" disabled>
+      data-icon="stop" title="現在共有中のタブをすべて止めます。セッション・招待コード・参加者の接続は維持され、共有し直せば同じ参加者が見られます" disabled>
+      全ての共有を停止</button>
+    <button id="end-session-button" class="danger-outlined"
+      data-icon="close" title="セッションを終了します。参加者は切断され、招待コードは無効になります" disabled>
       セッションを終了する</button>
   </div>
   <p id="shared-tabs-status" role="status" aria-live="polite"></p>

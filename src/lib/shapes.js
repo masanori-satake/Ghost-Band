@@ -643,14 +643,14 @@
     // Per-row button: the row names the tab, so no demonstrative.
     // Scope (other tabs continue / whole sharing ends) is in title.
     return armed
-      ? (activeCount > 1 ? '本当に共有を停止？' : '本当に共有を終了？')
+      ? '本当に共有を停止？'
       : '共有を停止';
   }
 
   function stopTabButtonTitle(activeCount) {
     return activeCount > 1
       ? '他のタブの共有は続けたまま、このタブだけ止めます'
-      : '最後の共有タブなので、共有全体が終了します';
+      : '最後の共有タブです。止めると共有中のタブが無くなりますが、セッションと参加者の接続は続きます';
   }
 
   // Two-step stop: first press arms (label changes), second press
@@ -754,6 +754,7 @@
   // each surface's own (numbered steps vs one line).
   function nextStepStage(input) {
     const s = input || {};
+    if (s.sessionActive && !s.sharing) return 'waiting';
     if (!s.sharing && s.archiveObjectCount > 0 && s.archiveUnsaved) {
       return 'resume';
     }

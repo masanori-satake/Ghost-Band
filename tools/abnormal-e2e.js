@@ -137,19 +137,18 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('annotation created', (await annotations(host)).length === 1);
     await target.close(); await sleep(900);
     let st = await getState(host);
-    check('last shared tab close ends sharing as interrupted',
-      st.sharing === false && st.phase === 'ended' &&
-      st.endedReason === 'shared-tab-closed' &&
-      st.archive.interrupted === true && st.archive.objectCount === 1,
+    check('last shared tab close waits in session (not ended)',
+      st.sharing === false && st.phase === 'waiting' &&
+      st.sessionActive === true && st.archive.objectCount === 1,
       JSON.stringify({ sharing: st.sharing, phase: st.phase,
         reason: st.endedReason, archive: st.archive }));
     const partEnded = await part.evaluate(() => ({
       banner: document.getElementById('session-banner-title').textContent,
       button: document.getElementById('disconnect-button').textContent,
     }));
-    check('participant shows ended + 閉じる after tab close',
-      partEnded.banner.includes('タブが閉じたため') &&
-      partEnded.button.includes('閉じる'),
+    check('participant waits (still connected) after tab close',
+      (await partState()).sessionWaiting === true &&
+      (await partState()).sessionStatus === 'active',
       JSON.stringify(partEnded));
     const hostChoice = await host.evaluate(() => ({
       title: document.getElementById('archive-save-title').textContent,
@@ -158,38 +157,39 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       discard: !document.getElementById('discard-session-button').disabled,
       noteTitle: document.getElementById('archive-save-note').title,
     }));
-    check('host offered resume/save/discard for leftover',
-      hostChoice.title.includes('途中で終了') &&
-      hostChoice.note.includes('再開') &&
-      hostChoice.note.includes('破棄') &&
-      hostChoice.noteTitle.includes('引き継がれません') &&
-      hostChoice.resume && hostChoice.discard,
+    check('host: waiting title, resume/discard only after end',
+      hostChoice.title.includes('共有停止中') &&
+      !hostChoice.resume && !hostChoice.discard,
       JSON.stringify(hostChoice));
 
-    // --- 2. resume after reopening the page -------------------------
+    // --- 2. reshare after reopening the page (same session) -------
     target = await browser.newPage();
     await target.goto(urlA, { waitUntil: 'load' });
     await host.bringToFront(); await sleep(400);
-    await host.click('#resume-session-button'); await sleep(1200);
+    res = await startSharing(host, urlA); await sleep(1200);
     st = await getState(host);
     let anns = await annotations(host);
-    check('resume restarts sharing with annotation carried over',
+    check('reshare restarts sharing, annotation kept as-is',
       st.sharing === true && anns.length === 1 &&
-      anns[0].carriedOver === true,
+      !anns[0].carriedOver,
       JSON.stringify({ sharing: st.sharing, anns }));
     const overlayBack = await target.evaluate(() =>
       !!document.getElementById('meeting-pointer-indicator') ||
       document.body.innerHTML.includes('共有中'));
-    check('sharing indicator back on resumed page', overlayBack);
-    check('resume does not auto-revive ended participant',
-      (await partState()).sessionStatus === 'ended');
+    check('sharing indicator back on reshared page', overlayBack);
+    check('same participant sees reshare without rejoining',
+      (await partState()).sessionStatus === 'active');
 
-    // --- 3. discard the leftover ------------------------------------
+    // --- 3. discard the leftover (after ending the session) -------
     await target.close(); await sleep(900);
     st = await getState(host);
-    check('interrupted again after second tab close',
-      st.sharing === false && st.archive.interrupted === true &&
+    check('waiting again after second tab close',
+      st.sharing === false && st.phase === 'waiting' &&
+      st.sessionActive === true &&
       st.archive.objectCount === 1, JSON.stringify(st.archive));
+    await host.evaluate(async () =>
+      chrome.runtime.sendMessage({ type: 'end-session' }));
+    await sleep(700);
     await host.bringToFront();
     await host.click('#discard-session-button'); await sleep(300);
     await host.click('#discard-session-button'); await sleep(700);
@@ -209,6 +209,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('annotation created (clean-start case)',
       (await annotations(host)).length === 1);
     await target.close(); await sleep(900);
+    await host.evaluate(async () =>
+      chrome.runtime.sendMessage({ type: 'end-session' }));
+    await sleep(700);
     const targetB = await browser.newPage();
     await targetB.goto(urlB, { waitUntil: 'load' });
     res = await startSharing(host, urlB);
@@ -250,7 +253,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await sleep(800);
     // Stop B first so the window tab is the last shared tab.
     await host2.evaluate(async () => {
-      await chrome.runtime.sendMessage({ type: 'stop-sharing' });
+      await chrome.runtime.sendMessage({ type: 'stop-all-sharing' });
     });
     await sleep(500);
     res = await host2.evaluate(async (tabId) =>
@@ -265,14 +268,18 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     }, winInfo.windowId);
     await sleep(1000);
     st = await getState(host2);
-    check('window close ends sharing as interrupted',
-      st.sharing === false && st.phase === 'ended' &&
-      st.endedReason === 'shared-tab-closed',
+    check('window close waits in session (not ended)',
+      st.sharing === false && st.phase === 'waiting' &&
+      st.sessionActive === true,
       JSON.stringify({ sharing: st.sharing, phase: st.phase,
         reason: st.endedReason }));
 
     // --- 7. service-worker restart with snapshot leftover -----------
-    // Start again on B and annotate, then kill the worker.
+    // End the session first (clean start), start again on B and
+    // annotate, then kill the worker.
+    await host2.evaluate(async () =>
+      chrome.runtime.sendMessage({ type: 'end-session' }));
+    await sleep(700);
     res = await startSharing(host2, urlB);
     await targetB.bringToFront(); await sleep(1000);
     await annotate();

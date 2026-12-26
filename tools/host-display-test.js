@@ -96,11 +96,12 @@ check('follow: ended disables with no status text', () => {
 });
 
 const root = path.join(__dirname, '..');
-check('host page has exactly one stop-all button', () => {
+check('host page has one stop-all and one end-session button', () => {
   const html = fs.readFileSync(path.join(root, 'src/host/host.html'), 'utf8');
-  const count = (html.match(/id="stop-all-sharing-button"/g) || [])
-    .length;
-  assert.strictEqual(count, 1);
+  assert.strictEqual(
+    (html.match(/id="stop-all-sharing-button"/g) || []).length, 1);
+  assert.strictEqual(
+    (html.match(/id="end-session-button"/g) || []).length, 1);
 });
 check('window summary can ellipsize inside the frame', () => {
   const css = fs.readFileSync(path.join(root, 'src/host/host.css'), 'utf8');

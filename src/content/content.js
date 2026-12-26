@@ -238,7 +238,7 @@
     });
     // Invite link from the shared screen itself: starting sharing
     // in Loop (a PWA window) and then travelling to the Chrome
-    // window for セッションを開く → 招待リンクをコピー was the cumbersome
+    // window for 参加の受付を開く → 招待リンクをコピー was the cumbersome
     // part (real device 2026-12-23). This button asks the host
     // page (via background) to open acceptance if needed and
     // return the link; it is copied here, on the shared page.
@@ -247,7 +247,7 @@
     inviteButton.type = 'button';
     inviteButton.textContent = '招待リンク';
     inviteButton.title =
-      'セッションを開いて、招待リンクをこの画面でコピーします';
+      '参加の受付を開いて、招待リンクをこの画面でコピーします';
     Object.assign(inviteButton.style, {
       font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
       lineHeight: '1', flex: 'none', width: 'auto',
@@ -262,14 +262,14 @@
       e.stopPropagation();
       e.preventDefault();
       inviteButton.disabled = true;
-      inviteButton.textContent = 'セッションを開いています…';
+      inviteButton.textContent = '参加の受付を開いています…';
       clearTimeout(inviteRequestTimer);
       inviteRequestTimer = setTimeout(() => {
         inviteButton.disabled = false;
         inviteButton.textContent = '招待リンク';
         showInvitePanel(null,
           '招待リンクを取得できませんでした。セッション画面で' +
-          '「セッションを開く」を押してから、もう一度お試しください。');
+          '「参加の受付を開く」を押してから、もう一度お試しください。');
       }, 25000);
       try {
         port.postMessage({ type: 'invite-link-request' });

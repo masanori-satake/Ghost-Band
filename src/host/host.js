@@ -35,6 +35,8 @@
   const inactiveTabsEmpty = document.getElementById('inactive-tabs-empty');
   const stopAllSharingButton =
     document.getElementById('stop-all-sharing-button');
+  const endSessionButton =
+    document.getElementById('end-session-button');
   const sharedTabsStatus = document.getElementById('shared-tabs-status');
   const shareableTabList =
     document.getElementById('shareable-tab-list');
@@ -77,6 +79,8 @@
     const sharing = !!(lastSharedTabsState && lastSharedTabsState.sharing);
     const stage = window.MPShapes.nextStepStage({
       sharing, archiveUnsaved, archiveObjectCount,
+      sessionActive: !!(lastSharedTabsState &&
+        lastSharedTabsState.sessionActive),
       invited: !!acceptance,
     });
     let text; let detail;
@@ -85,12 +89,17 @@
       detail = '4.で「再開する」「保存する」「破棄する」のどれかを' +
         '選んでください（選ばずに新しい共有を始めても、' +
         '前回の注釈は引き継がれません）';
+    } else if (stage === 'waiting') {
+      text = 'セッション中（共有停止中。共有し直せます）';
+      detail = '参加者は接続したままです。タブを共有し直すと、' +
+        '新しい招待コードなしで同じ参加者が見られます。' +
+        '終わるときは 3.「セッションを終了する」を押してください';
     } else if (stage === 'start') {
       text = '次: 1. 共有開始';
       detail = '1. 共有するタブを選んで共有を開始してください';
     } else if (stage === 'invite') {
-      text = '次: 2. セッションを開いて招待リンクを送る';
-      detail = '2.「セッションを開く」を押して招待リンクを送ってください' +
+      text = '次: 2. 招待リンクを送る';
+      detail = '2.「参加の受付を開く」を押して招待リンクを送ってください' +
         '（共有中表示の「招待リンク」からでもできます）';
     } else {
       text = 'セッション中（終了は 3. セッションを終了する）';
@@ -241,7 +250,7 @@
     if (!stopArmer.press('tab:' + page.tabId)) {
       setSharedTabsStatus(activeCount > 1
         ? 'このタブだけ共有を止めます。もう一度押すと停止します。'
-        : 'このタブが最後の共有タブです。もう一度押すと共有を終了します。', false);
+        : 'このタブが最後の共有タブです。もう一度押すと共有を停止します（セッションと参加者の接続は続きます）。', false);
       if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
       return;
     }
@@ -253,7 +262,7 @@
       setSharedTabsStatus(res && res.ok
         ? (activeCount > 1
           ? 'このタブだけ共有を停止しました。注釈は残っています。'
-          : '共有を終了しました。注釈は残っています。')
+          : '共有を停止しました。セッションは続いていて、注釈は残っています。')
         : '共有を停止できませんでした: ' + ((res && res.error) || '不明'),
         !(res && res.ok));
     } catch (e) {
@@ -266,20 +275,23 @@
     if (!stopArmer.press('all')) {
       setSharedTabsStatus(
         '現在共有中の' + activeCount +
-        'タブすべてを止めます。もう一度押すと共有を終了します。', false);
+        'タブすべてを止めます。もう一度押すと全ての共有を停止します' +
+        '（セッションと参加者の接続は続きます）。', false);
       if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
       return;
     }
     try {
-      const res = await chrome.runtime.sendMessage({ type: 'stop-sharing' });
+      const res = await chrome.runtime.sendMessage(
+        { type: 'stop-all-sharing' });
       if (res && res.state) renderSharedTabs(res.state);
       setSharedTabsStatus(res && res.ok
-        ? 'セッションを終了しました。注釈は残っています。'
-        : 'セッションを終了できませんでした: ' +
+        ? '全ての共有を停止しました。セッションは続いていて、' +
+          '参加者は接続したままです。注釈は残っています。'
+        : '共有を停止できませんでした: ' +
           ((res && res.error) || '不明'), !(res && res.ok));
     } catch (e) {
       setSharedTabsStatus(
-        'セッションを終了できませんでした: ' + (e && e.message || e), true);
+        '共有を停止できませんでした: ' + (e && e.message || e), true);
     }
   }
 
@@ -364,7 +376,7 @@
     // visible/exportable; they must not look currently shared.
     const { active: activeRows, inactive: inactiveRows } =
       window.MPShapes.classifySharedTabs(state.pages);
-    if (!activeRows.length) stopArmer.clear();
+    if (!activeRows.length && !state.sessionActive) stopArmer.clear();
 
     activeSharedTabsHeading.textContent =
       '共有中（' + activeRows.length + '）';
@@ -386,13 +398,27 @@
 
     stopAllSharingButton.disabled = activeRows.length === 0;
     stopAllSharingButton.title = activeRows.length
-      ? '現在共有中のタブをすべて止めて共有を終了します'
+      ? '現在共有中のタブをすべて止めます。セッション・招待コード・' +
+        '参加者の接続は維持されます'
       : '共有中のタブが無いため、止めるものはありません';
     updateNextStep();
-    window.MPIcons.setButton(stopAllSharingButton, 'stop', stopArmer.isArmed('all')
-      ? '本当にセッションを終了する？'
-      : 'セッションを終了する');
+    window.MPIcons.setButton(stopAllSharingButton, 'stop',
+      stopArmer.isArmed('all')
+        ? '本当に全ての共有を停止？'
+        : '全ての共有を停止');
     stopAllSharingButton.classList.toggle('armed', stopArmer.isArmed('all'));
+    if (endSessionButton) {
+      endSessionButton.disabled = !state.sessionActive;
+      endSessionButton.title = state.sessionActive
+        ? 'セッションを終了します。参加者は切断され、招待コードは' +
+          '無効になります'
+        : 'セッションが始まっていないため、終了するものはありません';
+      window.MPIcons.setButton(endSessionButton, 'close',
+        stopArmer.isArmed('end')
+          ? '本当にセッションを終了する？'
+          : 'セッションを終了する');
+      endSessionButton.classList.toggle('armed', stopArmer.isArmed('end'));
+    }
   }
 
   // Window groups the host has opened in the shareable-tab list.
@@ -577,10 +603,13 @@
     // Always-present box (0.5.5): state changes are shown by
     // wording and enable/disable, never by the box appearing,
     // so the layout does not jump.
-    const ended = !state.sharing && archive.objectCount > 0;
+    const ended = !state.sessionActive && archive.objectCount > 0;
+    const canSave = !state.sharing && archive.objectCount > 0;
     archiveSaveBox.hidden = false;
     archiveSaveTitle.textContent = state.sharing
       ? 'セッション中（注釈 ' + archive.objectCount + ' 件）'
+      : state.sessionActive
+        ? 'セッション中・共有停止中（注釈 ' + archive.objectCount + ' 件）'
       : archive.objectCount === 0
         ? '注釈なし'
         : archive.interrupted
@@ -590,7 +619,9 @@
             : '保存済み（注釈 ' + archive.objectCount + ' 件）';
     archiveSaveNote.textContent = ended
       ? '再開・保存・破棄を選べます'
-      : '';
+      : state.sessionActive && archive.objectCount > 0
+        ? '保存・書き出しができます。再開・破棄はセッション終了後です'
+        : '';
     archiveSaveNote.title = archive.interrupted
       ? '共有していたタブやウィンドウが閉じた、または拡張が' +
         '再起動したため、停止の操作なしに終わりました。' +
@@ -601,7 +632,7 @@
         'ダウンロードされ、次回読み込んで再開できます。' +
         '選ばずに新しい共有を始めた場合は引き継がれません。';
     const saveReason = state.sharing
-      ? 'セッション中は保存できません。共有を停止すると保存できます'
+      ? '共有中は保存できません。全ての共有を停止すると保存できます'
       : archive.objectCount === 0
         ? '注釈が無いため、保存するものはありません' : '';
     for (const [btn, what] of [
@@ -612,8 +643,11 @@
       [resumeSessionButton, '前回のページを開いた状態で押すと、注釈を引き継いで共有を再開します'],
       [discardSessionButton, '注釈を保存せずに消します'],
     ]) {
-      btn.disabled = !ended;
-      btn.title = ended ? what : saveReason;
+      const isResumeOrDiscard =
+        btn === resumeSessionButton || btn === discardSessionButton;
+      btn.disabled = isResumeOrDiscard ? !ended : !canSave;
+      btn.title = (isResumeOrDiscard ? ended : canSave)
+        ? what : saveReason;
     }
     clearCarriedButton.disabled = !archive.carriedCount;
     clearCarriedButton.title = archive.carriedCount
@@ -962,7 +996,7 @@
             '4.で再開・保存・破棄を選べます。選ばずに新しい共有を' +
             '始めても、前回の注釈は引き継がれません');
         } else if (s.pages && s.pages.length) {
-          setHostStatus('共有は終了（注釈 ' + s.objectCount + ' 件）',
+          setHostStatus('セッションは終了（注釈 ' + s.objectCount + ' 件）',
             '共有を止めたタブと注釈は下の一覧に残っています');
         } else {
           setHostStatus('未共有',
@@ -1038,7 +1072,7 @@
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
         'セッション終了のためセッションを閉じました（旧招待コードは無効）。' +
-        '次回は「セッションを開く」で新しい招待コードを発行してください。';
+        '次回は「参加の受付を開く」で新しい招待コードを発行してください。';
       renderAcceptance();
     }
     updateNextStep();
@@ -1826,23 +1860,23 @@
       ? 'セッションは既に開いています。招待リンクをコピーして送ってください'
       : !pusherConfigComplete
         ? '接続設定が未完了のため、セッションを開始できません'
-        : '招待コードを発行してセッションを開いて参加を受け付けます';
+        : '招待コードを発行して参加の受付を開きます';
     reissueCodeButton.title = open
       ? '招待コードを新しく発行し直します'
-      : 'セッションを開くと、招待コードを再発行できます';
+      : '参加の受付を開くと、招待コードを再発行できます';
     closeAcceptanceButton.title = open
-      ? 'セッションを閉じて新しい参加を受け付けなくします（参加中の人はそのままです）'
+      ? '参加の受付を閉じて新しい参加を受け付けなくします（参加中の人はそのままです）'
       : 'セッションは既に閉じています';
     copyJoinCodeButton.title = open
       ? '6桁の招待コードをコピーします'
-      : 'セッションを開くと、招待コードをコピーできます';
+      : '参加の受付を開くと、招待コードをコピーできます';
     updateNextStep();
     joinCodeDisplay.hidden = false;
     joinCodeDisplay.classList.toggle('slot-empty', !open);
     if (!open) {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = pusherConfigComplete
-          ? 'セッションは閉じています'
+          ? '参加の受付は閉じています'
           : 'セッションを開始できません（設定未完了）';
       }
       joinCodeEl.textContent = '';
@@ -1855,7 +1889,7 @@
     if (remainMs <= 0) {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent =
-          'セッションは開いています（招待コード期限切れ・再発行してください）' +
+          '参加を受け付けています（招待コード期限切れ・再発行してください）' +
           (agentParticipation === false
             ? '（エージェントの参加はオフ）' : '');
         pusherStatus.title =
@@ -1867,9 +1901,9 @@
       const sec = Math.floor((remainMs % 60000) / 1000);
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = (acceptance.diag.subscribed
-            ? 'セッションは開いています（申し込み ' + acceptance.diag.joinRequests +
+            ? '参加を受け付けています（申し込み ' + acceptance.diag.joinRequests +
               '件）'
-            : 'セッションを開いています…') +
+            : '参加の受付を開いています…') +
           (agentParticipation === false
             ? '（エージェントの参加はオフ）' : '');
       }
@@ -2815,7 +2849,7 @@
     let meeting;
     try {
       pusherStatusHoldUntil = Date.now() + 60000;
-      pusherStatus.textContent = 'セッションを開いています…';
+      pusherStatus.textContent = '参加の受付を開いています…';
       meeting = await window.MPPusherSignaling.createMeeting();
     } catch (e) {
       pusherStatusHoldUntil = Date.now() + 60000;
@@ -3020,6 +3054,30 @@
       : [];
     if (rows.length) stopAllSharedTabs(rows.length);
   });
+  if (endSessionButton) {
+    endSessionButton.addEventListener('click', async () => {
+      if (!stopArmer.press('end')) {
+        setSharedTabsStatus(
+          'セッションを終了します。参加者は切断され、招待コードは' +
+          '無効になります。もう一度押すと終了します。', false);
+        if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
+        return;
+      }
+      try {
+        const res = await chrome.runtime.sendMessage(
+          { type: 'end-session' });
+        if (res && res.state) renderSharedTabs(res.state);
+        setSharedTabsStatus(res && res.ok
+          ? 'セッションを終了しました。注釈は残っています。'
+          : 'セッションを終了できませんでした: ' +
+            ((res && res.error) || '不明'), !(res && res.ok));
+      } catch (e) {
+        setSharedTabsStatus(
+          'セッションを終了できませんでした: ' +
+          (e && e.message || e), true);
+      }
+    });
+  }
 
   connectBackground();
 })();

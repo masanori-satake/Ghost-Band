@@ -90,6 +90,7 @@
   let selectedId = null; // own annotation selected for edit/delete
   let inspectedOtherId = null; // someone else's annotation, view-only
   let sharing = false;
+  let sessionWaiting = false; // session alive, no shared tab
   // idle: not started yet, active: sharing, ended: host stopped normally,
   // disconnected: transport lost and waiting, lost: grace period elapsed,
   // left: this participant disconnected on purpose.
@@ -555,7 +556,7 @@
         location.protocol !== 'chrome-extension:';
     }
     connectStatus.textContent =
-      'ホストが共有を終了しました。再参加は新しい招待コードで';
+      'ホストがセッションを終了しました。再参加は新しい招待コードで';
     connectStatus.classList.remove('connected');
     connectPanelConnected = false;
   }
@@ -581,8 +582,8 @@
           : lastEndedReason === 'host-page-closed'
             ? 'ホストのセッション画面が閉じたため、セッションが終わりました'
             : lastEndedReason && lastEndedReason !== 'host-stopped'
-              ? 'ホスト側で共有が終わりました'
-              : 'ホストが共有を終了しました',
+              ? 'ホスト側でセッションが終わりました'
+              : 'ホストがセッションを終了しました',
         '最後の静止画を表示しています。保存もできます。再参加には新しい招待コードが' +
         '必要です。保存したら閉じて大丈夫です',
       ],
@@ -1443,7 +1444,7 @@
       if (!acknowledged) {
         pusherJoinStatus.textContent =
           'ホストから応答がありません。招待リンクの期限（10分）が' +
-          '切れていないか、ホストがセッションを開いているかを確認してください。' +
+          '切れていないか、ホストが参加の受付を開いているかを確認してください。' +
           '期限切れの場合は、ホストに新しい招待リンクをもらってください。';
         setConnectStatus('未接続');
         closePusherClient();
@@ -2392,7 +2393,7 @@
             ? 'ホストは未共有のページを表示しています。ホストがそのページを共有するか、共有ページへ戻ると追従を再開します'
             : 'ホストは未共有のページを表示しています。ホストがそのページを共有するか、共有ページへ戻ったら、追従ボタンで切り替えられます')
           : 'ホストが共有タブを表示していないため、追従できません')
-        : '共有が終了しているため、追従できません');
+        : 'セッションが終了しているため、追従できません');
     followStatus.textContent = follow.statusText;
     followStatus.title = presenting ? ''
       : '最後の共有ページに留まっています。ホストが戻ると追従を再開します';
@@ -2525,7 +2526,9 @@
             '（このページには注釈できません。保存はできます）';
     } else if (page && page.shareStopped && !page.tabClosed &&
         sessionStatus === 'active') {
-      annotationsBanner.textContent = '共有が停止しています。このページには注釈できません。保存はできます';
+      annotationsBanner.textContent = sessionWaiting
+        ? 'ホストが共有を停止しています。セッションは続いていて、次の共有を待っています（このページには注釈できません。保存はできます）'
+        : '共有が停止しています。このページには注釈できません。保存はできます';
     } else if (page && page.tabClosed) {
       annotationsBanner.textContent = '閉じたタブです。このページには注釈できません。保存はできます';
     } else {
@@ -2558,6 +2561,8 @@
       statusText.textContent = '切断（終了扱い）';
     } else if (sessionStatus === 'left') {
       statusText.textContent = '退出済み（保存できます）';
+    } else if (sessionWaiting) {
+      statusText.textContent = 'ホストが共有を停止中（次の共有を待っています）';
     } else if (!sharing) {
       statusText.textContent = pages.size ? '終了（保存できます）' : '共有待ち';
     } else if (page) {
@@ -2616,7 +2621,9 @@
         currentMeetingEpoch != null && epoch < currentMeetingEpoch) {
       return false; // stale state from an earlier meeting
     }
-    if (explicitJoinPending && !state.sharing) {
+    const waitingSession = !!state.sessionActive && !state.sharing &&
+      state.phase === 'waiting';
+    if (explicitJoinPending && !state.sharing && !waitingSession) {
       // Explicitly joined and waiting for the next sharing (or
       // for the name gate): update only the join-facing fields.
       // The ended meeting's pages/annotations/roster stay on
@@ -2645,9 +2652,10 @@
       showResolved = state.archive.showResolved !== false;
     }
     sharing = state.sharing;
+    sessionWaiting = waitingSession;
     if (state.endedReason) lastEndedReason = state.endedReason;
     let becameEnded = false;
-    if (sharing) {
+    if (sharing || waitingSession) {
       explicitJoinPending = false;
       rejoinPreparedEpoch = null;
       if (sessionStatus !== 'active') setSessionStatus('active');
@@ -3891,6 +3899,7 @@
     _handleMessage: handleMessage,
     getState: () => ({
       sharing,
+      sessionWaiting,
       sessionStatus,
       sessionBannerHidden: sessionBanner.hidden,
       sessionBannerTitle: sessionBannerTitle.textContent,

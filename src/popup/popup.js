@@ -14,6 +14,7 @@
   const startButton = document.getElementById('start-button');
   const annotationsButton = document.getElementById('annotations-button');
   const stopButton = document.getElementById('stop-button');
+  const stopAllButton = document.getElementById('stop-all-button');
   const participantButton = document.getElementById('participant-button');
   const hostButton = document.getElementById('host-button');
   const remoteStatus = document.getElementById('remote-status');
@@ -55,22 +56,36 @@
   async function stopAllTabs() {
     if (!stopArmer.press('all')) {
       if (lastState) render(lastState);
-      status.textContent = 'もう一度押すと共有を終了します';
+      status.textContent =
+        'もう一度押すと全ての共有を停止します（セッションは続きます）';
       return;
     }
-    await call({ type: 'stop-sharing' });
+    await call({ type: 'stop-all-sharing' });
+  }
+
+  async function endSession() {
+    if (!stopArmer.press('end')) {
+      if (lastState) render(lastState);
+      status.textContent =
+        'もう一度押すとセッションを終了します（参加者は切断されます）';
+      return;
+    }
+    await call({ type: 'end-session' });
   }
 
   function render(state) {
     if (!state) return;
     lastState = state;
     const activePage = pageForActiveTab(state);
-    if (!state.sharing) {
+    if (state.sessionActive && !state.sharing) {
+      status.textContent =
+        'セッション中・共有停止中（注釈 ' + state.objectCount + ' 件）';
+    } else if (!state.sharing) {
       status.textContent = state.archive && state.archive.interrupted &&
           state.archive.objectCount
         ? '前回が途中で終了（注釈 ' + state.archive.objectCount + ' 件）'
         : state.pages && state.pages.length
-          ? '共有は終了（注釈 ' + state.objectCount + ' 件）'
+          ? 'セッションは終了（注釈 ' + state.objectCount + ' 件）'
           : '未共有';
     } else {
       status.textContent =
@@ -84,7 +99,7 @@
     // while the host is on an unshared page in that tab.
     const { active, inactive } =
       window.MPShapes.classifySharedTabs(state.pages);
-    if (!active.length) stopArmer.clear();
+    if (!active.length && !state.sessionActive) stopArmer.clear();
     activeTabsHeading.textContent = '共有中（' + active.length + '）';
     inactiveTabsHeading.textContent =
       '共有していないタブ（' + inactive.length + '）';
@@ -155,12 +170,15 @@
     if (nextStep) {
       const stage = window.MPShapes.nextStepStage({
         sharing: state.sharing,
+        sessionActive: !!state.sessionActive,
         archiveUnsaved: !!(state.archive && state.archive.unsaved),
         archiveObjectCount:
           (state.archive && state.archive.objectCount) || 0,
         invited: connected.length > 0,
       });
-      nextStep.textContent = stage === 'resume'
+      nextStep.textContent = stage === 'waiting'
+        ? 'セッション中（共有停止中。共有し直せます）'
+        : stage === 'resume'
         ? '次にすること: 招待で再開・保存・破棄'
         : stage === 'start'
           ? '次にすること: 共有開始'
@@ -178,14 +196,23 @@
     captureWarning.textContent = state.captureWarning
       ? '⚠ 分割表示中は画面を送れません' : '';
     captureWarning.title = state.captureWarning || '';
-    stopButton.disabled = active.length === 0;
-    stopButton.title = active.length
-      ? '現在共有中のタブをすべて止めて共有を終了します'
+    stopAllButton.disabled = active.length === 0;
+    stopAllButton.title = active.length
+      ? '現在共有中のタブをすべて止めます。セッション・参加者の接続は維持されます'
       : '共有中のタブが無いため、止めるものはありません';
-    window.MPIcons.setButton(stopButton, 'stop', stopArmer.isArmed('all')
+    window.MPIcons.setButton(stopAllButton, 'stop',
+      stopArmer.isArmed('all')
+        ? '本当に全て停止？'
+        : '全ての共有を停止');
+    stopAllButton.classList.toggle('armed', stopArmer.isArmed('all'));
+    stopButton.disabled = !state.sessionActive;
+    stopButton.title = state.sessionActive
+      ? 'セッションを終了します。参加者は切断され、招待コードは無効になります'
+      : 'セッションが始まっていないため、終了するものはありません';
+    window.MPIcons.setButton(stopButton, 'close', stopArmer.isArmed('end')
       ? '本当に終了？'
       : 'セッション終了');
-    stopButton.classList.toggle('armed', stopArmer.isArmed('all'));
+    stopButton.classList.toggle('armed', stopArmer.isArmed('end'));
     toggleButton.disabled = !state.sharing;
     toggleButton.title = state.sharing
       ? '共有タブ上の注釈を表示／非表示します'
@@ -227,12 +254,15 @@
     const page = pageForActiveTab(lastState);
     if (page) await call({ type: 'toggle-annotations', pageId: page.pageId });
   });
-  stopButton.addEventListener('click', () => {
+  stopAllButton.addEventListener('click', () => {
     const count = lastState
       ? window.MPShapes.classifySharedTabs(lastState.pages)
           .active.length
       : 0;
     if (count) stopAllTabs();
+  });
+  stopButton.addEventListener('click', () => {
+    if (lastState && lastState.sessionActive) endSession();
   });
   participantButton.addEventListener('click', () => call({ type: 'open-participant' }));
   hostButton.addEventListener('click', () => call({ type: 'open-host' }));

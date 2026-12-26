@@ -833,7 +833,7 @@ async function waitFor(label, fn, timeoutMs) {
     const genBeforeStop = await gen();
     const annIdsBeforeStop = (await bgAnns()).map(a => a.id).sort();
     await fakeClear('F2');
-    await bg({ type: 'stop-sharing' });
+    await bg({ type: 'end-session' });
     await sleep(700);
     const p1Ended = await pState(p1);
     check('participants see meeting ended',
@@ -852,7 +852,7 @@ async function waitFor(label, fn, timeoutMs) {
         !document.getElementById('rejoin-local-button').hidden,
     }));
     check('ended display requires a new join code, inputs usable',
-      endedUi.banner.includes('ホストが共有を終了しました') &&
+      endedUi.banner.includes('ホストがセッションを終了しました') &&
       endedUi.banner.includes('再参加には新しい招待コードが必要') &&
       endedUi.connectStatus.includes('新しい招待コード') &&
       endedUi.codeBoxes.every((box) => box.value === '' &&
@@ -1153,7 +1153,7 @@ async function waitFor(label, fn, timeoutMs) {
     await waitFor('ephemeral deleted', async () =>
       !(await bgAnns()).some(a => a.id === 'o-ephemeral'));
     await sleep(900); // let the debounced snapshot persist
-    await bg({ type: 'stop-sharing' });
+    await bg({ type: 'end-session' });
     await sleep(600);
     let workerStopped = false;
     for (const t of browser.targets()) {

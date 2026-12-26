@@ -6,7 +6,9 @@
 //   auth-page transition to an unshared page (host bar and
 //   participant badge/banner must agree with the real state) ->
 //   add the landed page -> annotate it -> agent-kind join ->
-//   stop the tab -> end everything.
+//   stop the last tab (session waits, participant stays) ->
+//   reshare (same participant, annotations kept) -> stop all ->
+//   end the session (disconnect).
 // Visual checks are DOM geometry/computed style and canvas
 // pixels; what a human eye would call "looks doubled" beyond
 // that (shadow softness, colour taste) is not judged here.
@@ -313,12 +315,54 @@ async function waitFor(label, fn, timeoutMs) {
         st;
     });
     check('stopping the tab marks its pages 共有停止', !!stopped);
-    await bg({ type: 'stop-sharing' });
+    // Stopping the last tab keeps the session: the participant
+    // stays connected in a waiting display, annotations kept.
+    const waiting = await waitFor('participant waits in session',
+      async () => {
+        const st = await pState();
+        return st.sessionWaiting &&
+          st.sessionStatus === 'active' && st;
+      });
+    check('last-tab stop keeps participant connected (waiting)',
+      !!waiting && waiting.statusText.includes('次の共有を待っています'),
+      waiting && waiting.statusText);
+    const bgWaiting = await bgState();
+    check('background session stays active with no shared tab',
+      bgWaiting.sessionActive && !bgWaiting.sharing &&
+      bgWaiting.phase === 'waiting');
+    const objectsBefore = (await pState()).objects.length;
+    // Sharing again resumes for the same participant, no new code,
+    // annotations preserved.
+    const reshare = await bg({ type: 'start-sharing', tabId });
+    check('host shares the same tab again', !!(reshare && reshare.ok));
+    const resumed = await waitFor('participant sees reshare', async () => {
+      const st = await pState();
+      return st.sharing && st.canAnnotate && st;
+    });
+    check('reshare reaches the same participant, annotate resumes',
+      !!resumed);
+    check('annotations survive stop-all and reshare',
+      (await pState()).objects.length === objectsBefore);
+    // Stop all sharing: still waiting, still connected.
+    await bg({ type: 'stop-all-sharing' });
+    const waiting2 = await waitFor('participant waits again', async () => {
+      const st = await pState();
+      return st.sessionWaiting &&
+        st.sessionStatus === 'active' && st;
+    });
+    check('stop-all keeps participant connected (waiting)', !!waiting2);
+    // Ending the session disconnects and invalidates acceptance.
+    await bg({ type: 'end-session' });
     const ended = await waitFor('participant sees end', async () => {
       const st = await pState();
-      return !st.sharing && st;
+      return !st.sharing && !st.sessionWaiting &&
+        st.sessionStatus === 'ended' && st;
     });
-    check('ending everything reaches the participant', !!ended);
+    check('ending the session reaches the participant', !!ended);
+    const bgEnded = await bgState();
+    check('session end clears sessionActive and acceptance',
+      !bgEnded.sessionActive &&
+      !(bgEnded.joinAcceptance && bgEnded.joinAcceptance.open));
   } finally {
     await browser.close().catch(() => {});
     server.close();

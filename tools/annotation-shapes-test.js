@@ -608,8 +608,8 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
   assert.strictEqual(MPShapes.stopTabButtonLabel(false, 1),
     '共有を停止');
   assert.strictEqual(MPShapes.stopTabButtonLabel(true, 1),
-    '本当に共有を終了？');
-  assert.match(MPShapes.stopTabButtonTitle(1), /共有全体が終了/);
+    '本当に共有を停止？');
+  assert.match(MPShapes.stopTabButtonTitle(1), /セッションと参加者の接続は続きます/);
   assert.strictEqual(MPShapes.rosterStatusLabel('connected'), '接続中');
   assert.strictEqual(MPShapes.rosterStatusLabel('left', true), '（退席）');
   assert.strictEqual(

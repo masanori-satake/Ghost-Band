@@ -4,7 +4,7 @@
 // private-channel subscriptions. The app key and cluster are
 // public identifiers, safe to commit and to hand to participants.
 window.GHOST_BAND_CONFIG = {
-  "pusherKey": "2b17d50193428423f3e8",
+  "pusherKey": "306e125cc8dd1348f3f6",
   "pusherCluster": "ap3",
   "authEndpoint": "https://ghost-band-auth.masanori-satake.workers.dev",
   "participantPageUrl": "https://masanori-satake.github.io/Ghost-Band/"

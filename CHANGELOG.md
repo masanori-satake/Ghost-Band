@@ -7,6 +7,24 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-26
+
+### English
+
+- Switched the public Pusher app key in `ghost-band-config.js` to
+  the new credential set created when rotating the old secret.
+  The host extension and participant page now connect with the new
+  key, matching the secret registered on the auth endpoint. The
+  endpoint's `PUSHER_KEY` must be updated to the same key.
+
+### 日本語
+
+- 公開設定 `ghost-band-config.js` のPusher app keyを、旧secret
+  再発行時に作成した新しい認証情報セットのkeyへ差し替えた。
+  ホスト拡張と参加者ページは新keyで接続し、認証エンドポイントへ
+  登録済みの新secretと対になる。エンドポイント側の
+  `PUSHER_KEY` も同じkeyへ更新する必要がある。
+
 ## [0.6.2] - 2026-12-26
 
 ### English

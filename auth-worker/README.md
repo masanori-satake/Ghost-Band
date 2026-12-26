@@ -119,6 +119,31 @@ secret 実値をリポジトリやチャットへ書かないこと。
 
 `PUSHER_KEY`（app key）と `CODE_PEPPER` は変更しない。
 
+例外として、secretの再発行ではなく新しい認証情報セット
+（keyとsecretの組）を作成した場合は、keyも変わるため、
+次の3点をすべて新しいkeyへ揃える。1つでも旧keyのままだと
+`Invalid signature` になる。
+
+1. クライアント: `ghost-band-config.js` の `pusherKey` を
+   新しいkeyへ差し替え、版上げして配布し直す
+   （参加者ページはPagesへ再公開される）。
+2. エンドポイント: 新しいkeyを登録する。keyは公開値だが、
+   設定としてsecret側に置いている。
+
+   ```bash
+   cd auth-worker
+   wrangler secret put PUSHER_KEY
+   ```
+
+3. 新しいsecretが登録済みであること
+   （`wrangler secret put PUSHER_SECRET`）を確かめる。
+
+新しいkeyで参加できることを確認できたら、旧keyの認証情報
+セットは削除してよい。削除すると旧keyでは接続も署名も
+できなくなるため、旧keyを使う旧クライアントは参加できなく
+なる（旧secretの無力化という目的には合う）。確認前に削除
+すると、切り戻し先が無くなるので順序を守る。
+
 ### 再発行後に `Invalid signature` になる場合
 
 参加者側で `Invalid signature: Expected HMAC SHA256 hex digest

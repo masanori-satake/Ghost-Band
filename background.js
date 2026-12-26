@@ -1236,6 +1236,42 @@ const MAX_CAPTURE_DROPS = 2;
 // as before. If the snapshot or the subtraction fails, the tick is
 // skipped rather than sending a double-drawn image.
 const pendingCaptureSnapshots = new Map(); // requestId -> resolve(result)
+const pendingQuoteSearches = new Map(); // requestId -> resolve(matches)
+let quoteSearchSeq = 0;
+
+// Agent quote anchoring: ask the target tab's content script to
+// find the quoted text. Only pages annotations are accepted on
+// (shared, comments enabled, still the tab's current page) are
+// searched; anything else returns null so the host can refuse
+// without guessing.
+function requestQuoteSearch(pageId, quote) {
+  const page = pages.get(pageId);
+  if (!state.sharing || !page || !page.commentsEnabled ||
+      page.tabClosed || page.shareStopped || !page.explicitShared ||
+      !sharedTabs.has(page.tabId) || !isTabCurrentPage(page)) {
+    return Promise.resolve(null);
+  }
+  const port = hostPorts.get(page.tabId);
+  if (!port) return Promise.resolve(null);
+  const requestId = ++quoteSearchSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingQuoteSearches.delete(requestId);
+      resolve(null);
+    }, 3000);
+    pendingQuoteSearches.set(requestId, (matches) => {
+      clearTimeout(timer);
+      resolve(Array.isArray(matches) ? matches : null);
+    });
+    try {
+      port.postMessage({ type: 'find-quote', requestId, quote });
+    } catch (e) {
+      clearTimeout(timer);
+      pendingQuoteSearches.delete(requestId);
+      resolve(null);
+    }
+  });
+}
 let captureSnapshotSeq = 0;
 
 function requestAnnotationSnapshot(tabId) {
@@ -2593,7 +2629,13 @@ function handleParticipantMessage(msg, port) {
 
 function handleHostMessage(msg, tabId) {
   if (!msg || !msg.type) return;
-  if (msg.type === 'capture-snapshot') {
+  if (msg.type === 'find-quote-result') {
+    const resolve = pendingQuoteSearches.get(msg.requestId);
+    if (resolve) {
+      pendingQuoteSearches.delete(msg.requestId);
+      resolve(msg.matches);
+    }
+  } else if (msg.type === 'capture-snapshot') {
     const resolve = pendingCaptureSnapshots.get(msg.requestId);
     if (resolve) {
       pendingCaptureSnapshots.delete(msg.requestId);
@@ -3333,6 +3375,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'set-name-entry-mode') {
         await setNameEntryMode(msg.mode);
         sendResponse({ ok: true, state: publicState() });
+      } else if (msg.type === 'find-quote') {
+        const matches = await requestQuoteSearch(
+          msg.pageId, String(msg.quote || '').slice(0, 300));
+        sendResponse({ ok: matches !== null, matches });
       } else if (msg.type === 'get-archive') {
         sendResponse({
           ok: true, archive: buildArchive(), archiveRev,

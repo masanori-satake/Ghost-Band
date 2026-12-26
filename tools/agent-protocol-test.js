@@ -180,6 +180,54 @@ async function main() {
     host.close();
   });
 
+  await check('quote occurrences: one, many, none, context', () => {
+    const page = '文字は当時のMacの書体Genevaで、' +
+      'スリコモニターの画素と1対1で描くことで、' +
+      '小さい画面でもにじみにくくしています。' +
+      'スリコの筐体は小さい。';
+    assert.equal(Protocol.findQuoteOccurrences(
+      page, 'スリコモニターの画素').length, 1);
+    assert.equal(Protocol.findQuoteOccurrences(
+      page, 'スリコ').length, 2);
+    assert.equal(Protocol.findQuoteOccurrences(
+      page, '存在しない文字列').length, 0);
+    // Longer context disambiguates.
+    assert.equal(Protocol.findQuoteOccurrences(
+      page, 'にじみにくくしています。スリコの筐体').length, 1);
+    // Whitespace differences do not defeat the quote.
+    assert.equal(Protocol.findQuoteOccurrences(
+      'a  b\nc', 'a b c').length, 1);
+    // Overlong quotes are refused.
+    assert.equal(Protocol.findQuoteOccurrences(
+      page, 'あ'.repeat(301)).length, 0);
+  });
+
+  await check('quote request validation and rect anchoring', () => {
+    const req = Protocol.sanitizeQuoteRequest({
+      id: 'o-q', pageId: 'pg-1', type: 'line',
+      quote: ' 前後を含む引用 ', occurrence: 2,
+    }, identity);
+    assert.equal(req.quote, '前後を含む引用');
+    assert.equal(req.occurrence, 2);
+    assert.equal(Protocol.sanitizeQuoteRequest({
+      id: 'o-q', pageId: 'pg-1', type: 'line', quote: 'x',
+    }, identity), null);
+    const line = Protocol.quoteObjectFromRect(req,
+      { x: 0.2, y: 0.3, w: 0.4, h: 0.02 }, identity);
+    assert.equal(line.type, 'line');
+    assert.equal(line.x, 0.2);
+    assert.ok(Math.abs(line.y - 0.32) < 1e-9);
+    assert.equal(line.ownerId, 'agent-1');
+    const pin = Protocol.quoteObjectFromRect(
+      Protocol.sanitizeQuoteRequest({
+        id: 'o-p', pageId: 'pg-1', type: 'symbol',
+        symbol: 'pin', quote: '引用文です',
+      }, identity),
+      { x: 0.5, y: 0.5, w: 0.1, h: 0.02 }, identity);
+    assert.equal(pin.symbol, 'pin');
+    assert.ok(Math.abs(pin.x - 0.475) < 1e-9);
+  });
+
   await check('agent script rejects a bad code without network', () => {
     const script = path.join(__dirname, '..', 'skills',
       'ghost-band-agent', 'scripts', 'agent-join.mjs');

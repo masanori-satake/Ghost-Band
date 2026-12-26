@@ -1048,6 +1048,108 @@
   port.onDisconnect.addListener(() => {
     teardown();
   });
+  const MAX_QUOTE_SEARCH_CHARS = 500000;
+  const MAX_QUOTE_MATCHES = 20;
+
+  function findQuoteMatches(quote) {
+    const needle = quote.replace(/\s+/g, ' ').trim();
+    if (needle.length < 2 || needle.length > 300) return [];
+    // Concatenate visible text nodes with an index back to
+    // (node, offset), collapsing whitespace the same way the
+    // quote was normalised. Our own overlay UI is excluded.
+    const walker = document.createTreeWalker(
+      document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          if (parent.closest(
+              '[id^="meeting-pointer-"], script, style, noscript,' +
+              ' textarea, input, select')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return node.nodeValue.trim()
+            ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        },
+      });
+    let text = '';
+    const spans = []; // {start, node, map:[rawOffset per char]}
+    let node;
+    while ((node = walker.nextNode()) &&
+        text.length < MAX_QUOTE_SEARCH_CHARS) {
+      const raw = node.nodeValue;
+      let normalised = '';
+      const map = [];
+      let pendingSpace = -1;
+      for (let i = 0; i < raw.length; i++) {
+        if (/\s/.test(raw[i])) {
+          if (normalised && pendingSpace < 0) pendingSpace = i;
+          continue;
+        }
+        if (pendingSpace >= 0) {
+          normalised += ' ';
+          map.push(pendingSpace);
+          pendingSpace = -1;
+        }
+        normalised += raw[i];
+        map.push(i);
+      }
+      if (!normalised) continue;
+      if (text) {
+        spans.push({ start: text.length, node: null, map: [0] });
+        text += ' ';
+      }
+      spans.push({ start: text.length, node, map });
+      text += normalised;
+    }
+    const size = captureSize();
+    const matches = [];
+    let from = 0;
+    while (matches.length < MAX_QUOTE_MATCHES) {
+      const at = text.indexOf(needle, from);
+      if (at < 0) break;
+      from = at + 1;
+      const end = at + needle.length;
+      const locate = (index, isEnd) => {
+        for (let i = spans.length - 1; i >= 0; i--) {
+          const span = spans[i];
+          if (!span.node || index < span.start) continue;
+          const local = Math.min(index - span.start,
+            span.map.length - (isEnd ? 0 : 1));
+          if (local < 0) continue;
+          const rawOffset = isEnd && local >= span.map.length
+            ? span.map[span.map.length - 1] + 1
+            : span.map[Math.max(0, local)] + (isEnd ? 1 : 0);
+          return { node: span.node, offset: Math.min(rawOffset,
+            span.node.nodeValue.length) };
+        }
+        return null;
+      };
+      const startPos = locate(at, false);
+      const endPos = locate(end - 1, true);
+      if (!startPos || !endPos) continue;
+      const range = document.createRange();
+      range.setStart(startPos.node, startPos.offset);
+      range.setEnd(endPos.node, endPos.offset);
+      const rects = Array.from(range.getClientRects())
+        .filter((r) => r.width > 0 && r.height > 0);
+      if (!rects.length) continue;
+      const left = Math.min(...rects.map((r) => r.left));
+      const top = Math.min(...rects.map((r) => r.top));
+      const right = Math.max(...rects.map((r) => r.right));
+      const bottom = Math.max(...rects.map((r) => r.bottom));
+      matches.push({
+        x: left / size.width,
+        y: top / size.height,
+        w: (right - left) / size.width,
+        h: (bottom - top) / size.height,
+        inView: bottom > 0 && top < size.height &&
+          right > 0 && left < size.width,
+        context: text.slice(Math.max(0, at - 30), end + 30),
+      });
+    }
+    return matches;
+  }
+
   port.onMessage.addListener((msg) => {
     if (!msg || !msg.type) return;
     if (msg.type === 'stop') {
@@ -1056,6 +1158,29 @@
     }
     if (msg.type === 'suspend') {
       teardown(true);
+      return;
+    }
+    if (msg.type === 'find-quote') {
+      // Agent quote anchoring: find the quoted text in this page
+      // and report every match (never pick one silently). Rects
+      // are viewport fractions, the annotation coordinate system;
+      // a match outside the current view is reported with
+      // inView:false instead of being anchored off-screen, since
+      // annotations do not follow page scroll.
+      try {
+        port.postMessage({
+          type: 'find-quote-result',
+          requestId: msg.requestId,
+          matches: findQuoteMatches(String(msg.quote || '')),
+        });
+      } catch (e) {
+        try {
+          port.postMessage({
+            type: 'find-quote-result',
+            requestId: msg.requestId, matches: [],
+          });
+        } catch (e2) { /* gone */ }
+      }
       return;
     }
     if (msg.type === 'capture-snapshot') {

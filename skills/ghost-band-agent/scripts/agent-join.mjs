@@ -41,6 +41,9 @@ function parseArgs(argv) {
     else if (key === '--symbol') args.symbol = next();
     else if (key === '--sticky') args.sticky = next();
     else if (key === '--marker') args.marker = true;
+    else if (key === '--line') args.line = true;
+    else if (key === '--quote') args.quote = next();
+    else if (key === '--occurrence') args.occurrence = Number(next());
     else if (key === '--x') args.x = Number(next());
     else if (key === '--y') args.y = Number(next());
     else if (key === '--w') args.w = Number(next());
@@ -81,23 +84,37 @@ function buildObjects(args) {
   }
   const x = args.x != null ? args.x : 0.5;
   const y = args.y != null ? args.y : 0.4;
-  if (args.symbol) {
+  if (args.symbol && !args.quote) {
     const size = args.size || 0.08;
     objects.push({
       type: 'symbol', symbol: args.symbol,
       x: x - size / 2, y: y - size / 2, w: size, h: size,
     });
   }
-  if (args.sticky) {
+  if (args.sticky && !args.quote) {
     objects.push({
       type: 'sticky', text: args.sticky,
       x, y, w: args.w || 0.22, h: args.h || 0.16,
     });
   }
-  if (args.marker) {
+  if (args.marker && !args.quote) {
     objects.push({
       type: 'marker', x, y,
       w: args.w || 0.2, h: args.h || 0.05,
+    });
+  }
+  if (args.quote) {
+    // Quote anchoring: the host searches the target page for this
+    // exact text (quote a longer span including context) and
+    // anchors only on an unambiguous in-view match.
+    const type = args.symbol ? 'symbol'
+      : args.sticky ? 'sticky'
+      : args.marker ? 'marker' : 'line';
+    objects.push({
+      type, quote: args.quote,
+      occurrence: args.occurrence || undefined,
+      symbol: args.symbol || undefined,
+      text: args.sticky || undefined,
     });
   }
   return objects.map((obj) => ({
@@ -114,7 +131,8 @@ async function main() {
   const objects = buildObjects(args);
   if (!objects.length) {
     throw new Error(
-      '--symbol / --sticky / --marker / --annotations の' +
+      '--symbol / --sticky / --marker / --quote / ' +
+      '--annotations の' +
       'どれかで注釈を指定してください');
   }
   const timeoutMs = (args.timeoutSec || 45) * 1000;
@@ -128,7 +146,8 @@ async function main() {
 
   let accepted = null;
   let rejectedReason = null;
-  const results = new Map(); // object id -> 'accepted'|'rejected'
+  const results = new Map(); // object id -> outcome
+  const candidates = new Map(); // object id -> quote candidates
   let pages = [];
   const client = await Signaling.createClient({
     meetingId: joined.meetingId,
@@ -151,6 +170,13 @@ async function main() {
           results.set(payload.id, 'accepted');
         } else if (payload.event === 'object-rejected') {
           results.set(payload.id, 'rejected');
+        } else if (payload.event === 'quote-ambiguous' ||
+            payload.event === 'quote-not-found' ||
+            payload.event === 'quote-not-in-view') {
+          results.set(payload.id, payload.event);
+          if (payload.candidates) {
+            candidates.set(payload.id, payload.candidates);
+          }
         } else if (payload.event === 'sharing-ended') {
           rejectedReason = rejectedReason || 'sharing-ended';
         }
@@ -249,6 +275,7 @@ async function main() {
         id: o.id, type: o.type,
         symbol: o.symbol || undefined,
         result: results.get(o.id),
+        candidates: candidates.get(o.id) || undefined,
       })),
     };
     console.log(JSON.stringify(summary, null, 2));

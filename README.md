@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.6.23-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.24-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">
@@ -46,6 +46,24 @@ traversal does not work.
 If the auth endpoint or Pusher is unreachable, a manual
 connection-code exchange is available as a fallback.
 
+## Agent participation
+
+An AI agent can join as a participant without a browser and place
+annotations (symbols, lines, markers, sticky notes) on the shared
+page. The host controls this with the "エージェントの参加"
+(agent participation) setting on the reception page; it is on by
+default until release and can be switched during a meeting.
+
+The skill is bundled in the release zip under
+`skills/ghost-band-agent/` (`SKILL.md` plus
+`scripts/agent-join.mjs`, Node.js 22+, no extra install). Hand the
+agent the request text the participant page generates (join code,
+display name, target page and page ID, and the request); the agent
+follows the skill to join and annotate. If the agent cannot open
+the target URL (for example a page that needs permission), it can
+ask the host for the shared page's visible text instead; no
+credentials are ever handed to the agent.
+
 ## Limitations
 
 - Same LAN only (direct WebRTC, no STUN/TURN).
@@ -60,10 +78,10 @@ connection-code exchange is available as a fallback.
 - `npm test` runs the unit tests (tools/*-test.js plus the auth-worker tests).
 - E2E checks live in `tools/` (`npm run e2e:host-participant` etc.)
   and need puppeteer-core plus a Chromium that can load extensions;
-  see the header comment of each file. CI runs host-participant E2E
-  (not a required check).
-- Mechanism and design notes: [docs/mechanism.md](docs/mechanism.md) and
-  [docs/development-notes.md](docs/development-notes.md) (Japanese).
+  see the header comment of each file. CI runs the host-participant,
+  archive, and layout E2E checks (not required checks).
+- Mechanism and design notes: [docs/mechanism.md](docs/mechanism.md)
+  (Japanese).
 
 ## License
 
@@ -108,6 +126,22 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 認証サーバーやPusherに届かない環境では、予備として接続コードの
 手渡し方式があります。
 
+## エージェント参加
+
+AIエージェントがブラウザを介さず参加者として入り、共有ページに
+注釈（記号・線・マーカー・付箋）を置けます。許可は受付画面の
+「エージェントの参加」設定でホストが決めます。デフォルトは
+リリースまでONで、会議中にも切り替えられます。
+
+スキル一式はRelease zipの `skills/ghost-band-agent/` に同梱されて
+います（`SKILL.md` と `scripts/agent-join.mjs`、Node.js 22以上、
+追加インストール不要）。参加者ページが作る依頼文（参加コード、
+表示名、対象ページとページID、依頼）をエージェントへ渡すと、
+スキルに従って参加し注釈を置きます。対象URLをエージェントが
+開けない場合（権限が要るページ等）は、ホストへ共有ページの
+見えるテキストを問い合わせて受け取れます。権限そのものを
+エージェントへ渡すことはありません。
+
 ## 制限
 
 - 同じLAN内のみ（WebRTC直接接続、STUN/TURNなし）。
@@ -122,10 +156,9 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 - `npm test` で単体テスト（tools/*-test.js と auth-worker のテスト）を実行します。
 - E2Eは `tools/` にあり（`npm run e2e:host-participant` 等）、
   puppeteer-coreと拡張を読み込めるChromiumが必要です。各ファイル冒頭の
-  コメントを参照してください。CIでは host-participant E2E が回ります
-  （必須チェックではありません）。
-- 仕組みと開発記録: [docs/mechanism.md](docs/mechanism.md)、
-  [docs/development-notes.md](docs/development-notes.md)。
+  コメントを参照してください。CIでは host-participant・archive・
+  layout のE2Eが回ります（必須チェックではありません）。
+- 仕組み資料: [docs/mechanism.md](docs/mechanism.md)。
 
 ## ライセンス
 

@@ -16,5 +16,3 @@
 - [認証E2Eテストケース一覧](auth-e2e-test-cases.md) — エンドポイント追加で広がった検証範囲、ケース一覧、実機確認20-1〜20-8との対応。
 - [冗長な選択肢の棚卸しと簡素化](simplification-inventory.md) — 通常経路／保険の分類、前提（workers.dev到達が前提）の決定記録。
 - [実機確認の仕分け](real-device-checks.md) — 確認項目ごとに、E2E・単体で実施済みの範囲と、本人でないとできない範囲・手順。
-- [開発記録](development-notes.md) — 試作期の開発記録。
-- `figures/` — 描画確認用の図 PNG（図1〜図11）。Mermaid コードから生成しています。

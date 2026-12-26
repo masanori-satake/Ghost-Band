@@ -25,7 +25,7 @@ repos:
         args: ["--config", ".markdownlint.json"]
         # Trial-period notes and mechanism diagrams predate the lint
         # rules; lint the maintained documents only.
-        exclude: ^docs/(development-notes|mechanism)\.md$
+        exclude: ^docs/mechanism\.md$
 
   - repo: local
     hooks:

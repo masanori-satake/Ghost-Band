@@ -130,6 +130,7 @@
   let remoteLaserTrails = []; // {ownerId, pageId, color, points}
   let rafId = null;
 
+  const stageShell = document.getElementById('stage-shell');
   const stageWrap = document.getElementById('stage-wrap');
   const stage = document.getElementById('stage');
   const img = document.getElementById('screenshot');
@@ -3493,8 +3494,10 @@
   // selection: that is where people naturally click to deselect,
   // without first switching to the select tool
   // (real device 2026-12-23).
-  stageWrap.addEventListener('pointerdown', (e) => {
-    if (e.target !== stageWrap) return;
+  // The wrap has rounded corners, so a click in the very corner
+  // lands on the shell behind it; both count as the dark area.
+  stageShell.addEventListener('pointerdown', (e) => {
+    if (e.target !== stageWrap && e.target !== stageShell) return;
     if (selectedId || inspectedOtherId) {
       selectedId = null;
       inspectedOtherId = null;

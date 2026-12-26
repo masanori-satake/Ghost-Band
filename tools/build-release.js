@@ -4,9 +4,11 @@
 // so `npm run build` works with no dependencies installed.
 //
 // Included: manifest.json, root *.js/*.css/*.html, icons/**, README.md,
-// LICENSE, CHANGELOG.md, and the generated participant-standalone.html
+// LICENSE, CHANGELOG.md, the generated participant-standalone.html
 // (the host's participant-file download fetches it from the extension,
-// so the zip must carry it; `npm run build` generates it first).
+// so the zip must carry it; `npm run build` generates it first), and
+// skills/** (the agent-participation skill, so a zip user can hand
+// the request text to an agent and it can actually run).
 // ghost-band-config.js holds only public settings. Never included:
 // the legacy pusher-config.js (held the real secret).
 // Run: node tools/build-release.js
@@ -31,6 +33,16 @@ function collect() {
   for (const name of fs.readdirSync(iconsDir).sort()) {
     files.push('icons/' + name);
   }
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(root, dir),
+        { withFileTypes: true }).sort((a, b) =>
+          a.name.localeCompare(b.name))) {
+      const rel = dir + '/' + entry.name;
+      if (entry.isDirectory()) walk(rel);
+      else if (entry.isFile()) files.push(rel);
+    }
+  };
+  walk('skills');
   return files;
 }
 
@@ -112,10 +124,12 @@ for (const name of files) {
   }
 }
 if (!files.includes('manifest.json') || !files.includes('ghost-band-config.js') ||
-    !files.includes('participant-standalone.html')) {
+    !files.includes('participant-standalone.html') ||
+    !files.includes('skills/ghost-band-agent/SKILL.md') ||
+    !files.includes('skills/ghost-band-agent/scripts/agent-join.mjs')) {
   throw new Error('release file list is missing manifest.json, ' +
-    'ghost-band-config.js, or participant-standalone.html ' +
-    '(run node tools/build-standalone.js first)');
+    'ghost-band-config.js, participant-standalone.html, or the ' +
+    'agent skill (run node tools/build-standalone.js first)');
 }
 const entries = files.map((name) => ({
   name,

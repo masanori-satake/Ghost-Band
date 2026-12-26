@@ -3,7 +3,11 @@
 //   PUPPETEER_CORE=/path/to/puppeteer-core CHROME=/path/to/chrome \
 //     node tools/archive-e2e.js
 // The ?code check needs a real WebRTC data channel; in VMs where UDP
-// is blocked ICE never completes and that one check fails (known).
+// is blocked ICE never completes and that one check fails there.
+// CI (e2e.yml, not a required check) runs this on a runner where
+// localhost WebRTC connects. The host page runs with ?pusherMock=1
+// so acceptance never touches the real auth endpoint / Pusher and
+// the hand-off section stays hidden until the manual exchange.
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -49,7 +53,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const target = await browser.newPage();
     await target.goto(pageUrl, { waitUntil: 'load' });
     const host = await browser.newPage();
-    await host.goto(`chrome-extension://${extId}/host.html`, { waitUntil: 'load' });
+    await host.goto(`chrome-extension://${extId}/host.html?pusherMock=1`,
+      { waitUntil: 'load' });
     await sleep(800);
     const started = await host.evaluate(async (url) => {
       const list = await chrome.runtime.sendMessage({ type: 'list-shareable-tabs' });
@@ -136,11 +141,22 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // first switching to the select tool (2026-12-23).
     await part.mouse.click(box.x + box.w * 0.35, box.y + box.h * 0.35);
     await sleep(200);
+    // The stage top can be above the viewport after scrollIntoView
+    // centred the overlay; bring the wrap itself into view so the
+    // click lands on its dark padding, not on a bar above it.
+    await part.bringToFront();
+    await part.evaluate(() => document.getElementById('stage-wrap')
+      .scrollIntoView({ block: 'start' }));
+    await sleep(200);
     const wrapBox = await part.evaluate(() => {
       const r = document.getElementById('stage-wrap')
         .getBoundingClientRect();
-      return { x: r.x, y: r.y };
+      const el = document.elementFromPoint(r.x + 4, r.y + 4);
+      return { x: r.x, y: r.y, hit: el && el.id };
     });
+    check('black area point hits stage wrap or shell corner',
+      wrapBox.hit === 'stage-wrap' || wrapBox.hit === 'stage-shell',
+      JSON.stringify(wrapBox));
     await part.mouse.click(wrapBox.x + 4, wrapBox.y + 4);
     await sleep(200);
     const afterBlackClick = await part.evaluate(() =>
@@ -354,9 +370,11 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     });
     await sleep(1200);
     // Unshared page inside a shared tab (real device 2026-12-23):
-    // the bar must offer このページを共有に追加, not only 共有を停止,
+    // the bar must offer このページも共有する, not only 共有を停止,
     // and stray viewing/state messages must not resurrect the
-    // sharing form there.
+    // sharing form there. Since 0.6.21 the label names both levels
+    // (meeting sharing, this page not) so the buttons do not look
+    // contradictory.
     const unsharedBar = await target.evaluate(() => {
       const label = document.getElementById(
         'meeting-pointer-indicator-label');
@@ -374,7 +392,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       };
     });
     check('unshared page shows add-page button, not sharing form',
-      unsharedBar.label === 'このページは未共有' &&
+      unsharedBar.label === '会議は共有中・このページは未共有' &&
         unsharedBar.addVisible && unsharedBar.inviteHidden &&
         unsharedBar.canvasHidden,
       JSON.stringify(unsharedBar));

@@ -62,6 +62,7 @@
   </div>
   <div class="group status">
     <span id="status-text">接続中…</span>
+    <span id="connect-status-wrap">接続: <span id="connect-status">未接続</span></span>
     <button id="disconnect-button" class="danger-outlined destructive icon-only exit-button" aria-label="退出する"
       data-icon="disconnect"
       title="会議から退出します（注釈は残り、PDF・PNG・Markdown保存はできます）"
@@ -69,7 +70,7 @@
   </div>
 </header>
 <details id="connect-panel" open>
-  <summary title="別PCから参加するときの接続">接続: <span id="connect-status">未接続</span></summary>
+  <summary title="別PCから参加するときの接続">参加コードで接続</summary>
   <div class="connect-body">
     <details id="join-help-panel">
       <summary title="参加コードについて">ⓘ 参加コード</summary>
@@ -156,8 +157,12 @@
     <span id="viewer-panel-label">見ている人</span>
     <span id="viewer-chips"></span>
   </div>
-</main>
-<details id="hint"><summary title="使い方">ⓘ 使い方</summary><p> ツールを選んで画面の上をドラッグ／クリックしてください。
+  <button id="hint-button" type="button" aria-expanded="false"
+    aria-controls="hint" title="使い方を表示します">ⓘ 使い方</button>
+  <section id="hint" hidden aria-label="使い方">
+    <button id="hint-close-button" type="button"
+      aria-label="使い方を閉じる" title="閉じる">✕</button>
+    <p>ツールを選んで画面の上をドラッグ／クリックしてください。
 付箋は配置後にそのまま入力でき、自分の付箋はダブルクリックで編集できます。
 <strong>移動・大きさ変更・削除:</strong>
 選択ツールで自分の注釈をクリックすると、破線の枠と四隅の四角が出ます。
@@ -168,7 +173,9 @@
 移動・大きさ変更・削除はできません。
 画面は100%がホストの表示範囲の実寸で、300%まで拡大できます
 （Ctrl＋ホイール／ピンチ、倍率表示で100%に戻ります）。
-拡大中はスクロール、Alt＋ドラッグ、または中ボタンドラッグで移動できます。</p></details>
+拡大中はスクロール、Alt＋ドラッグ、または中ボタンドラッグで移動できます。</p>
+  </section>
+</main>
 <details class="info" id="icon-license"><summary title="ライセンス表示" aria-label="ライセンス表示">ⓘ</summary><p>ボタンアイコン: Material Symbols（Google、Apache License 2.0）</p></details>
 <script src="material-icons.js"></script>
 <script src="participant-identity.js"></script>

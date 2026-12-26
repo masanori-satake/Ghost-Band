@@ -7,6 +7,25 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-26
+
+### English
+
+- Participant display area: the connection status moved into the
+  top toolbar next to the sharing status, and the connect panel
+  disappears entirely while connected instead of leaving a summary
+  row. The usage help is now a floating button over the shared
+  screen; the text appears only when pressed and closes with the
+  ✕, the button, or Escape, so it no longer takes layout height.
+
+### 日本語
+
+- 参加者側の表示領域を広げた。接続状態を一番上のツールバー
+  （共有中の表示の傍）へ移し、接続中は接続パネル自体を表示
+  しない。使い方は共有画面の上に浮かぶボタンにし、押した
+  ときだけフローティングで表示、✕・ボタン・Escapeで閉じる。
+  どちらもレイアウトの高さを取らなくなった。
+
 ## [0.6.6] - 2026-12-26
 
 ### English

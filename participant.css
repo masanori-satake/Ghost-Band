@@ -556,3 +556,31 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
   #follow-status { flex-basis: 120px; }
   #follow-button { min-width: 0; }
 }
+
+/* 0.6.7: connection status in the top toolbar; usage help floats
+   over the stage so neither takes height from the shared screen. */
+#connect-status-wrap { white-space: nowrap; margin-left: 8px; }
+#hint-button {
+  position: absolute; right: 22px; bottom: 22px; z-index: 7;
+  border-radius: 999px; padding: 8px 14px;
+  background: rgba(16,32,39,0.78); color: #eceff1;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+}
+#hint {
+  position: absolute; right: 22px; bottom: 76px; z-index: 8;
+  width: min(420px, calc(100% - 44px));
+  max-height: min(60dvh, 520px); overflow: auto;
+  margin: 0; padding: 14px 44px 14px 16px; text-align: left;
+  background: var(--md-surface-container, #211f26);
+  color: var(--md-on-surface-variant, #cac4d0);
+  border: 1px solid var(--md-outline-variant, #49454f);
+  border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  font-size: 13px; line-height: 1.7;
+}
+#hint[hidden] { display: none; }
+#hint p { margin: 0; }
+#hint-close-button {
+  position: absolute; top: 6px; right: 6px;
+  width: 36px; min-height: 36px; padding: 0;
+  border-radius: 999px; background: transparent; color: inherit;
+}

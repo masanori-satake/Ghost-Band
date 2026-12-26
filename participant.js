@@ -421,21 +421,47 @@
 
   // The connection panel stays open while unconnected, connecting, or
   // in an error state, so the reason and the next step are visible.
-  // Once normally connected it folds away so the shared screen is the
-  // main thing on the page; the summary line still shows the status
-  // and can be clicked to reopen it by hand. Only transitions toggle
-  // it, so a manual reopen while connected is not immediately undone
-  // by a later status refresh. Disconnects and errors reopen it.
+  // Once normally connected it disappears entirely: the connection
+  // status itself lives in the top toolbar next to the sharing
+  // status, so the panel summary row would only take height from
+  // the shared screen. Disconnects and errors bring it back.
   let connectPanelConnected = false;
   function setConnectStatus(text, connected) {
     connectStatus.textContent = text;
     connectStatus.classList.toggle('connected', !!connected);
     if (connected && !connectPanelConnected) {
       connectPanel.open = false;
+      connectPanel.hidden = true;
     } else if (!connected) {
+      connectPanel.hidden = false;
       connectPanel.open = true;
     }
     connectPanelConnected = !!connected;
+  }
+
+  // Usage help floats over the stage: only the button is visible in
+  // normal use, the text appears on demand and closes with the ✕,
+  // the button again, or Escape. It never takes layout height, so
+  // the shared screen keeps the space and annotation is only
+  // covered while the help is explicitly open.
+  const hintButton = document.getElementById('hint-button');
+  const hintPanel = document.getElementById('hint');
+  const hintCloseButton = document.getElementById('hint-close-button');
+  function setHintOpen(open) {
+    if (!hintPanel || !hintButton) return;
+    hintPanel.hidden = !open;
+    hintButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if (hintButton && hintPanel) {
+    hintButton.addEventListener('click', () => {
+      setHintOpen(hintPanel.hidden);
+    });
+    if (hintCloseButton) {
+      hintCloseButton.addEventListener('click', () => setHintOpen(false));
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !hintPanel.hidden) setHintOpen(false);
+    });
   }
 
   function hasTransport() {

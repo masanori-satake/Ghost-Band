@@ -992,14 +992,14 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       const panel = document.getElementById('manual-connect-panel');
       panel.hidden = false;
       panel.open = true;
-      document.getElementById('make-answer-button').click();
+      document.getElementById('make-request-button').click();
     });
     await sleep(2500);
     const offer = await part2.evaluate(() =>
-      document.getElementById('answer-code').value);
+      document.getElementById('request-code').value);
     check('manual offer code made', offer.length > 50, offer.slice(0, 40));
     await host.bringToFront();
-    await host.evaluate(() => document.getElementById('new-invite-button').click());
+    await host.evaluate(() => document.getElementById('new-manual-button').click());
     await sleep(500);
     const filled = await host.evaluate((code) => {
       const areas = Array.from(document.querySelectorAll('#peer-list textarea'));
@@ -1012,7 +1012,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('host manual frame filled', filled);
     await host.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('#peer-list button'));
-      const b = btns.find(x => x.textContent.includes('返信コードを作る'));
+      const b = btns.find(x => x.textContent.includes('接続承認コードを作る'));
       if (b) b.click();
     });
     await sleep(2500);
@@ -1025,9 +1025,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('host answer code made', answer.length > 50, answer.slice(0, 40));
     await part2.bringToFront();
     await part2.evaluate((code) => {
-      const input = document.getElementById('invite-code');
+      const input = document.getElementById('approval-code');
       input.value = code;
-      document.getElementById('accept-answer-button').click();
+      document.getElementById('accept-approval-button').click();
     }, answer);
     await sleep(10000);
     console.log('part2 status:', await part2.evaluate(() =>

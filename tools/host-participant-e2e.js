@@ -243,17 +243,17 @@ async function waitFor(label, fn, timeoutMs) {
     const partMoved = await waitFor('participant moved banner',
       async () => {
         const st = await pState();
-        return st.commentsBannerText.includes('未共有のページ') &&
+        return st.annotationsBannerText.includes('未共有のページ') &&
           st;
       });
     check('participant banner explains the move',
       !!partMoved, JSON.stringify(partMoved &&
-        partMoved.commentsBannerText));
+        partMoved.annotationsBannerText));
     const badge = await part.evaluate(() =>
       Array.from(document.querySelectorAll('.tab-badge'))
         .map(b => b.textContent));
-    check('participant old page badge reads ホスト移動済み',
-      badge.includes('ホスト移動済み'), JSON.stringify(badge));
+    check('participant old page badge reads ホストは別ページ',
+      badge.includes('ホストは別ページ'), JSON.stringify(badge));
     check('participant cannot annotate the moved-away page',
       !(await pState()).canAnnotate);
 

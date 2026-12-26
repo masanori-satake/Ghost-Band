@@ -15,6 +15,9 @@ importScripts('participant-identity.js');
 importScripts('host-display.js');
 // Shared shape constants, incl. the subtraction alpha rules.
 importScripts('shapes.js');
+// Save-file (archive) conversion and validation, shared with the
+// host / participant pages.
+importScripts('archive.js');
 // Agent participation rules (setting default, page-info caps).
 importScripts('agent-protocol.js');
 
@@ -37,7 +40,7 @@ const state = {
   // tab has shared pages but currently shows a page that was never
   // explicitly shared (Loop page list). Otherwise 'none': the host
   // may be looking at another tab/app, or every shared window may be
-  // minimized, so no tab may carry the ホスト表示中 mark.
+  // minimized, so no tab may carry the ホストが表示中 mark.
   hostDisplayStatus: 'none',
   // Pusher join acceptance as reported by the host page. The current
   // code is shared with connected participants so their agent-request
@@ -108,7 +111,7 @@ const SETTINGS_KEY = 'meetingPointerSettings';
 let settingsLoadPromise = null;
 
 function normalizeNameEntryMode(mode) {
-  return mode === 'blank' ? 'blank' : 'default';
+  return MPIdentity.normalizeNameEntryMode(mode);
 }
 
 function loadSettings() {
@@ -167,7 +170,7 @@ async function setAgentParticipation(enabled) {
 loadSettings();
 
 // pageId -> {pageId, tabId, windowId, url, canonicalUrl, title,
-//             commentsEnabled, tabClosed, shareStopped, explicitShared,
+//             annotationsEnabled, tabClosed, shareStopped, explicitShared,
 //             lastScreenshot, splitViewId, firstSeenSeq, tabGroupIndex}
 // One browser tab can hold several page entries, but only pages the
 // host explicitly shared get an entry. Navigating inside the tab
@@ -672,7 +675,7 @@ let focusedWindowId = null; // null = not yet known, -1 = no window focused
 
 function applyHostDisplay(page, statusWhenNone, notPresentingReason) {
   // A refresh that started before sharing stopped must never
-  // resurrect the ホスト表示中 mark afterwards.
+  // resurrect the ホストが表示中 mark afterwards.
   if (!state.sharing || !page || !page.explicitShared ||
       !sharedTabs.has(page.tabId) ||
       page.shareStopped || page.tabClosed || !isTabCurrentPage(page)) {
@@ -865,7 +868,7 @@ function ensurePage(tab, options) {
       url: tab.url || '',
       canonicalUrl: canonicalPageUrl(tab.url || ''),
       title: tab.title || tab.url || '',
-      commentsEnabled: prev ? prev.commentsEnabled : true,
+      annotationsEnabled: prev ? prev.annotationsEnabled : true,
       tabClosed: false,
       explicitShared: !!(options && options.explicit),
       shareStopped: !(options && options.explicit),
@@ -927,7 +930,7 @@ function publicPage(page) {
     url: page.url,
     canonicalUrl: page.canonicalUrl,
     title: page.title,
-    commentsEnabled: page.commentsEnabled,
+    annotationsEnabled: page.annotationsEnabled,
     tabClosed: page.tabClosed,
     explicitShared: !!page.explicitShared,
     // Only the explicitly shared page the tab currently shows counts
@@ -955,44 +958,19 @@ function publicPage(page) {
   };
 }
 
-function clamp01(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return 0;
-  return Math.min(1, Math.max(0, n));
-}
-
-function normalizeRect(rect) {
-  if (!rect) return null;
-  const x = clamp01(rect.x);
-  const y = clamp01(rect.y);
-  return {
-    x, y,
-    w: Math.min(1 - x, Math.max(0, Number(rect.w) || 0)),
-    h: Math.min(1 - y, Math.max(0, Number(rect.h) || 0)),
-  };
-}
-
 function normalizeViewport(viewport) {
   if (!viewport) return null;
-  const rect = normalizeRect(viewport.rect || viewport);
-  if (!rect) return null;
   const num = (v) => {
     const n = Number(v);
     return Number.isFinite(n) && n > 0 ? n : null;
   };
+  // Only what participants consume: the host display range size
+  // (100% = its real CSS size) and the pixel ratio for transport
+  // sizing. Scroll / document sizes are not synced by design.
   return {
-    rect,
-    scrollX: Number(viewport.scrollX) || 0,
-    scrollY: Number(viewport.scrollY) || 0,
     innerWidth: num(viewport.innerWidth),
     innerHeight: num(viewport.innerHeight),
     devicePixelRatio: num(viewport.devicePixelRatio),
-    visualWidth: num(viewport.visualWidth),
-    visualHeight: num(viewport.visualHeight),
-    clientWidth: num(viewport.clientWidth),
-    clientHeight: num(viewport.clientHeight),
-    docWidth: num(viewport.docWidth),
-    docHeight: num(viewport.docHeight),
     updatedAt: Date.now(),
   };
 }
@@ -1257,7 +1235,7 @@ let capturing = false;
 let consecutiveCaptureDrops = 0;
 const MAX_CAPTURE_DROPS = 2;
 // Screenshot capture must not include host annotations: participants
-// redraw those live, so a baked-in copy showed every laser stroke and
+// redraw those live, so a baked-in copy showed every pointer stroke and
 // object twice, the second time delayed by the capture interval.
 //
 // Nothing is hidden on the host screen to achieve that. Hiding the
@@ -1290,7 +1268,7 @@ let quoteSearchSeq = 0;
 // without guessing.
 function requestQuoteSearch(pageId, quote, target, limit, all) {
   const page = pages.get(pageId);
-  if (!state.sharing || !page || !page.commentsEnabled ||
+  if (!state.sharing || !page || !page.annotationsEnabled ||
       page.tabClosed || page.shareStopped || !page.explicitShared ||
       !sharedTabs.has(page.tabId) || !isTabCurrentPage(page)) {
     return Promise.resolve(null);
@@ -1339,7 +1317,7 @@ function requestPageInfo(pageId) {
   if (state.settings.agentParticipation === false) {
     return Promise.resolve({ error: 'agent-not-allowed' });
   }
-  if (!state.sharing || !page || !page.commentsEnabled ||
+  if (!state.sharing || !page || !page.annotationsEnabled ||
       page.tabClosed || page.shareStopped || !page.explicitShared ||
       !sharedTabs.has(page.tabId) || !isTabCurrentPage(page)) {
     return Promise.resolve({ error: 'page-unavailable' });
@@ -1361,7 +1339,7 @@ function requestPageInfo(pageId) {
       // (canonical form, so allowed query rewrites survive).
       const stillShared = state.sharing &&
         state.settings.agentParticipation !== false &&
-        page.commentsEnabled && !page.tabClosed &&
+        page.annotationsEnabled && !page.tabClosed &&
         !page.shareStopped && page.explicitShared &&
         sharedTabs.has(page.tabId) && isTabCurrentPage(page);
       const samePage = info && typeof info.url === 'string' &&
@@ -1715,7 +1693,7 @@ async function captureOnce() {
     }
     page.url = tab.url || page.url;
     page.title = tab.title || page.title;
-    // Same condition as the ホスト表示中 mark: the window must not
+    // Same condition as the ホストが表示中 mark: the window must not
     // be minimized (captureVisibleTab would return a stale frame).
     // Focus is not required: the shared tab stays presented while
     // the host operates another window (2026-12-26).
@@ -2213,8 +2191,8 @@ async function focusSharedTab(pageId, fallback) {
   }
   if (tabId == null) {
     throw new Error(
-      'この一覧の情報が古くなっています。ホストページを再読み込みして、' +
-      'もう一度タイトルを選んでください。');
+      'この一覧の情報が古くなっています。受付画面を再読み込みして、' +
+      'もう一度題名を選んでください。');
   }
   let tab;
   try {
@@ -2232,8 +2210,8 @@ async function focusSharedTab(pageId, fallback) {
   if (!page && expectedUrl && tab.url &&
       canonicalPageUrl(tab.url) !== canonicalPageUrl(expectedUrl)) {
     throw new Error(
-      'この一覧の情報が古くなっています。ホストページを再読み込みして、' +
-      'もう一度タイトルを選んでください。');
+      'この一覧の情報が古くなっています。受付画面を再読み込みして、' +
+      'もう一度題名を選んでください。');
   }
   await chrome.tabs.update(tabId, { active: true });
   await chrome.windows.update(tab.windowId, { focused: true });
@@ -2251,10 +2229,10 @@ function setOverlayVisible(visible) {
   broadcastState();
 }
 
-function setCommentsEnabled(pageId, enabled) {
+function setAnnotationsEnabled(pageId, enabled) {
   const page = pages.get(pageId);
   if (!page) return;
-  page.commentsEnabled = !!enabled;
+  page.annotationsEnabled = !!enabled;
   broadcastState();
 }
 
@@ -2535,10 +2513,9 @@ function handleParticipantMessage(msg, port) {
     }
     return;
   }
-  if (msg.type === 'viewing' || msg.type === 'viewport') {
-    // Which shared page this participant is looking at (following the
-    // host or pinned). Legacy 'viewport' messages are accepted for
-    // their pageId only; the rectangle is no longer used.
+  if (msg.type === 'viewing') {
+    // Which shared page this participant is looking at (following
+    // the host or pinned).
     const ownerId = senderOwnerId(port);
     const page = pages.get(msg.pageId);
     if (!ownerId || !page || !senderEpochIsCurrent(port)) return;
@@ -2601,7 +2578,7 @@ function handleParticipantMessage(msg, port) {
       return;
     }
     const page = pages.get(msg.object.pageId);
-    if (!state.sharing || !page || !page.commentsEnabled || page.tabClosed ||
+    if (!state.sharing || !page || !page.annotationsEnabled || page.tabClosed ||
         page.shareStopped || !page.explicitShared ||
         !sharedTabs.has(page.tabId) || !isTabCurrentPage(page)) {
       // Comments are not accepted on that page; tell the sender to drop it.
@@ -2681,8 +2658,8 @@ function handleParticipantMessage(msg, port) {
     const person = knownParticipants.get(sender);
     setObjectResolved(existing, !!msg.resolved,
       person ? person.name : existing.ownerName);
-  } else if (msg.type === 'laser') {
-    // The laser always carries the assigned participant color, never
+  } else if (msg.type === 'pointer') {
+    // The pointer always carries the assigned participant color, never
     // a color picked for an annotation, and the sender's real
     // identity: an ungreeted or departed connection cannot draw as
     // someone else.
@@ -2695,14 +2672,14 @@ function handleParticipantMessage(msg, port) {
       if (person.color) msg.color = person.color;
     }
     const page = pages.get(msg.pageId);
-    if (state.sharing && page && page.commentsEnabled && !page.tabClosed &&
+    if (state.sharing && page && page.annotationsEnabled && !page.tabClosed &&
         !page.shareStopped && page.explicitShared &&
         sharedTabs.has(page.tabId) && isTabCurrentPage(page)) {
       sendToHostTab(page.tabId, msg);
       // Other participants draw the trail live from this message.
       // They used to see it only baked into the delayed screenshot;
       // now that screenshots exclude the overlay, this relay is what
-      // keeps everyone's laser visible to everyone else.
+      // keeps everyone's pointer visible to everyone else.
       sendToParticipants(msg, port);
     }
   } else if (msg.type === 'identity') {
@@ -2781,12 +2758,10 @@ function handleHostMessage(msg, tabId) {
     // Only the host viewport size is kept, so participants can show
     // the still image at 100% = the host range's real CSS size.
     if (page && viewport) page.hostViewport = viewport;
-  } else if (msg.type === 'object-rects') {
-    sendToParticipants({ ...msg, pageId: hostTabPage.get(tabId) || null });
-  } else if (msg.type === 'toggle-comments') {
+  } else if (msg.type === 'toggle-annotations') {
     const pageId = hostTabPage.get(tabId);
     const page = pageId ? pages.get(pageId) : null;
-    if (page) setCommentsEnabled(page.pageId, !page.commentsEnabled);
+    if (page) setAnnotationsEnabled(page.pageId, !page.annotationsEnabled);
   } else if (msg.type === 'stop-sharing-tab') {
     stopSharingTab(tabId);
   } else if (msg.type === 'invite-link-request') {
@@ -2805,8 +2780,8 @@ function handleHostMessage(msg, tabId) {
         pendingInviteTabIds.delete(tabId);
         sendToHostTab(tabId, {
           type: 'invite-link-result', link: null,
-          error: 'ホストページを開けませんでした。拡張アイコンから' +
-            'ホストページを開いて「受付を開く」を押してください。',
+          error: '受付画面を開けませんでした。拡張アイコンから' +
+            '受付画面を開いて「受付を開く」を押してください。',
         });
       });
     }
@@ -2847,8 +2822,8 @@ function buildArchive() {
     eventsByOwner.get(ev.ownerId).push({ kind: ev.kind, at: ev.at });
   }
   return {
-    format: 'ghost-band-archive',
-    version: 1,
+    format: MPArchive.FORMAT,
+    version: MPArchive.VERSION,
     startedAt: state.sessionStartedAt,
     endedAt: state.sessionEndedAt || Date.now(),
     pages: sortedPages().map((page) => ({
@@ -2858,26 +2833,8 @@ function buildArchive() {
       title: page.title,
       screenshot: page.lastScreenshot || null,
     })),
-    annotations: Array.from(objects.values()).map((obj) => ({
-      id: obj.id,
-      pageId: obj.pageId,
-      ownerId: obj.ownerId,
-      ownerName: obj.ownerName || null,
-      color: obj.color || null,
-      type: obj.type,
-      x: obj.x, y: obj.y, w: obj.w, h: obj.h,
-      text: obj.text || '',
-      symbol: obj.symbol || null,
-      lineStyle: obj.lineStyle || null,
-      arrow: obj.arrow || null,
-      fx1: obj.fx1, fy1: obj.fy1, fx2: obj.fx2, fy2: obj.fy2,
-      groupId: obj.groupId || null,
-      createdAt: obj.createdAt || null,
-      resolved: !!obj.resolved,
-      resolvedBy: obj.resolvedBy || null,
-      resolvedAt: obj.resolvedAt || null,
-      carriedOver: !!obj.carriedOver,
-    })),
+    annotations: Array.from(objects.values())
+      .map((obj) => MPArchive.archiveAnnotation(obj)),
     participants: Array.from(knownParticipants.values())
       .filter((person) => person.everJoined)
       .map((person) => ({
@@ -3044,7 +3001,7 @@ function restoreSessionSnapshot() {
             url: archivedPage.url,
             canonicalUrl: archivedPage.canonicalUrl,
             title: archivedPage.title,
-            commentsEnabled: false,
+            annotationsEnabled: false,
             tabClosed: true,
             shareStopped: true,
             explicitShared: false,
@@ -3122,12 +3079,9 @@ function restoreSessionSnapshot() {
 // their color back. Pages with no matching open tab are reported,
 // never silently dropped.
 async function importArchive(archive) {
-  if (!archive || archive.format !== 'ghost-band-archive' ||
-      archive.version !== 1 || !Array.isArray(archive.pages) ||
-      !Array.isArray(archive.annotations)) {
-    throw new Error('Ghost-Bandのアーカイブではありません。保存したJSONファイルを選んでください。');
-  }
-  for (const person of archive.participants || []) {
+  const verdict = MPArchive.validateArchive(archive);
+  if (!verdict.ok) throw new Error(verdict.error);
+  for (const person of archive.participants) {
     if (!person.ownerId || knownParticipants.has(person.ownerId)) continue;
     knownParticipants.set(person.ownerId, {
       ownerId: person.ownerId,
@@ -3150,8 +3104,7 @@ async function importArchive(archive) {
   const skippedPages = [];
   let restoredCount = 0;
   for (const archivedPage of archive.pages) {
-    const canonical = archivedPage.canonicalUrl ||
-      canonicalPageUrl(archivedPage.url || '');
+    const canonical = archivedPage.canonicalUrl;
     const tab = tabs.find((candidate) =>
       isShareableUrl(candidate.url) &&
       canonicalPageUrl(candidate.url) === canonical);
@@ -3164,7 +3117,7 @@ async function importArchive(archive) {
       continue;
     }
     await addSharedTab(tab.id, {
-      preserveOwnerIds: (archive.participants || [])
+      preserveOwnerIds: archive.participants
         .map((person) => person.ownerId).filter(Boolean),
     });
     const page = explicitPageForTab(tab);
@@ -3242,7 +3195,7 @@ async function resumeEndedSession() {
   if (!matches.length) {
     throw new Error(
       '前回のページが開かれていません。対象ページを開いてから、' +
-      'もう一度「この会議を再開する」を押してください。' +
+      'もう一度「再開する」を押してください。' +
       '注釈はそのまま残っています。');
   }
   const restoredPages = [];
@@ -3275,7 +3228,7 @@ async function resumeEndedSession() {
       }
       pages.delete(oldPageId);
     }
-    page.commentsEnabled = true;
+    page.annotationsEnabled = true;
     for (const obj of objectsForPage(page.pageId)) {
       obj.carriedOver = true;
       obj.rev = ++objectRevSeq;
@@ -3456,7 +3409,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({
           ok: true,
           show: isShareableUrl(tab && tab.url) &&
-            !/^https:\/\/masanori-satake\.github\.io\/(?:Ghost-Band|meeting-pointer)\//i
+            !/^https:\/\/masanori-satake\.github\.io\/Ghost-Band\//i
               .test((tab && tab.url) || ''),
           // The launcher hides only on an explicitly shared page.
           // On a page reached by navigating inside a shared tab it
@@ -3499,13 +3452,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'toggle-overlay') {
         setOverlayVisible(!state.overlayVisible);
         sendResponse({ ok: true, state: publicState() });
-      } else if (msg.type === 'toggle-comments') {
+      } else if (msg.type === 'toggle-annotations') {
         const pageId = msg.pageId || hostTabPage.get(msg.tabId);
         const page = pageId ? pages.get(pageId) : null;
-        if (page) setCommentsEnabled(page.pageId, !page.commentsEnabled);
-        sendResponse({ ok: true, state: publicState() });
-      } else if (msg.type === 'set-comments') {
-        setCommentsEnabled(msg.pageId, msg.enabled);
+        if (page) setAnnotationsEnabled(page.pageId, !page.annotationsEnabled);
         sendResponse({ ok: true, state: publicState() });
       } else if (msg.type === 'clear-objects') {
         clearObjects();
@@ -3544,10 +3494,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'mark-archive-saved') {
         // Only the exact revision that was downloaded counts as
         // saved: a resolve/rename/annotation landing while the host
-        // was saving must keep the unsaved warning. A missing
-        // revision (older host page) keeps the previous behaviour.
-        const saved = msg.archiveRev == null ||
-          msg.archiveRev === archiveRev;
+        // was saving must keep the unsaved warning.
+        const saved = msg.archiveRev === archiveRev;
         if (saved) state.unsavedArchive = false;
         broadcastState();
         schedulePersistSession();

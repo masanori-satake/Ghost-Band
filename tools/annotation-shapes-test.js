@@ -33,13 +33,13 @@ function fakeCtx() {
 }
 
 check('one fade duration shared by every screen', () => {
-  assert.strictEqual(MPShapes.LASER_FADE_MS, 1800);
+  assert.strictEqual(MPShapes.POINTER_FADE_MS, 1800);
   for (const file of ['participant.js', 'content.js']) {
     const src = fs.readFileSync(
       path.join(__dirname, '..', file), 'utf8');
     assert.ok(src.includes(
-      'const LASER_FADE_MS = window.MPShapes.LASER_FADE_MS;'), file);
-    assert.ok(src.includes('normalizeLaserPoints'), file);
+      'const POINTER_FADE_MS = window.MPShapes.POINTER_FADE_MS;'), file);
+    assert.ok(src.includes('normalizePointerPoints'), file);
   }
 });
 
@@ -47,13 +47,13 @@ check('received trail re-anchors to arrival, spacing preserved', () => {
   const now = 100000;
   // Sender clock 5s behind and 300ms of delay: using sender times
   // as-is would make every point already expired on the host.
-  const points = MPShapes.normalizeLaserPoints([
+  const points = MPShapes.normalizePointerPoints([
     { x: 0.1, y: 0.1, t: now - 5600 },
     { x: 0.2, y: 0.2, t: now - 5300 },
   ], now);
   assert.strictEqual(points[1].t, now);
   assert.strictEqual(points[0].t, now - 300);
-  assert.ok(now - points[0].t < MPShapes.LASER_FADE_MS);
+  assert.ok(now - points[0].t < MPShapes.POINTER_FADE_MS);
 });
 
 check('symbol size is square in pixels on any stage aspect', () => {
@@ -510,7 +510,7 @@ check('indicator labels name both sharing levels', () => {
   // (real device 2026-12-26).
   const suspended = MPShapes.indicatorLabels({
     suspended: true, sharedTabCount: 1,
-    overlayVisible: true, commentsEnabled: true,
+    overlayVisible: true, annotationsEnabled: true,
   });
   assert.strictEqual(suspended.label,
     '会議は共有中・このページは未共有');
@@ -528,19 +528,19 @@ check('indicator labels name both sharing levels', () => {
   // Shared page: no add button, invite visible, sharing label.
   const shared = MPShapes.indicatorLabels({
     suspended: false, sharedTabCount: 1,
-    overlayVisible: true, commentsEnabled: true,
+    overlayVisible: true, annotationsEnabled: true,
   });
   assert.strictEqual(shared.label,
-    '● 共有中（注釈表示・コメント受付中）');
+    '● 共有中（注釈表示・注釈受付中）');
   assert.strictEqual(shared.addVisible, false);
   assert.strictEqual(shared.inviteVisible, true);
   assert.strictEqual(shared.stopLabel, '共有を停止');
   const sharedMany = MPShapes.indicatorLabels({
     suspended: false, sharedTabCount: 2,
-    overlayVisible: false, commentsEnabled: false,
+    overlayVisible: false, annotationsEnabled: false,
   });
   assert.strictEqual(sharedMany.label,
-    '● 共有中（注釈を隠しています・コメント受付停止）');
+    '● 共有中（注釈を隠しています・注釈受付停止）');
   assert.strictEqual(sharedMany.stopLabel, 'このタブの共有を停止');
   // content.js actually uses the table.
   const content = fs.readFileSync(
@@ -554,7 +554,7 @@ check('indicator labels name both sharing levels', () => {
   // not a bare 「移動済み」.
   const participant = fs.readFileSync(
     path.join(__dirname, '..', 'participant.js'), 'utf8');
-  assert.ok(participant.includes("'ホスト移動済み'"));
+  assert.ok(participant.includes("'ホストは別ページ'"));
   assert.ok(!participant.includes("badge.textContent = '移動済み'"));
   assert.ok(participant.includes(
     'ホストは未共有のページへ移動しました'));
@@ -565,6 +565,88 @@ check('indicator labels name both sharing levels', () => {
     "hostDisplayStatus === 'unshared'"));
   assert.ok(participant.includes(
     '追従ボタンでそちらへ切り替えられます'));
+});
+
+check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
+  const pages = [
+    { pageId: 'a1', tabId: 1, isTabCurrent: true, tabShared: true },
+    { pageId: 'a2', tabId: 1, isTabCurrent: false, tabShared: true },
+    { pageId: 'b', tabId: 2, isTabCurrent: true, tabShared: true,
+      tabClosed: true },
+    { pageId: 'c', tabId: 3, isTabCurrent: true, tabShared: false },
+  ];
+  const groups = MPShapes.classifySharedTabs(pages);
+  assert.deepStrictEqual(groups.rows.map((p) => p.pageId),
+    ['a1', 'b', 'c']);
+  assert.deepStrictEqual(groups.active.map((p) => p.pageId), ['a1']);
+  assert.deepStrictEqual(groups.inactive.map((p) => p.pageId),
+    ['b', 'c']);
+  assert.deepStrictEqual(MPShapes.sharedTabMarks({
+    isCurrent: true, objectCount: 2, annotationsEnabled: false,
+    tabPageCount: 3,
+  }, true), ['ホストが表示中', '注釈2', '注釈受付停止',
+    '同じタブ内ページ3件']);
+  assert.deepStrictEqual(MPShapes.sharedTabMarks(
+    { tabClosed: true }, false), ['閉じたタブ']);
+  assert.deepStrictEqual(MPShapes.sharedTabMarks({}, false),
+    ['共有停止済み']);
+  assert.strictEqual(MPShapes.stopTabButtonLabel(false, 2),
+    'このタブだけ停止');
+  assert.strictEqual(MPShapes.stopTabButtonLabel(true, 2),
+    '本当にこのタブだけ停止？');
+  assert.strictEqual(MPShapes.stopTabButtonLabel(false, 1),
+    'このタブの共有を停止');
+  assert.strictEqual(MPShapes.stopTabButtonLabel(true, 1),
+    '本当に共有を終了？');
+  assert.match(MPShapes.stopTabButtonTitle(1), /共有全体が終了/);
+  assert.strictEqual(MPShapes.rosterStatusLabel('connected'), '接続中');
+  assert.strictEqual(MPShapes.rosterStatusLabel('left', true), '（退席）');
+  assert.strictEqual(
+    MPShapes.rosterStatusLabel('connected', true), '');
+  assert.strictEqual(MPShapes.presenceText('left'), 'が退席しました');
+  assert.match(MPShapes.presenceText('disconnected', true),
+    /ネットワーク切断/);
+  const viewers = MPShapes.viewerGroups([
+    { ownerId: 'me', pageId: 'a' },
+    { ownerId: 'x', pageId: 'a' },
+    { ownerId: 'y', pageId: 'b' },
+  ], 'a', 'me');
+  assert.deepStrictEqual(viewers.here.map((v) => v.ownerId), ['x']);
+  assert.deepStrictEqual(
+    viewers.elsewhere.map((v) => v.ownerId), ['y']);
+  assert.strictEqual(MPShapes.nextStepStage({
+    sharing: false, archiveObjectCount: 1, archiveUnsaved: true,
+  }), 'resume');
+  assert.strictEqual(MPShapes.nextStepStage({ sharing: false }),
+    'start');
+  assert.strictEqual(MPShapes.nextStepStage({
+    sharing: true, invited: false,
+  }), 'invite');
+  assert.strictEqual(MPShapes.nextStepStage({
+    sharing: true, invited: true,
+  }), 'meeting');
+  const diag = MPShapes.captureDiagnosticText({
+    pausedReason: 'mismatch', sent: 10, droppedMismatch: 2,
+    droppedSnapshotTimeout: 1, repairedMismatch: 3,
+    consecutiveDrops: 1, lastMismatchRatio: 0.25, lastSentAt: null,
+  }, { hostPrefix: true });
+  assert.match(diag, /送らなかった回数 3回/);
+  assert.match(diag, /直して送った回数 3回/);
+  assert.match(diag, /直近のずれ 25%/);
+  assert.match(MPShapes.JOIN_REJECT_TEXT.expired, /期限が切れています/);
+});
+
+check('stop armer requires a second press for the same key', () => {
+  const armer = MPShapes.createStopArmer();
+  assert.strictEqual(armer.isArmed('a'), false);
+  assert.strictEqual(armer.press('a'), false);
+  assert.strictEqual(armer.isArmed('a'), true);
+  assert.strictEqual(armer.press('b'), false);
+  assert.strictEqual(armer.isArmed('a'), false);
+  assert.strictEqual(armer.isArmed('b'), true);
+  assert.strictEqual(armer.press('b'), true);
+  assert.strictEqual(armer.isArmed('b'), false);
+  armer.clear();
 });
 
 console.log(passed + ' passed');

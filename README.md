@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.6.24-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.25-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">
@@ -18,7 +18,7 @@ tab during a meeting. The host shares selected tabs; participants open a
 participant page (no extension needed), join with a 6-digit code, and can
 point and annotate on the shared screen without ever editing the original
 page. Annotations can be kept after the meeting as a record HTML, PDF, or
-Markdown, and a saved session can be resumed later.
+Markdown, and a saved meeting can be resumed later.
 
 This is a prototype under active trial, not a store release. The latest
 version is available as a zip on the
@@ -51,7 +51,8 @@ connection-code exchange is available as a fallback.
 An AI agent can join as a participant without a browser and place
 annotations (symbols, lines, markers, sticky notes) on the shared
 page. The host controls this with the "エージェントの参加"
-(agent participation) setting on the reception page; it is on by
+(agent participation) setting in the "設定" (settings) section of the reception page
+or the popup; it is on by
 default until release and can be switched during a meeting.
 
 The skill is bundled in the release zip under
@@ -97,7 +98,7 @@ Ghost-Bandは、会議で共有されているブラウザタブを参加者が�
 Chrome拡張の試作です。ホストが選んだタブを共有し、参加者は拡張なしで
 参加者ページを開いて6桁コードで参加し、原本には触れずにポインターや
 注釈で示せます。会議後の注釈は記録HTML・PDF・Markdownとして残せて、
-保存したセッションを次回に再開することもできます。
+保存した会議を次回に再開することもできます。
 
 ストア公開版ではなく、実地で試している段階の試作です。最新版は
 [GitHub Releases](https://github.com/masanori-satake/Ghost-Band/releases)
@@ -126,12 +127,12 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 認証サーバーやPusherに届かない環境では、予備として接続コードの
 手渡し方式があります。
 
-## エージェント参加
+## エージェントの参加
 
 AIエージェントがブラウザを介さず参加者として入り、共有ページに
-注釈（記号・線・マーカー・付箋）を置けます。許可は受付画面の
-「エージェントの参加」設定でホストが決めます。デフォルトは
-リリースまでONで、会議中にも切り替えられます。
+注釈（記号・線・マーカー・付箋）を置けます。許可は受付画面とポップアップの「設定」にある
+「エージェントの参加」でホストが決めます。既定は
+リリースまでオンで、会議中にも切り替えられます。
 
 スキル一式はRelease zipの `skills/ghost-band-agent/` に同梱されて
 います（`SKILL.md` と `scripts/agent-join.mjs`、Node.js 22以上、
@@ -145,7 +146,7 @@ AIエージェントがブラウザを介さず参加者として入り、共有
 ## 制限
 
 - 同じLAN内のみ（WebRTC直接接続、STUN/TURNなし）。
-- 参加の出会いにPusherを使います。画面と注釈はPusherを通らず、
+- 参加時の接続にPusherを使います。画面と注釈はPusherを通らず、
   WebRTC直接接続で運ばれます。
 - 参加者が見るのはホスト表示範囲の静止画で、動画ではありません。
 - `chrome://` ページやChrome Web Storeは共有できません。

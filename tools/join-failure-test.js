@@ -10,7 +10,7 @@
 //   the screen showing a code the endpoint had replaced;
 // - offer creation failing (no ICE candidates) was reported as a
 //   wrong join code.
-// Static checks in the style of insurance-visibility-test.js; the
+// Static checks in the style of manual-visibility-test.js; the
 // endpoint side is covered by auth-worker/test/client-e2e.test.js.
 'use strict';
 const fs = require('fs');
@@ -35,12 +35,14 @@ const participantJs = read('participant.js');
 const participantHtml = read('participant.html');
 const participantCss = read('participant.css');
 const webrtcJs = read('webrtc.js');
+const shapesJs = read('shapes.js');
 
 check('host rejects a same-browser second join explicitly',
   hostJs.includes("reason: 'already-joined'") &&
-  participantJs.includes("'already-joined':"));
+  shapesJs.includes("'already-joined':") &&
+  participantJs.includes('MPShapes.JOIN_REJECT_TEXT'));
 check('already-joined text says what to do',
-  participantJs.includes('別のブラウザやプロファイルから'));
+  shapesJs.includes('別のブラウザやプロファイルから'));
 check('join replies encrypt under the matched code',
   (hostJs.match(/\}, matchedCode\);/g) || []).length >= 3 &&
   hostJs.includes('async function sendSignal(payload, explicitCode)'));

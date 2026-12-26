@@ -12,7 +12,7 @@
   const activeTabsEmpty = document.getElementById('active-tabs-empty');
   const inactiveTabsEmpty = document.getElementById('inactive-tabs-empty');
   const startButton = document.getElementById('start-button');
-  const commentsButton = document.getElementById('comments-button');
+  const annotationsButton = document.getElementById('annotations-button');
   const stopButton = document.getElementById('stop-button');
   const participantButton = document.getElementById('participant-button');
   const hostButton = document.getElementById('host-button');
@@ -23,13 +23,14 @@
   const clearButton = document.getElementById('clear-button');
   const nameEntryModeInputs = Array.from(
     document.querySelectorAll('input[name="name-entry-mode"]'));
+  const agentParticipationCheckbox = document.getElementById(
+    'agent-participation-checkbox');
 
   let activeTab = null;
   let lastState = null;
-  let armedStopTabId = null;
-  let armedStopTabTimer = null;
-  let armedStopAll = false;
-  let armedStopAllTimer = null;
+  const stopArmer = window.MPShapes.createStopArmer(() => {
+    if (lastState) render(lastState);
+  });
 
   function pageForActiveTab(state) {
     if (!state || !activeTab) return null;
@@ -42,61 +43,21 @@
       null;
   }
 
-  function clearArmedStopTab() {
-    armedStopTabId = null;
-    clearTimeout(armedStopTabTimer);
-    armedStopTabTimer = null;
-  }
-
-  function clearArmedStopAll() {
-    armedStopAll = false;
-    clearTimeout(armedStopAllTimer);
-    armedStopAllTimer = null;
-  }
-
-  function activeRows(state) {
-    const byTab = new Map();
-    for (const page of (state && state.pages) || []) {
-      const prev = byTab.get(page.tabId);
-      if (!prev || page.isTabCurrent ||
-          (!prev.isTabCurrent && page.tabShared)) {
-        byTab.set(page.tabId, page);
-      }
-    }
-    return Array.from(byTab.values());
-  }
-
-  async function stopOneTab(page, activeCount) {
-    if (armedStopTabId !== page.tabId) {
-      clearArmedStopAll();
-      armedStopTabId = page.tabId;
-      clearTimeout(armedStopTabTimer);
-      armedStopTabTimer = setTimeout(() => {
-        clearArmedStopTab();
-        if (lastState) render(lastState);
-      }, 3000);
+  async function stopOneTab(page) {
+    if (!stopArmer.press('tab:' + page.tabId)) {
       if (lastState) render(lastState);
       status.textContent = 'もう一度押すと停止します';
       return;
     }
-    clearArmedStopTab();
     await call({ type: 'stop-sharing-tab', tabId: page.tabId });
   }
 
-  async function stopAllTabs(activeCount) {
-    if (!armedStopAll) {
-      clearArmedStopTab();
-      armedStopAll = true;
-      clearTimeout(armedStopAllTimer);
-      armedStopAllTimer = setTimeout(() => {
-        clearArmedStopAll();
-        if (lastState) render(lastState);
-      }, 3000);
+  async function stopAllTabs() {
+    if (!stopArmer.press('all')) {
       if (lastState) render(lastState);
       status.textContent = 'もう一度押すと共有を終了します';
       return;
     }
-    clearArmedStopAll();
     await call({ type: 'stop-sharing' });
   }
 
@@ -119,19 +80,14 @@
         state.objectCount + ' 件' +
         (state.overlayVisible ? '' : '・注釈非表示') + '）';
     }
-    const rows = activeRows(state);
     // tabShared: the tab still has an explicitly shared page, even
     // while the host is on an unshared page in that tab.
-    const active = rows.filter((page) => page.tabShared && !page.tabClosed);
-    const inactive = rows.filter((page) => !page.tabShared || page.tabClosed);
-    if (armedStopTabId != null &&
-        !active.some((page) => page.tabId === armedStopTabId)) {
-      clearArmedStopTab();
-    }
-    if (!active.length) clearArmedStopAll();
+    const { active, inactive } =
+      window.MPShapes.classifySharedTabs(state.pages);
+    if (!active.length) stopArmer.clear();
     activeTabsHeading.textContent = '共有中（' + active.length + '）';
     inactiveTabsHeading.textContent =
-      '共有外（' + inactive.length + '）';
+      '共有していないタブ（' + inactive.length + '）';
     activeTabsEmpty.hidden = active.length > 0;
     inactiveTabsEmpty.hidden = inactive.length > 0;
     pageList.textContent = '';
@@ -142,37 +98,24 @@
       li.className = 'tab-row' + (isActive ? '' : ' inactive');
       const text = document.createElement('span');
       text.className = 'tab-row-text';
-      const marks = [];
-      if (isActive && page.isCurrent) marks.push('ホスト表示中');
-      if (page.objectCount) marks.push('注釈' + page.objectCount);
-      if (isActive && !page.commentsEnabled) marks.push('コメント不可');
-      if (page.tabClosed) marks.push('閉じたタブ');
-      else if (!isActive) marks.push('共有停止済み');
-      else if (page.navigatedAway) marks.push('ホストは別ページ（未共有）');
-      if (isActive && page.split) marks.push('分割表示');
-      if ((page.tabPageCount || 1) > 1) {
-        marks.push('同じタブ内ページ' + page.tabPageCount + '件');
-      }
+      const marks =
+        window.MPShapes.sharedTabMarks(page, isActive);
       text.textContent =
         (isActive && page.isCurrent ? '▶ ' : '') + page.title +
         (marks.length ? '（' + marks.join('、') + '）' : '');
       text.title = page.url;
       li.appendChild(text);
       if (isActive) {
-        const armed = armedStopTabId === page.tabId;
+        const armed = stopArmer.isArmed('tab:' + page.tabId);
         const button = document.createElement('button');
         button.className =
           'stop-one-tab danger-outlined' + (armed ? ' armed' : '');
         button.dataset.stopTabId = String(page.tabId);
-        window.MPIcons.setButton(button, 'stop', armed
-          ? (active.length > 1
-            ? '本当にこのタブだけ停止？'
-            : '本当に共有を終了？')
-          : (active.length > 1 ? 'このタブだけ停止' : 'このタブの共有を停止'));
-        button.title = active.length > 1
-          ? '他のタブの共有は続けたまま、このタブだけ止めます'
-          : '最後の共有タブなので、共有全体が終了します';
-        button.addEventListener('click', () => stopOneTab(page, active.length));
+        window.MPIcons.setButton(button, 'stop',
+          window.MPShapes.stopTabButtonLabel(armed, active.length));
+        button.title =
+          window.MPShapes.stopTabButtonTitle(active.length);
+        button.addEventListener('click', () => stopOneTab(page));
         li.appendChild(button);
       }
       (isActive ? pageList : inactivePageList).appendChild(li);
@@ -189,33 +132,39 @@
     startButton.title = startButton.disabled
       ? 'このタブは既に共有中です'
       : 'このタブの共有を開始します';
-    commentsButton.disabled = !activePage;
-    commentsButton.title = activePage
-      ? 'このタブのコメント受付を切り替えます'
-      : 'このタブは共有中ではないため、コメント受付を切り替えられません';
-    window.MPIcons.setButton(commentsButton,
-      activePage && !activePage.commentsEnabled ? 'comment' : 'commentOff',
+    annotationsButton.disabled = !activePage;
+    annotationsButton.title = activePage
+      ? 'このタブの注釈受付を切り替えます'
+      : 'このタブは共有中ではないため、注釈受付を切り替えられません';
+    window.MPIcons.setButton(annotationsButton,
+      activePage && !activePage.annotationsEnabled ? 'comment' : 'commentOff',
       activePage
-        ? (activePage.commentsEnabled
-          ? 'コメント受付を止める'
-          : 'コメント受付を再開')
-        : 'コメント受付 切替');
+        ? (activePage.annotationsEnabled
+          ? '注釈受付を止める'
+          : '注釈受付を再開')
+        : '注釈受付の切り替え');
     const remote = state.remote || { hostPageOpen: false, peers: [] };
     const connected = remote.peers.filter((peer) => peer.status === 'connected');
     remoteStatus.textContent = !remote.hostPageOpen
-      ? '受付: 閉'
-      : '受付: 開（接続 ' + connected.length + ' 人）';
+      ? '受付画面: 閉じています'
+      : '受付画面: 開いています（接続 ' + connected.length + ' 人）';
     remoteStatus.title = connected.length
       ? '接続中: ' +
         connected.map((peer) => peer.name || '名前未定').join('、')
       : '';
     if (nextStep) {
-      nextStep.textContent = !state.sharing &&
-          state.archive && state.archive.objectCount
+      const stage = window.MPShapes.nextStepStage({
+        sharing: state.sharing,
+        archiveUnsaved: !!(state.archive && state.archive.unsaved),
+        archiveObjectCount:
+          (state.archive && state.archive.objectCount) || 0,
+        invited: connected.length > 0,
+      });
+      nextStep.textContent = stage === 'resume'
         ? '次: 招待（受付画面）で再開・保存・破棄'
-        : !state.sharing
+        : stage === 'start'
           ? '次: 共有開始'
-        : connected.length
+        : stage === 'meeting'
           ? '会議中（終了は全タブの共有を停止）'
           : '次: 招待リンクを送る';
       nextStep.title = !state.sharing &&
@@ -233,10 +182,10 @@
     stopButton.title = active.length
       ? '現在共有中のタブをすべて止めて共有を終了します'
       : '共有中のタブが無いため、止めるものはありません';
-    window.MPIcons.setButton(stopButton, 'stop', armedStopAll
+    window.MPIcons.setButton(stopButton, 'stop', stopArmer.isArmed('all')
       ? '本当に全タブの共有を停止？'
       : '全タブの共有を停止');
-    stopButton.classList.toggle('armed', armedStopAll);
+    stopButton.classList.toggle('armed', stopArmer.isArmed('all'));
     toggleButton.disabled = !state.sharing;
     toggleButton.title = state.sharing
       ? '共有タブ上の注釈を表示／非表示します'
@@ -246,10 +195,10 @@
       ? 'すべての注釈を消します'
       : '注釈が無いため、消すものはありません';
     const nameEntryMode = state.settings && state.settings.nameEntryMode;
-    for (const input of nameEntryModeInputs) {
-      input.checked = input.value === nameEntryMode;
-      input.disabled = !nameEntryMode;
-    }
+    window.MPShapes.syncNameEntryInputs(nameEntryModeInputs, nameEntryMode);
+    window.MPShapes.syncAgentParticipationCheckbox(
+      agentParticipationCheckbox,
+      state.settings ? state.settings.agentParticipation : null);
   }
 
   async function call(msg) {
@@ -274,14 +223,16 @@
     }
     await call({ type: 'start-sharing', tabId: tab.id });
   });
-  commentsButton.addEventListener('click', async () => {
+  annotationsButton.addEventListener('click', async () => {
     const page = pageForActiveTab(lastState);
-    if (page) await call({ type: 'toggle-comments', pageId: page.pageId });
+    if (page) await call({ type: 'toggle-annotations', pageId: page.pageId });
   });
   stopButton.addEventListener('click', () => {
-    const count = activeRows(lastState)
-      .filter((page) => page.tabShared && !page.tabClosed).length;
-    if (count) stopAllTabs(count);
+    const count = lastState
+      ? window.MPShapes.classifySharedTabs(lastState.pages)
+          .active.length
+      : 0;
+    if (count) stopAllTabs();
   });
   participantButton.addEventListener('click', () => call({ type: 'open-participant' }));
   hostButton.addEventListener('click', () => call({ type: 'open-host' }));
@@ -292,6 +243,18 @@
       if (input.checked) {
         call({ type: 'set-name-entry-mode', mode: input.value });
       }
+    });
+  }
+  if (agentParticipationCheckbox) {
+    agentParticipationCheckbox.disabled = true;
+    agentParticipationCheckbox.addEventListener('change', () => {
+      // Sending only: the host page disconnects connected agents
+      // when it sees the broadcast; with no host page open there
+      // are no agent connections to disconnect.
+      call({
+        type: 'set-agent-participation',
+        enabled: agentParticipationCheckbox.checked,
+      });
     });
   }
 

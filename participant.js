@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const LASER_FADE_MS = window.MPShapes.LASER_FADE_MS;
+  const POINTER_FADE_MS = window.MPShapes.POINTER_FADE_MS;
   // Automated checks may shorten the grace period via the query string;
   // normal use always waits the full 30 seconds.
   const graceParam = Number(
@@ -34,12 +34,7 @@
     try {
       const saved = JSON.parse(localStorage.getItem(IDENTITY_KEY) || 'null');
       if (saved && saved.ownerId && saved.name && saved.color) {
-        if (typeof saved.nameCustom !== 'boolean') {
-          // Identities saved before nameCustom existed: a palette
-          // animal name counts as auto-assigned, anything else as
-          // a name the participant chose.
-          saved.nameCustom = !window.MPIdentity.isAutoName(saved.name);
-        }
+        saved.nameCustom = saved.nameCustom === true;
         saved.kind = saved.kind === 'agent' ? 'agent' : 'human';
         return saved;
       }
@@ -76,7 +71,7 @@
   let currentSymbol = 'star';
   let currentLineStyle = 'solid';
   let currentLineArrow = 'none';
-  let tool = 'laser';
+  let tool = 'pointer';
   const objects = new Map(); // id -> object (viewport-relative coords, per page)
   // Annotation generation as last reported by the host. Clearing all
   // annotations or starting a new meeting bumps it; an upsert created
@@ -123,11 +118,11 @@
   let lastFrameAt = null;
   let lastFrameSeq = null;
   let lastEndedReason = null;
-  let laserPoints = []; // {x, y, t} relative coords, local trail
-  // Other participants' laser trails, relayed live. Screenshots no
+  let pointerPoints = []; // {x, y, t} relative coords, local trail
+  // Other participants' pointer trails, relayed live. Screenshots no
   // longer contain the host overlay, so this is how everyone sees
-  // everyone else's laser without a delayed baked-in copy.
-  let remoteLaserTrails = []; // {ownerId, pageId, color, points}
+  // everyone else's pointer without a delayed baked-in copy.
+  let remotePointerTrails = []; // {ownerId, pageId, color, points}
   let rafId = null;
 
   const stageShell = document.getElementById('stage-shell');
@@ -145,7 +140,7 @@
   const sessionBannerTitle = document.getElementById('session-banner-title');
   const sessionBannerDetail = document.getElementById('session-banner-detail');
   const hiddenBanner = document.getElementById('hidden-banner');
-  const commentsBanner = document.getElementById('comments-banner');
+  const annotationsBanner = document.getElementById('annotations-banner');
   const pageBar = document.getElementById('page-bar');
   const pageList = document.getElementById('page-list');
   const followButton = document.getElementById('follow-button');
@@ -266,7 +261,7 @@
   }
 
   function normalizeNameEntryMode(mode) {
-    return mode === 'blank' ? 'blank' : mode === 'default' ? 'default' : null;
+    return window.MPIdentity.normalizeNameEntryMode(mode, null);
   }
 
   function renderNameGate() {
@@ -392,10 +387,10 @@
 
   const connectPanel = document.getElementById('connect-panel');
   const connectStatus = document.getElementById('connect-status');
-  const inviteCodeInput = document.getElementById('invite-code');
-  const answerCodeOutput = document.getElementById('answer-code');
-  const makeAnswerButton = document.getElementById('make-answer-button');
-  const copyAnswerButton = document.getElementById('copy-answer-button');
+  const approvalCodeInput = document.getElementById('approval-code');
+  const requestCodeOutput = document.getElementById('request-code');
+  const makeRequestButton = document.getElementById('make-request-button');
+  const copyRequestButton = document.getElementById('copy-request-button');
   const disconnectButton = document.getElementById('disconnect-button');
   const rejoinLocalButton =
     document.getElementById('rejoin-local-button');
@@ -549,9 +544,9 @@
     showJoinCodeHint('');
     closePusherClient();
     pusherOfferAttemptId = null;
-    if (answerCodeOutput) answerCodeOutput.value = '';
-    if (inviteCodeInput) inviteCodeInput.value = '';
-    if (copyAnswerButton) copyAnswerButton.disabled = true;
+    if (requestCodeOutput) requestCodeOutput.value = '';
+    if (approvalCodeInput) approvalCodeInput.value = '';
+    if (copyRequestButton) copyRequestButton.disabled = true;
     nameGate.hidden = true;
     nameConfirmed = false;
     if (rejoinLocalButton) {
@@ -587,20 +582,20 @@
             : lastEndedReason && lastEndedReason !== 'host-stopped'
               ? 'ホスト側で共有が終わりました'
               : 'ホストが共有を終了しました',
-        '静止画・保存できます。再参加には新しい参加コードが' +
+        '最後の静止画を表示しています。保存もできます。再参加には新しい参加コードが' +
         '必要です。保存したら閉じて大丈夫です',
       ],
       disconnected: [
         'ホストとの接続が切れました',
-        '再接続を確認中（静止画・保存できます）',
+        '再接続を確認中です。最後の静止画を表示しています。保存もできます',
       ],
       lost: [
         'ホストとの接続が切れました',
-        '静止画・保存できます。再参加は新しい参加コードで',
+        '最後の静止画を表示しています。保存もできます。再参加は新しい参加コードで',
       ],
       left: [
         '会議から退出しました',
-        '静止画・保存できます。再参加には新しい参加コードが' +
+        '最後の静止画を表示しています。保存もできます。再参加には新しい参加コードが' +
         '必要です',
       ],
     }[status];
@@ -617,8 +612,8 @@
       sessionBanner.title = copy[1];
       closeStickyEditor(false);
       drag = null;
-      laserPoints = [];
-      remoteLaserTrails = [];
+      pointerPoints = [];
+      remotePointerTrails = [];
       selectedId = null;
       updateDeleteButton();
     }
@@ -635,7 +630,7 @@
     } else if (status === 'active' && hasTransport() &&
         !connectPanelConnected) {
       setConnectStatus(localConnected
-        ? '同一Chrome内で接続中'
+        ? '接続中（同じChrome）'
         : (joinedVia === 'manual'
           ? '接続中（手渡し）'
           : '接続中'), true);
@@ -679,7 +674,7 @@
     if (rejoinLocalButton) rejoinLocalButton.hidden = true;
     port = chrome.runtime.connect({ name: 'participant' });
     localConnected = true;
-    setConnectStatus('同一Chrome内で接続中', true);
+    setConnectStatus('接続中（同じChrome）', true);
     // Claim the unique color first; hello waits until the name gate
     // is confirmed, so the roster never shows a name the participant
     // has not settled on, and the host syncs the screen only after
@@ -741,7 +736,7 @@
       showPusherDiagnostic(
         (extra ? extra + ' / ' : '') +
         await window.MPWebRTC.connectionDiagnostic(peerConnection, dataChannel) +
-        ' / 受信信号=' + signalReceivedCount + '件' +
+        ' / 受け取った信号=' + signalReceivedCount + '件' +
         (lastSignalKind ? '（最終=' + lastSignalKind + '）' : '') +
         ' / 復号失敗=' + signalDecryptErrorCount + '件' +
         ' / 対象外=' + signalFilteredCount + '件');
@@ -774,7 +769,7 @@
         '同じネットワークにつながっているか、VPNやファイアウォールが' +
         '端末同士の通信を止めていないか確認して、ホストから新しい' +
         '招待リンクをもらって入り直してください。' +
-        '下の「診断表示」を開いて、その内容をホストに伝えてください。';
+        '下の「困ったときの情報」を開いて、その内容をホストに伝えてください。';
       pusherJoinStatus.textContent = text;
       setConnectStatus('未接続（直接接続を確立できませんでした）');
       if (peerConnection) {
@@ -848,7 +843,7 @@
           ? '接続中' : '接続中（手渡し）', true);
         if (method === 'pusher') {
           pusherJoinStatus.textContent =
-            '接続しました。現在の共有ページ・注釈・参加者名簿を同期しています。';
+            '接続しました。現在の共有ページ・注釈・参加者一覧を同期しています。';
           stopPusherWaiting();
         }
         updateLeaveButton();
@@ -899,7 +894,7 @@
               'つながっているか、VPNやファイアウォールが端末同士の' +
               '通信を止めていないか確認して、ホストから新しい' +
               '招待リンクをもらって入り直してください。' +
-              '下の「診断表示」を開いて、その内容をホストに伝えてください。';
+              '下の「困ったときの情報」を開いて、その内容をホストに伝えてください。';
             setConnectStatus('未接続（直接接続を確立できませんでした）');
             closePusherClient();
             resetJoinCodeEntry();
@@ -942,30 +937,30 @@
       // report its name-entry mode, so the gate shows the real
       // color and default name. The host syncs nothing before hello.
       identityAssignmentKnown = false;
-      setConnectStatus('招待コードを作成中…（接続コード手渡し方式・予備）');
-      answerCodeOutput.value = await makeOfferCode('manual');
+      setConnectStatus('接続申込コードを作成中…（手渡し（予備））');
+      requestCodeOutput.value = await makeOfferCode('manual');
       startRtcConnectWatch('manual');
-      copyAnswerButton.disabled = false;
+      copyRequestButton.disabled = false;
       setConnectStatus(
-        'コード待ち（招待コードをホストへ送り、返信コードを受け取ってください）');
+        'コード待ち（接続申込コードをホストへ送り、接続承認コードを受け取ってください）');
     } catch (e) {
       setConnectStatus('未接続（' + (e && e.message || e) + '）');
     }
   }
 
-  async function joinWithInviteCode() {
-    const code = inviteCodeInput.value.trim();
+  async function joinWithApprovalCode() {
+    const code = approvalCodeInput.value.trim();
     if (!code) {
-      setConnectStatus('未接続（ホストから受け取った返信コードを貼ってください）');
+      setConnectStatus('未接続（ホストから受け取った接続承認コードを貼ってください）');
       return;
     }
     try {
       const answer = await window.MPWebRTC.decodeCode(code);
       if (answer.type !== 'answer') {
-        throw new Error('これは返信コードではありません（ホストが出したコードを貼ってください）');
+        throw new Error('これは接続承認コードではありません（ホストが出したコードを貼ってください）');
       }
       await acceptAnswerDesc(answer);
-      setConnectStatus('接続中…（接続コード手渡し方式・予備）');
+      setConnectStatus('接続中…（手渡し（予備））');
     } catch (e) {
       setConnectStatus('未接続（' + (e && e.message || e) + '）');
     }
@@ -1005,10 +1000,9 @@
         const pageUrl = (window.GHOST_BAND_CONFIG &&
           window.GHOST_BAND_CONFIG.participantPageUrl) ||
           'https://masanori-satake.github.io/Ghost-Band/';
-        rescue.href = pageUrl + (/^\d{6}$/.test(code)
-          ? '?' + (inviteMeetingId
-            ? 'meeting=' + encodeURIComponent(inviteMeetingId) + '&'
-            : '') + 'code=' + code
+        rescue.href = pageUrl + (/^\d{6}$/.test(code) && inviteMeetingId
+          ? '?meeting=' + encodeURIComponent(inviteMeetingId) +
+            '&code=' + code
           : '');
       }
     }
@@ -1017,7 +1011,7 @@
       revealManualConnectPanel();
       pusherJoinStatus.textContent =
         window.MPPusherSignaling.CONFIG_INCOMPLETE_MESSAGE;
-      setConnectStatus('未接続（この参加ページでは参加できません）');
+      setConnectStatus('未接続（この参加者ページでは参加できません）');
     }
     setPusherJoinBusy(pusherJoinBusy);
   }
@@ -1044,19 +1038,6 @@
     pusherAttemptId = null;
     if (!keepJoinBusy) setPusherJoinBusy(false);
   }
-
-  const JOIN_REJECT_TEXT = {
-    expired: 'この招待リンク／参加コードの期限が切れています。' +
-      'ホストに新しい招待リンクをもらってください。',
-    attempts: '参加の試行回数が上限に達しました。ホストにコードを再発行してもらってください。',
-    closed: 'ホストが受付を閉じました。受付が開いたら、コードを入力し直してください。',
-    'meeting-ended': '会議が終了したため、この参加コードは無効になりました。' +
-      'ホストから新しい参加コードをもらってください。',
-    'already-joined': 'このブラウザは既にこの会議に参加しています。' +
-      '別の参加者として入る場合は、別のブラウザやプロファイルから' +
-      '参加してください。入り直す場合は、先に参加中のタブで' +
-      '退出してから、もう一度コードを入力してください。',
-  };
 
   // Raw browser errors ("Failed to fetch") tell the participant
   // nothing. Translate the known shapes into a next action.
@@ -1092,12 +1073,12 @@
         'ネットワーク接続を確認して、もう一度コードを入力してください。' +
         '繰り返す場合は、ホストに伝えてください。';
     }
-    if (/この参加ページでは、まだ参加できません/.test(message)) return message;
+    if (/この参加者ページでは、まだ参加できません/.test(message)) return message;
     if (e && e.code === 'payload-too-large') return message;
     if (e && e.code === 'send-timeout') {
       return 'Pusherへの接続が完了せず、参加申し込みを送れませんでした。' +
         'ネットワークを確認して、もう一度参加してください。' +
-        '繰り返す場合は、下の「診断表示」を開いて、その内容をホストに伝えてください。';
+        '繰り返す場合は、下の「困ったときの情報」を開いて、その内容をホストに伝えてください。';
     }
     if (/参加手続きが中断/.test(message)) return message;
     if ((e && e.code === 'no-ice-candidates') ||
@@ -1108,7 +1089,7 @@
       return 'ホストの受付は確認できましたが、このブラウザで' +
         '直接接続の候補を取得できませんでした。ネットワークや' +
         'ブラウザの設定を確認するか、別のブラウザから参加して' +
-        'ください。繰り返す場合は、下の診断表示をホストに' +
+        'ください。繰り返す場合は、下の「困ったときの情報」をホストに' +
         '伝えてください。';
     }
     return '接続できませんでした。コードが合っているか確認して、' +
@@ -1126,8 +1107,8 @@
     // both sides subscribed/sent, nothing arrived).
     const suffix = (pusherFingerprint
       ? ' / 設定=' + pusherFingerprint : '') +
-      ' / 受信信号(生)=' + pusherRawReceived + '件' +
-      ' / ホスト生存信号=' + pusherHostPresence + '件';
+      ' / 受け取った信号=' + pusherRawReceived + '件' +
+      ' / ホストの応答信号=' + pusherHostPresence + '件';
     pusherDiagnostic.textContent = text ? '情報: ' + text + suffix : '';
     pusherDiagnostic.hidden = !text;
   }
@@ -1164,7 +1145,7 @@
     pusherFingerprint = '';
     lastSignalKind = '';
     pusherJoinStatus.textContent = 'ホストへ接続しています…';
-    setConnectStatus('接続中…（Pusher方式）');
+    setConnectStatus('接続中…（参加コード）');
     const attemptId = pusherAttemptId;
     let acknowledged = false;
     try {
@@ -1197,7 +1178,7 @@
               '認証に失敗しました。ページを再読み込みし、ホストから' +
               '新しい招待リンクをもらって開き直してください。' +
               '繰り返す場合は、下に表示した「手渡し（予備）」を使うか、' +
-              '診断表示をホストに伝えてください。';
+              '「困ったときの情報」をホストに伝えてください。';
             setConnectStatus('未接続');
             revealManualConnectPanel();
             closePusherClient();
@@ -1218,18 +1199,18 @@
               pusherJoinStatus.textContent =
                 'Pusherでエラーがありました。接続は続いているため、' +
                 'このまま少し待ってください。進まない場合は、下の' +
-                '診断表示をホストに伝えてください。';
+                '「困ったときの情報」をホストに伝えてください。';
             }
           } else if (detail && detail.fatal) {
             pusherJoinStatus.textContent =
               detail.stage === 'subscribed'
                 ? 'Pusherとの接続が切れました。ネットワークを確認して、' +
                   'もう一度参加してください。繰り返す場合は、下の' +
-                  '診断表示をホストに伝えてください。'
+                  '「困ったときの情報」をホストに伝えてください。'
                 : 'Pusherに接続できませんでした。ネットワークや' +
                   'プロキシ、広告ブロックがWebSocketを止めていないか' +
                   '確認して、もう一度参加してください。繰り返す' +
-                  '場合は、下の「診断表示」を開いて、その内容をホストに伝えてください。';
+                  '場合は、下の「困ったときの情報」を開いて、その内容をホストに伝えてください。';
             setConnectStatus('未接続');
             closePusherClient();
             resetJoinCodeEntry();
@@ -1243,7 +1224,7 @@
           showPusherDiagnostic(
             '参加申し込み送信=' + pusherSendCount + '回 / ' +
             'ホスト応答=' + (acknowledged ? 'あり' : '待ち') +
-            ' / 受信信号=' + signalReceivedCount + '件' +
+            ' / 受け取った信号=' + signalReceivedCount + '件' +
             ' / 復号失敗=' + signalDecryptErrorCount + '件' +
             ' / 対象外=' + signalFilteredCount + '件');
         },
@@ -1253,7 +1234,7 @@
             if (!acknowledged) {
               showPusherDiagnostic(
                 '参加申し込み送信=' + pusherSendCount + '回 / ' +
-                'ホスト応答=待ち / 受信信号=' + signalReceivedCount +
+                'ホスト応答=待ち / 受け取った信号=' + signalReceivedCount +
                 '件 / 復号失敗=' + signalDecryptErrorCount + '件' +
                 ' / 対象外=' + signalFilteredCount + '件');
             }
@@ -1267,7 +1248,7 @@
             showPusherDiagnostic(
               '参加申し込み送信=' + pusherSendCount + '回 / ' +
               'ホスト応答=' + (acknowledged ? 'あり' : '待ち') +
-              ' / 受信信号=' + signalReceivedCount + '件' +
+              ' / 受け取った信号=' + signalReceivedCount + '件' +
               '（最終=' + lastSignalKind + '）' +
               ' / 復号失敗=' + signalDecryptErrorCount + '件' +
               ' / 対象外=' + signalFilteredCount + '件' +
@@ -1280,7 +1261,7 @@
           }
           if (payload.kind === 'join-rejected') {
             pusherJoinStatus.textContent =
-              JOIN_REJECT_TEXT[payload.reason] || '参加できませんでした。';
+              window.MPShapes.JOIN_REJECT_TEXT[payload.reason] || '参加できませんでした。';
             setConnectStatus('未接続');
             closePusherClient();
             resetJoinCodeEntry();
@@ -1308,10 +1289,10 @@
               renderNameGate();
             }
             stopPusherWaiting();
-            setConnectStatus('接続中…（Pusher方式）');
+            setConnectStatus('接続中…（参加コード）');
             showPusherDiagnostic(
               'ホスト応答=あり（受付確認） / 申し込み送信=' +
-              pusherSendCount + '回 / 受信信号=' +
+              pusherSendCount + '回 / 受け取った信号=' +
               signalReceivedCount + '件');
             try {
               // The host's name-entry mode rides with the
@@ -1379,10 +1360,10 @@
               // again, instead of dropping it silently.
               pusherJoinStatus.textContent =
                 'ホストの応答を受け取りましたが、接続情報を読み取れませんでした。' +
-                '応答の再送を待っています。進まない場合は、下の診断表示を' +
+                '応答の再送を待っています。進まない場合は、下の「困ったときの情報」を' +
                 'ホストに伝えてください。';
               showPusherDiagnostic(
-                'ホスト応答=受信したが復号失敗 / 受信信号=' +
+                'ホスト応答=受信したが復号失敗 / 受け取った信号=' +
                 signalReceivedCount + '件 / 復号失敗=' +
                 signalDecryptErrorCount + '件');
             }
@@ -1411,7 +1392,6 @@
         // The name is confirmed after the host acknowledges, so
         // an unconfirmed default is never sent as if it were settled.
         name: nameConfirmed ? identity.name : '',
-        color: identity.color,
         // Identity claim for unique-color assignment. The host
         // reserves the color before acknowledging, so the name gate
         // shows the assigned color and matching default name. A
@@ -1431,7 +1411,7 @@
         showPusherDiagnostic(
           '参加申し込み送信=' + pusherSendCount + '回 / ' +
           'ホスト応答=' + (acknowledged ? 'あり' : '待ち') +
-          ' / 受信信号=' + signalReceivedCount + '件' +
+          ' / 受け取った信号=' + signalReceivedCount + '件' +
           (lastSignalKind ? '（最終=' + lastSignalKind + '）' : '') +
           ' / 復号失敗=' + signalDecryptErrorCount + '件' +
           ' / 対象外=' + signalFilteredCount + '件');
@@ -1588,37 +1568,27 @@
     input.addEventListener('focus', () => { input.select(); });
   });
 
-  makeAnswerButton.addEventListener('click', makeManualOfferCode);
-  const acceptAnswerButton =
-    document.getElementById('accept-answer-button');
-  if (acceptAnswerButton) {
-    acceptAnswerButton.addEventListener('click', joinWithInviteCode);
+  makeRequestButton.addEventListener('click', makeManualOfferCode);
+  const acceptApprovalButton =
+    document.getElementById('accept-approval-button');
+  if (acceptApprovalButton) {
+    acceptApprovalButton.addEventListener('click', joinWithApprovalCode);
   }
-  copyAnswerButton.addEventListener('click', async () => {
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(answerCodeOutput.value);
-      ok = true;
-    } catch (e) {
-      answerCodeOutput.focus();
-      answerCodeOutput.select();
-      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
-    }
-    // Button label carries the result too, like the host side.
-    window.MPIcons.setButton(copyAnswerButton, ok ? 'check' : 'copy',
-      ok ? 'コピーしました' : 'コピーできませんでした');
-    clearTimeout(copyAnswerButton._copyFlashTimer);
-    copyAnswerButton._copyFlashTimer = setTimeout(() => {
-      window.MPIcons.setButton(copyAnswerButton, 'copy',
-        '招待コードをコピー');
-    }, window.MPShapes.copyAutoCloseMs(ok, true) || 5000);
+  copyRequestButton.addEventListener('click', async () => {
+    const ok = await window.MPShapes.copyText(
+      requestCodeOutput.value, () => {
+        requestCodeOutput.focus();
+        requestCodeOutput.select();
+      });
+    window.MPShapes.flashCopyResult(copyRequestButton, ok,
+      '接続申込コードをコピー', window.MPIcons.setButton);
     showCopyToast(ok
-      ? '返信コードをコピーしました。ホストへ送り返してください。'
-      : 'コピーできませんでした。選択した返信コードを' +
-        'Ctrl+Cでコピーして、ホストへ送り返してください。');
+      ? '接続申込コードをコピーしました。ホストへ送ってください。'
+      : 'コピーできませんでした。選択した接続申込コードを' +
+        'Ctrl+Cでコピーして、ホストへ送ってください。');
     if (!ok) {
-      answerCodeOutput.focus();
-      answerCodeOutput.select();
+      requestCodeOutput.focus();
+      requestCodeOutput.select();
     }
   });
   function updateLeaveButton() {
@@ -1686,9 +1656,9 @@
     joinAcceptance = { open: false, code: null, expiresAt: null };
     joinCodeInputs.forEach((input) => { input.value = ''; });
     showJoinCodeHint('');
-    if (answerCodeOutput) answerCodeOutput.value = '';
-    if (inviteCodeInput) inviteCodeInput.value = '';
-    if (copyAnswerButton) copyAnswerButton.disabled = true;
+    if (requestCodeOutput) requestCodeOutput.value = '';
+    if (approvalCodeInput) approvalCodeInput.value = '';
+    if (copyRequestButton) copyRequestButton.disabled = true;
     if (dataChannel) {
       try { dataChannel.close(); } catch (e) { /* already closed */ }
     }
@@ -1971,31 +1941,26 @@
     const hostPageId = effectiveHostPageId();
     if (hostPageId && hostPageId === viewingPageId) {
       viewerChips.appendChild(
-        viewerChip('host', 'ホスト表示中', '#ffb59d', false));
+        viewerChip('host', 'ホストが表示中', '#ffb59d', false));
     } else if (hostPageId) {
       viewerChips.appendChild(
         viewerChip('host', 'ホストは別タブ', '#ffb59d', true));
     } else if (sharing && hostDisplayStatus === 'unshared') {
       // The host moved inside the tab to a page that was never
       // explicitly shared. That page is not sent to participants;
-      // say so instead of leaving the last page marked ホスト表示中.
+      // say so instead of leaving the last page marked ホストが表示中.
       viewerChips.appendChild(viewerChip(
         'host', 'ホストは別ページ（未共有）', '#ffb59d', true));
     } else if (sharing) {
       // No shared tab is active in a focused, non-minimized window:
       // the host is looking elsewhere (another tab/app, or every
       // shared window is minimized). Say so instead of leaving the
-      // last tab marked ホスト表示中.
+      // last tab marked ホストが表示中.
       viewerChips.appendChild(viewerChip(
         'host', 'ホストは共有タブを表示していません', '#ffb59d', true));
     }
-    const here = [];
-    const elsewhere = [];
-    for (const entry of viewingState || []) {
-      if (entry.ownerId === identity.ownerId) continue;
-      if (entry.pageId === viewingPageId) here.push(entry);
-      else elsewhere.push(entry);
-    }
+    const { here, elsewhere } = window.MPShapes.viewerGroups(
+      viewingState, viewingPageId, identity.ownerId);
     for (const entry of here) {
       viewerChips.appendChild(
         viewerChip(entry.ownerId, entry.name, entry.color, false));
@@ -2035,7 +2000,7 @@
     // page list, SPA route) keeps its annotations and still image,
     // but new annotations wait until the host returns to it.
     return !!(sharing && sessionStatus === 'active' && hasTransport() &&
-      page && page.commentsEnabled && !page.tabClosed &&
+      page && page.annotationsEnabled && !page.tabClosed &&
       !page.shareStopped && !page.navigatedAway &&
       page.isTabCurrent !== false);
   }
@@ -2085,7 +2050,7 @@
       }
       // Self-heal the display judgement: if a state broadcast was
       // missed, this corrects a stale ホストは共有タブを表示して
-      // いません (or a stale ホスト表示中) within seconds.
+      // いません (or a stale ホストが表示中) within seconds.
       if (sharing && typeof msg.hostDisplayStatus === 'string' &&
           (msg.hostDisplayStatus !== hostDisplayStatus ||
            (msg.currentPageId || null) !== currentPageId)) {
@@ -2278,11 +2243,6 @@
         if (obj.ownerId === msg.ownerId) obj.ownerName = msg.name;
       }
       draw();
-    } else if (msg.type === 'object-rects') {
-      // Deliberately not applied on their own: positions move only
-      // with the screenshot they were captured with (see above).
-      // Applying them while capture is paused moved annotations
-      // over a stale image (real device 2026-12-23).
     } else if (msg.type === 'clear-objects') {
       if (typeof msg.generation === 'number') {
         objectGeneration = msg.generation;
@@ -2298,25 +2258,25 @@
       if (editingStickyId != null) closeStickyEditor(false);
       updateSelectionUi();
       draw();
-    } else if (msg.type === 'laser') {
+    } else if (msg.type === 'pointer') {
       if (!msg.ownerId || msg.ownerId === identity.ownerId) return;
       const now = Date.now();
-      let trail = remoteLaserTrails.find(
+      let trail = remotePointerTrails.find(
         (t) => t.ownerId === msg.ownerId && t.pageId === msg.pageId);
       if (!trail) {
         trail = {
           ownerId: msg.ownerId, pageId: msg.pageId,
           color: msg.color, points: [],
         };
-        remoteLaserTrails.push(trail);
+        remotePointerTrails.push(trail);
       }
       trail.color = msg.color || trail.color;
       // Arrival time, not the sender's clock, drives fading here
       // (same rule as the host overlay; spacing inside the batch
       // is preserved so the trail ages like the sender's own).
       trail.points.push(
-        ...window.MPShapes.normalizeLaserPoints(msg.points, now));
-      if (rafId == null) rafId = requestAnimationFrame(animateLaser);
+        ...window.MPShapes.normalizePointerPoints(msg.points, now));
+      if (rafId == null) rafId = requestAnimationFrame(animatePointer);
       draw();
     }
   }
@@ -2345,7 +2305,7 @@
     drag = null;
     selectedId = null;
     inspectedOtherId = null;
-    laserPoints = [];
+    pointerPoints = [];
     viewingPageId = pageId;
     const viewState = pageViewStates.get(pageId);
     zoom = clampZoom(viewState ? viewState.zoom : MIN_ZOOM);
@@ -2358,7 +2318,7 @@
     scheduleViewingSend(true);
   }
 
-  // The only page that may carry the ホスト表示中 mark. Stopping one
+  // The only page that may carry the ホストが表示中 mark. Stopping one
   // tab, stopping all tabs, the meeting ending, or this participant
   // leaving all clear it, even if a stale state still names a page.
   function effectiveHostPageId() {
@@ -2417,7 +2377,7 @@
           ? 'ホストと同じページを表示して追従しています'
           : 'ホストと同じページを表示しています。' +
             'ホストが別の共有ページへ移ると追従できます')
-        : 'ホストが表示しているタブに追従します')
+        : 'ホストが表示しているページに追従します')
       : (sharing
         ? (hostDisplayStatus === 'unshared'
           ? (followMode
@@ -2437,12 +2397,12 @@
       button.dataset.pageId = page.pageId;
       button.className = 'page-tab';
       button.title = page.title + '\n' + page.url +
-        '\nクリックでこのタブを表示します';
+        '\nクリックでこのページを表示します';
       button.setAttribute('role', 'tab');
       button.setAttribute('aria-selected', String(isViewing));
       button.classList.toggle('viewing', isViewing);
       button.classList.toggle('host-current', isHostCurrent);
-      button.classList.toggle('comments-disabled', !page.commentsEnabled);
+      button.classList.toggle('annotations-disabled', !page.annotationsEnabled);
       button.classList.toggle('tab-closed', !!page.tabClosed);
       button.classList.toggle('share-stopped', !!page.shareStopped);
       button.classList.toggle('navigated-away', !!page.navigatedAway);
@@ -2462,7 +2422,7 @@
       if (isHostCurrent) {
         const label = document.createElement('span');
         label.className = 'tab-host-label';
-        label.textContent = 'ホスト表示中';
+        label.textContent = 'ホストが表示中';
         button.appendChild(label);
       }
       if (page.objectCount) {
@@ -2471,10 +2431,10 @@
         badge.textContent = '注釈' + page.objectCount;
         button.appendChild(badge);
       }
-      if (!page.commentsEnabled) {
+      if (!page.annotationsEnabled) {
         const badge = document.createElement('span');
         badge.className = 'tab-badge';
-        badge.textContent = 'コメント不可';
+        badge.textContent = '注釈受付停止';
         button.appendChild(badge);
       }
       if (page.tabClosed) {
@@ -2486,13 +2446,13 @@
       if (page.shareStopped && !page.tabClosed) {
         const badge = document.createElement('span');
         badge.className = 'tab-badge';
-        badge.textContent = '共有停止';
+        badge.textContent = '共有停止済み';
         button.appendChild(badge);
       }
       if (page.navigatedAway && !page.tabClosed && !page.shareStopped) {
         const badge = document.createElement('span');
         badge.className = 'tab-badge';
-        badge.textContent = 'ホスト移動済み';
+        badge.textContent = 'ホストは別ページ';
         button.appendChild(badge);
       }
       // Several app pages inside one browser tab (Loop's page list)
@@ -2510,13 +2470,13 @@
         marks.push('同じタブ' + (page.tabGroupIndex || '') +
           'のページ' + (page.tabPageIndex || '') + '/' + page.tabPageCount);
       }
-      if (isHostCurrent) marks.push('ホスト表示中');
+      if (isHostCurrent) marks.push('ホストが表示中');
       if (isViewing) marks.push('表示中');
-      if (!page.commentsEnabled) marks.push('コメント不可');
+      if (!page.annotationsEnabled) marks.push('注釈受付停止');
       if (page.tabClosed) marks.push('閉じたタブ');
-      if (page.shareStopped && !page.tabClosed) marks.push('共有停止');
+      if (page.shareStopped && !page.tabClosed) marks.push('共有停止済み');
       if (page.navigatedAway && !page.tabClosed && !page.shareStopped) {
-        marks.push('ホストは別のページへ移動済み');
+        marks.push('ホストは別ページ');
       }
       button.title = page.title + '\n' + page.url +
         (marks.length ? '\n' + marks.join('・') : '');
@@ -2536,8 +2496,8 @@
   function updateStatus() {
     const page = viewingPage();
     const annotate = canAnnotate();
-    commentsBanner.hidden = !(page &&
-      (!page.commentsEnabled || page.tabClosed || page.shareStopped ||
+    annotationsBanner.hidden = !(page &&
+      (!page.annotationsEnabled || page.tabClosed || page.shareStopped ||
         page.navigatedAway));
     if (page && page.navigatedAway && !page.tabClosed &&
         !page.shareStopped && sessionStatus === 'active') {
@@ -2546,22 +2506,22 @@
       // when the host display status says so. And only promise
       // an automatic switch while following: a pinned page
       // stays put until the follow button is pressed.
-      commentsBanner.textContent =
+      annotationsBanner.textContent =
         hostDisplayStatus === 'unshared'
           ? 'ホストは未共有のページへ移動しました' +
-            '（このページは注釈不可・保存可。ホストが新しい' +
+            '（このページには注釈できません。保存はできます。ホストが新しい' +
             'ページを共有すると、' +
             (followMode ? 'そちらが表示されます'
               : '追従ボタンでそちらへ切り替えられます') + '）'
           : 'ホストは別ページへ移動しました' +
-            '（このページは注釈不可・保存可）';
+            '（このページには注釈できません。保存はできます）';
     } else if (page && page.shareStopped && !page.tabClosed &&
         sessionStatus === 'active') {
-      commentsBanner.textContent = '共有停止（注釈不可・保存可）';
+      annotationsBanner.textContent = '共有が停止しています。このページには注釈できません。保存はできます';
     } else if (page && page.tabClosed) {
-      commentsBanner.textContent = '閉じたタブ（注釈不可・保存可）';
+      annotationsBanner.textContent = '閉じたタブです。このページには注釈できません。保存はできます';
     } else {
-      commentsBanner.textContent = 'コメント不可';
+      annotationsBanner.textContent = 'このページは注釈を受け付けていません';
     }
     agentRequestButton.disabled = !annotate;
     agentRequestButton.title = annotate
@@ -2583,20 +2543,20 @@
     }
     if (!annotate) updateDeleteButton();
     if (sessionStatus === 'ended') {
-      statusText.textContent = '終了（保存可）';
+      statusText.textContent = '終了（保存できます）';
     } else if (sessionStatus === 'disconnected') {
       statusText.textContent = '切断（再接続待ち）';
     } else if (sessionStatus === 'lost') {
       statusText.textContent = '切断（終了扱い）';
     } else if (sessionStatus === 'left') {
-      statusText.textContent = '退出済み（保存可）';
+      statusText.textContent = '退出済み（保存できます）';
     } else if (!sharing) {
-      statusText.textContent = pages.size ? '終了（保存可）' : '共有待ち';
+      statusText.textContent = pages.size ? '終了（保存できます）' : '共有待ち';
     } else if (page) {
       statusText.textContent = '● 共有中' +
         (followMode
           ? (effectiveHostPageId() ? '（追従中）' : '（追従待機）')
-          : '（固定）') +
+          : '（このページに固定）') +
         (!effectiveHostPageId() ? '（最後の画面）' : '');
       statusText.title = page.title;
     } else {
@@ -2611,35 +2571,13 @@
   function renderCaptureDiagnostic(stats) {
     const el = document.getElementById('capture-diagnostic');
     if (!el || !stats) return;
-    const notPresenting = {
-      'window-unfocused': 'ホストのウィンドウにフォーカスが無いため停止中',
-      'window-minimized': 'ホストのウィンドウが最小化されているため停止中',
-      'tab-not-active': 'ホストが別のタブを表示しているため停止中',
-      'unshared-page': 'ホストが共有していないページを表示しているため停止中',
-      'no-shared-tab': '共有タブが無いため停止中',
-    }[stats.notPresentingReason];
-    const reason = {
-      'not-presenting': notPresenting ||
-        'ホストが共有タブを表示していないため停止中',
-      split: '分割表示のため停止中',
-      mismatch: 'スクロール直後のずれで一時停止中',
-      'snapshot-timeout': '注釈の取得待ちで一時停止中',
-      error: '取り込みエラーで一時停止中',
-    }[stats.pausedReason] || '取り込み中';
-    el.textContent = '画面の取り込み: ' + reason +
-      '／送信 ' + (stats.sent || 0) + '回' +
-      '／受信 ' + receivedFrames + '回' +
-      '／最終受信 ' + (lastFrameAt
-        ? new Date(lastFrameAt).toLocaleTimeString('ja-JP') : 'まだ') +
-      '／見送り ' + ((stats.droppedMismatch || 0) +
-        (stats.droppedSnapshotTimeout || 0)) + '回' +
-      '／修復して送信 ' + (stats.repairedMismatch || 0) + '回' +
-      '／連続見送り ' + (stats.consecutiveDrops || 0) + '回' +
-      '／直近のずれ率 ' +
-        Math.round((stats.lastMismatchRatio || 0) * 100) + '%' +
-      '／最終送信 ' + (stats.lastSentAt
-        ? new Date(stats.lastSentAt).toLocaleTimeString('ja-JP')
-        : 'まだ');
+    el.textContent = window.MPShapes.captureDiagnosticText(stats, {
+      hostPrefix: true,
+      extra: '／受け取った回数 ' + receivedFrames + '回' +
+        '／最後に受け取った時刻 ' + (lastFrameAt
+          ? new Date(lastFrameAt).toLocaleTimeString('ja-JP')
+          : 'まだ'),
+    });
   }
 
   function applyState(state, options) {
@@ -2782,15 +2720,7 @@
     // Accumulate the recent notices and show them together.
     for (const ev of fresh) {
       if (ev.ownerId === identity.ownerId) continue;
-      const text = {
-        joined: 'が参加しました',
-        rejoined: 'が再参加しました',
-        left: 'が退席しました',
-        disconnected:
-          'との接続が切れました（ブラウザを閉じたか、' +
-          'ネットワーク切断の可能性があります）',
-        'meeting-ended': 'は会議終了に伴い切断されました',
-      }[ev.kind];
+      const text = window.MPShapes.presenceText(ev.kind, true);
       if (text) presenceNoticeTexts.push(ev.name + text);
     }
     if (!presenceNoticeTexts.length) return;
@@ -2813,9 +2743,8 @@
       dot.className = 'roster-color-dot';
       dot.style.background = person.color || '#757575';
       dot.title = 'この参加者の色';
-      const status = person.status === 'left' ? '（退席）'
-        : person.status === 'disconnected' ? '（切断）'
-        : person.status === 'meeting-ended' ? '（会議終了で切断）' : '';
+      const status =
+        window.MPShapes.rosterStatusLabel(person.status, true);
       rosterList.append(dot, document.createTextNode(
         person.name + status +
         (person.ownerId === identity.ownerId ? '（あなた）' : '')));
@@ -2878,29 +2807,29 @@
       });
     }
     const now = Date.now();
-    laserPoints = laserPoints.filter((p) => now - p.t <= LASER_FADE_MS);
-    const pxPoints = laserPoints.map((p) => ({ x: p.x * w, y: p.y * h, t: p.t }));
-    window.MPShapes.drawLaser(ctx, pxPoints, identity.color, now, LASER_FADE_MS);
-    remoteLaserTrails = remoteLaserTrails.filter((trail) => {
-      trail.points = trail.points.filter((p) => now - p.t <= LASER_FADE_MS);
+    pointerPoints = pointerPoints.filter((p) => now - p.t <= POINTER_FADE_MS);
+    const pxPoints = pointerPoints.map((p) => ({ x: p.x * w, y: p.y * h, t: p.t }));
+    window.MPShapes.drawPointer(ctx, pxPoints, identity.color, now, POINTER_FADE_MS);
+    remotePointerTrails = remotePointerTrails.filter((trail) => {
+      trail.points = trail.points.filter((p) => now - p.t <= POINTER_FADE_MS);
       return trail.points.length > 0;
     });
-    for (const trail of remoteLaserTrails) {
+    for (const trail of remotePointerTrails) {
       if (trail.pageId !== viewingPageId) continue;
       const remotePx = trail.points.map(
         (p) => ({ x: p.x * w, y: p.y * h, t: p.t }));
-      window.MPShapes.drawLaser(ctx, remotePx, trail.color, now, LASER_FADE_MS);
+      window.MPShapes.drawPointer(ctx, remotePx, trail.color, now, POINTER_FADE_MS);
     }
   }
 
-  function animateLaser() {
+  function animatePointer() {
     draw();
     const now = Date.now();
-    const alive = laserPoints.some((p) => now - p.t <= LASER_FADE_MS) ||
-      remoteLaserTrails.some((trail) =>
-        trail.points.some((p) => now - p.t <= LASER_FADE_MS));
+    const alive = pointerPoints.some((p) => now - p.t <= POINTER_FADE_MS) ||
+      remotePointerTrails.some((trail) =>
+        trail.points.some((p) => now - p.t <= POINTER_FADE_MS));
     if (alive) {
-      rafId = requestAnimationFrame(animateLaser);
+      rafId = requestAnimationFrame(animatePointer);
     } else {
       rafId = null;
       draw();
@@ -3352,8 +3281,8 @@
   const activePointers = new Map(); // pointerId -> {x, y}
   let pinch = null; // {distance, zoom}
   let spaceDown = false;
-  let laserBatch = [];
-  let laserSendTimer = null;
+  let pointerBatch = [];
+  let pointerSendTimer = null;
   let dragSendTimer = null;
   let dragLastSentAt = 0;
 
@@ -3458,17 +3387,17 @@
     return hit.ownerId === identity.ownerId ? 'move' : 'not-allowed';
   }
 
-  function flushLaser() {
-    if (laserBatch.length === 0) return;
+  function flushPointer() {
+    if (pointerBatch.length === 0) return;
     send({
-      type: 'laser',
+      type: 'pointer',
       pageId: viewingPageId,
       ownerId: identity.ownerId,
       ownerName: identity.name,
       color: identity.color,
-      points: laserBatch,
+      points: pointerBatch,
     });
-    laserBatch = [];
+    pointerBatch = [];
   }
 
   canvas.addEventListener('contextmenu', (e) => {
@@ -3512,7 +3441,7 @@
     if (activePointers.size === 2) {
       // Second finger: abandon any annotation drag and pinch-zoom.
       if (drag && drag.kind === 'create') objects.delete(drag.id);
-      if (drag && drag.kind === 'laser') flushLaser();
+      if (drag && drag.kind === 'pointer') flushPointer();
       const [a, b] = Array.from(activePointers.values());
       pinch = {
         distance: Math.hypot(a.x - b.x, a.y - b.y),
@@ -3551,13 +3480,13 @@
       return;
     }
     const pos = relPos(e);
-    if (tool === 'laser') {
-      drag = { kind: 'laser' };
+    if (tool === 'pointer') {
+      drag = { kind: 'pointer' };
       const point = { x: pos.x, y: pos.y, t: Date.now() };
-      laserPoints.push(point);
-      laserBatch.push(point);
-      flushLaser();
-      if (rafId == null) rafId = requestAnimationFrame(animateLaser);
+      pointerPoints.push(point);
+      pointerBatch.push(point);
+      flushPointer();
+      if (rafId == null) rafId = requestAnimationFrame(animatePointer);
     } else if (tool === 'select') {
       const selected = selectedId && objects.get(selectedId);
       const handle = selected && selected.ownerId === identity.ownerId
@@ -3661,17 +3590,17 @@
       return;
     }
     const pos = relPos(e);
-    if (drag.kind === 'laser') {
+    if (drag.kind === 'pointer') {
       const point = { x: pos.x, y: pos.y, t: Date.now() };
-      laserPoints.push(point);
-      laserBatch.push(point);
-      if (laserSendTimer == null) {
-        laserSendTimer = setTimeout(() => {
-          laserSendTimer = null;
-          flushLaser();
+      pointerPoints.push(point);
+      pointerBatch.push(point);
+      if (pointerSendTimer == null) {
+        pointerSendTimer = setTimeout(() => {
+          pointerSendTimer = null;
+          flushPointer();
         }, 50);
       }
-      if (rafId == null) rafId = requestAnimationFrame(animateLaser);
+      if (rafId == null) rafId = requestAnimationFrame(animatePointer);
       draw();
     } else if (drag.kind === 'create') {
       const obj = objects.get(drag.id);
@@ -3825,8 +3754,8 @@
     }
     if (endPointer(e)) return;
     if (!drag) return;
-    if (drag.kind === 'laser') {
-      flushLaser();
+    if (drag.kind === 'pointer') {
+      flushPointer();
     } else if (drag.kind === 'create') {
       const obj = objects.get(drag.id);
       const endPos = relPos(e);
@@ -3907,8 +3836,8 @@
       '対象ページ: ' + (page ? page.title : '（未共有）'),
       '対象URL: ' + (page ? page.url : ''),
       'ページID: ' + (page ? page.pageId : ''),
-      '成果物はこの対象ページに貼ってください。' +
-        '依頼の間にホストが別のタブへ切り替えても、元のページに貼られます。',
+      '注釈は対象ページに置いてください。' +
+        '依頼の間にホストが別のタブへ切り替えても、元のページに置かれます。',
       '依頼: ',
     ].join('\n');
   }
@@ -3922,35 +3851,12 @@
     copyToastTimer = setTimeout(() => { copyToast.hidden = true; }, 4000);
   }
 
-  async function copyText(text) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        return;
-      }
-      throw new Error('clipboard unavailable');
-    } catch (e) { /* fall through to the textarea copy below */ }
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      if (!document.execCommand('copy')) throw new Error('copy failed');
-    } finally {
-      ta.remove();
-    }
-  }
-
   agentRequestButton.addEventListener('click', async () => {
     const text = buildAgentRequestText();
-    try {
-      await copyText(text);
-      showCopyToast('コピーしました。エージェントとのチャットに貼り付けて、「依頼: 」の後に依頼文を書いてください。');
-    } catch (e) {
-      showCopyToast('コピーできませんでした。ブラウザのクリップボード許可を確認してください。');
-    }
+    const ok = await window.MPShapes.copyText(text);
+    showCopyToast(ok
+      ? 'コピーしました。エージェントとのチャットに貼り付けて、「依頼: 」の後に依頼文を書いてください。'
+      : 'コピーできませんでした。ブラウザのクリップボード許可を確認してください。');
   });
 
   // Exposed for automated checks.
@@ -3966,8 +3872,8 @@
       sessionBannerHidden: sessionBanner.hidden,
       sessionBannerTitle: sessionBannerTitle.textContent,
       sessionBannerDetail: sessionBannerDetail.textContent,
-      commentsBannerHidden: commentsBanner.hidden,
-      commentsBannerText: commentsBanner.textContent,
+      annotationsBannerHidden: annotationsBanner.hidden,
+      annotationsBannerText: annotationsBanner.textContent,
       statusText: statusText.textContent,
       followMode,
       currentPageId,
@@ -3977,7 +3883,7 @@
       pages: Array.from(pages.values()),
       objects: Array.from(objects.values()),
       objectGeneration,
-      remoteLaserTrails: remoteLaserTrails.map((trail) => ({
+      remotePointerTrails: remotePointerTrails.map((trail) => ({
         ownerId: trail.ownerId, pageId: trail.pageId,
         color: trail.color, points: trail.points.length,
       })),
@@ -4033,24 +3939,15 @@
       selectionStatus: selectionStatus.textContent,
       deleteDisabled: deleteButton.disabled,
       deleteTitle: deleteButton.title,
-      answerCode: answerCodeOutput.value,
+      requestCode: requestCodeOutput.value,
       rtcConnected: !!(dataChannel && dataChannel.readyState === 'open'),
     }),
-    joinWithInviteCode,
+    joinWithApprovalCode,
     joinWithPusherCode,
     setZoom,
   };
 
   // --- session export ---------------------------------------------------
-  function download(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }
-
   function timestamp() {
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
@@ -4085,27 +3982,13 @@
       }
     }
     return {
-      format: 'ghost-band-archive',
-      version: 1,
+      format: window.MPArchive.FORMAT,
+      version: window.MPArchive.VERSION,
       startedAt: sessionStartedAt,
       endedAt: Date.now(),
       pages: pageList,
-      annotations: Array.from(objects.values()).map((obj) => ({
-        id: obj.id, pageId: obj.pageId, ownerId: obj.ownerId,
-        ownerName: obj.ownerName, color: obj.color, type: obj.type,
-        x: obj.x, y: obj.y, w: obj.w, h: obj.h,
-        text: obj.text || '',
-        symbol: obj.symbol || null,
-        lineStyle: obj.lineStyle || null,
-        arrow: obj.arrow || null,
-        fx1: obj.fx1, fy1: obj.fy1, fx2: obj.fx2, fy2: obj.fy2,
-        groupId: obj.groupId || null,
-        createdAt: obj.createdAt || null,
-        resolved: !!obj.resolved,
-        resolvedBy: obj.resolvedBy || null,
-        resolvedAt: obj.resolvedAt || null,
-        carriedOver: !!obj.carriedOver,
-      })),
+      annotations: Array.from(objects.values())
+        .map((obj) => window.MPArchive.archiveAnnotation(obj)),
       participants: participants.map((person) => ({
         ownerId: person.ownerId, name: person.name,
         color: person.color, kind: person.kind || 'human',
@@ -4125,7 +4008,7 @@
       if (!win) {
         // Popup blocked: fall back to downloading the record HTML,
         // which prints to PDF the same way once opened.
-        download(new Blob([html], { type: 'text/html' }),
+        window.MPArchive.downloadBlob(new Blob([html], { type: 'text/html' }),
           window.MPArchive.archiveFilename(archive, 'html'));
       }
       setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -4134,7 +4017,7 @@
   document.getElementById('export-markdown-button')
     .addEventListener('click', () => {
       const archive = buildExportArchive();
-      download(
+      window.MPArchive.downloadBlob(
         new Blob([window.MPArchive.buildMarkdown(archive)],
           { type: 'text/markdown' }),
         window.MPArchive.archiveFilename(archive, 'md'));
@@ -4159,17 +4042,18 @@
       }, { label: bearers.has(obj.id), canvasW: w });
     }
     out.toBlob((blob) => {
-      if (blob) download(blob, 'ghost-band-' + timestamp() + '.png');
+      if (blob) window.MPArchive.downloadBlob(blob, 'ghost-band-' + timestamp() + '.png');
     }, 'image/png');
   });
 
   connect(true);
   layoutStage();
 
-  // Invite link: ?code=123456 fills the boxes and starts the join, so
-  // the participant only clicks the link. The code stays visible in
-  // the boxes, manual entry still works, and the name gate still
-  // appears before the host screen. The code lives 10 minutes, so a
+  // Invite link: ?meeting=...&code=123456 fills the boxes and
+  // starts the join, so the participant only clicks the link. A
+  // code alone in the URL does not auto-join (hand-typed entry is
+  // the route for a bare code). The name gate still appears
+  // before the shared screen. The code lives 10 minutes, so a
   // link left in chat history is useless after that.
   (function joinFromQueryCode() {
     let code = '';
@@ -4185,6 +4069,18 @@
       showJoinCodeHint(
         '招待リンクのコードが6桁ではありません。' +
         'ホストに新しい招待リンクをもらうか、コードを手で入力してください。');
+      return;
+    }
+    if (!inviteMeetingId) {
+      // Bare ?code= no longer auto-joins: fill the boxes and let
+      // the participant press 参加する (or retype), same as a
+      // hand-delivered code.
+      code.split('').forEach((digit, i) => {
+        if (joinCodeInputs[i]) joinCodeInputs[i].value = digit;
+      });
+      lastAutoJoinCode = code;
+      pusherJoinStatus.textContent =
+        '参加コードが入っています。「参加する」を押してください。';
       return;
     }
     fillJoinCodeBoxes(code);

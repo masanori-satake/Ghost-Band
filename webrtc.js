@@ -3,15 +3,15 @@
 //
 // There is no signaling server: the two sides exchange a connection code by
 // hand (e.g. pasted into a Teams chat) or through Pusher client events.
-// The full SDP is gzip-compressed and base64url-encoded with an "MP1."
+// The full SDP is gzip-compressed and base64url-encoded with a "GB1."
 // prefix. An earlier form minified the SDP to a few fields and rebuilt
 // it; the rebuilt text differed from Chrome's own SDP (session id,
 // extmap-allow-mixed, candidate order, end-of-candidates) and left
 // doubt about which difference mattered when a connection stalled
 // after ICE checks succeeded. The full SDP is still small (under
 // 1 KB before compression for a data-channel-only session), so there
-// is no reason to rebuild it. Legacy minified codes (v1/v2) are still
-// decoded for codes already handed out.
+// is no reason to rebuild it. Only the current form (GB1., v3) is
+// accepted; older handed-out codes must be reissued.
 // STUN/TURN are intentionally not used, so only host candidates appear;
 // this works on the same LAN and does not cross NAT. The participant
 // creates the offer: a public https page only gets mDNS (.local)
@@ -21,52 +21,8 @@
 (function () {
   'use strict';
 
-  const PREFIX = 'MP1.';
+  const PREFIX = 'GB1.';
   const CHUNK_SIZE = 12000; // chars per data-channel message
-
-  function expandDescription(data) {
-    const type = data.t === 'o' ? 'offer' : 'answer';
-    const lines = [
-      'v=0',
-      'o=- 0 0 IN IP4 127.0.0.1',
-      's=-',
-      't=0 0',
-      'a=group:BUNDLE 0',
-      'a=msid-semantic: WMS',
-      'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
-      'c=IN IP4 0.0.0.0',
-      'a=ice-ufrag:' + data.u,
-      'a=ice-pwd:' + data.p,
-      'a=ice-options:trickle',
-      'a=fingerprint:sha-256 ' + data.f,
-      // The offerer lets the answerer pick; the answerer must be active.
-      'a=setup:' + (type === 'offer' ? 'actpass' : 'active'),
-      'a=mid:0',
-      'a=sctp-port:5000',
-      'a=max-message-size:262144',
-    ];
-    (data.c || []).forEach((cand, i) => {
-      if (cand.length >= 8) {
-        // v2: [foundation, component, transport, priority, address,
-        //      port, type, extensions]
-        const [foundation, component, transport, priority,
-          address, port, candType, extensions] = cand;
-        lines.push(
-          'a=candidate:' + foundation + ' ' + component + ' ' +
-          transport + ' ' + priority + ' ' + address + ' ' + port +
-          ' typ ' + candType +
-          (extensions ? ' ' + extensions : ' generation 0'));
-      } else {
-        // v1 codes already handed out: [address, port, type]
-        const [address, port, candType] = cand;
-        lines.push(
-          'a=candidate:' + (i + 1) + ' 1 udp ' + (2113937151 - i) + ' ' +
-          address + ' ' + port + ' typ ' + candType + ' generation 0');
-      }
-    });
-    lines.push('a=end-of-candidates', '');
-    return { type, sdp: lines.join('\r\n') };
-  }
 
   // --- code encode/decode ---------------------------------------------------
   function bytesToBase64Url(bytes) {
@@ -97,7 +53,7 @@
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
-  async function encodeCode(desc, options) {
+  async function encodeCode(desc) {
     const sdp = desc.sdp || '';
     if (!/^a=candidate:/m.test(sdp)) {
       // A code with no candidates can never connect and only shows
@@ -111,7 +67,6 @@
     const data = {
       v: 3,
       t: desc.type === 'offer' ? 'o' : 'a',
-      n: options && options.nameEntryMode === 'blank' ? 'b' : 'd',
       sdp,
     };
     const json = JSON.stringify(data);
@@ -122,28 +77,19 @@
   async function decodeCode(code) {
     const text = String(code || '').trim().replace(/\s+/g, '');
     if (!text.startsWith(PREFIX)) {
-      throw new Error('接続コードの形式が違います（MP1. で始まるコードを貼ってください）');
+      throw new Error('接続コードの形式が違います（GB1. で始まるコードを貼ってください）');
     }
     const json = new TextDecoder().decode(
       await gunzip(base64UrlToBytes(text.slice(PREFIX.length))));
     const data = JSON.parse(json);
-    if (data.v === 3) {
-      if (!data.sdp || !/^a=fingerprint:/m.test(data.sdp)) {
-        throw new Error('接続コードの中身が不足しています');
-      }
-      const desc = {
-        type: data.t === 'o' ? 'offer' : 'answer',
-        sdp: data.sdp,
-      };
-      desc.nameEntryMode = data.n === 'b' ? 'blank' : 'default';
-      return desc;
-    }
-    if (!data.u || !data.p || !data.f) {
+    if (data.v !== 3 || (data.t !== 'o' && data.t !== 'a') ||
+        !data.sdp || !/^a=fingerprint:/m.test(data.sdp)) {
       throw new Error('接続コードの中身が不足しています');
     }
-    const desc = expandDescription(data);
-    desc.nameEntryMode = data.n === 'b' ? 'blank' : 'default';
-    return desc;
+    return {
+      type: data.t === 'o' ? 'offer' : 'answer',
+      sdp: data.sdp,
+    };
   }
 
   // Wait until ICE gathering finishes so the code carries all candidates
@@ -290,7 +236,5 @@
     createReceiver,
     candidateSummary,
     connectionDiagnostic,
-    // Exposed for automated checks.
-    _expand: expandDescription,
   };
 })();

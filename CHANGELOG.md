@@ -7,6 +7,63 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.25] - 2026-12-26
+
+### English
+
+- Dropped legacy-format compatibility while there are no users
+  yet: connection codes are `GB1.` (v3) only, the old
+  star/triangle annotation types, the old `viewport` message,
+  old join-request shapes, and bare `?code=` auto-join are gone.
+  Old save files with those shapes, and connection codes handed
+  out earlier, no longer open and must be reissued. Save-file
+  validation is stricter and shared in one place.
+- Shared duplicated logic: archive annotation conversion,
+  shared-tab list and two-step stop, copy with feedback,
+  join-reject wording, viewer grouping, presence/roster labels,
+  next-step stage, and the capture diagnostic line now live in
+  `shapes.js` / `archive.js` instead of per-page copies.
+- Settings and display duplication reduced: the
+  "エージェントの参加" (agent participation) setting moved
+  into the settings section of both the reception page and the
+  popup, name-entry wording is identical on both, and tab-list
+  headings and acceptance status wording now mean the same
+  thing on every surface. While agent participation is off,
+  the acceptance status says so.
+- Terminology sweep across UI, docs, and code, with a new
+  glossary (`docs/glossary.md`): reception page (not host
+  page), annotations (not comments), pointer (not laser,
+  including the wire type), connection request/approval codes
+  for the manual fallback, meeting save file, meeting memo,
+  and consistent status labels. Diagnostic labels were
+  rewritten in plain words.
+
+### 日本語
+
+- 利用者が付く前のこのタイミングで旧形式互換を切り捨てた:
+  接続コードは `GB1.`（v3）のみとし、旧い星・三角の注釈
+  形式、旧 `viewport` メッセージ、旧い参加申し込みの形、
+  `?code=` 単独リンクの自動参加を削除した。それらを含む
+  旧い保存ファイルと、既に渡した接続コードは開けなくなり、
+  再発行が必要。保存ファイルの検証は厳格化し一本化した。
+- 重複実装を共通化した: 保存ファイル用注釈変換、共有タブ
+  一覧と2回押し停止、コピーと結果表示、参加拒否文言、
+  見ている人の分類、入退室・参加者状態の文言、次の一手の
+  段階判定、画面取り込みの診断行を `shapes.js` /
+  `archive.js` に寄せた。
+- 設定・表示の重複を減らした: 「エージェントの参加」を
+  受付画面とポップアップの「設定」へ移し、名前入力方式の
+  文言を両面で統一し、タブ一覧の見出しと受付状態の意味を
+  揃えた。エージェントの参加がオフの間は受付状態にその旨を
+  添える。
+- 画面・資料・実装を通して用語を棚卸しし、用語表
+  （`docs/glossary.md`）を残した: 受付画面（ホストページ
+  ではない）、注釈（コメントではない）、ポインター
+  （レーザーではない。通信の型も含む）、手渡しの
+  接続申込コード／接続承認コード、会議の保存ファイル、
+  会議メモ、状態ラベルの統一。「困ったときの情報」の
+  項目名も平易な言葉に書き直した。
+
 ## [0.6.24] - 2026-12-26
 
 ### English

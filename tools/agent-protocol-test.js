@@ -1,4 +1,4 @@
-// Agent (signal-only) participation: protocol validation, target
+// Agent participation (no shared image): protocol validation, target
 // page picking, and an encrypted signaling round-trip between an
 // agent client and a host substitute over the mock transport.
 'use strict';
@@ -8,6 +8,7 @@ const path = require('node:path');
 
 global.window = globalThis;
 const Protocol = require('../agent-protocol.js');
+const MPShapes = require('../shapes.js');
 require('../ghost-band-config.js');
 require('../pusher-signaling.js');
 const Signaling = globalThis.MPPusherSignaling;
@@ -89,11 +90,11 @@ async function main() {
   await check('summarizePages drops internals', () => {
     const [page] = Protocol.summarizePages([{
       pageId: 'pg-a', title: 'A', url: 'https://example.com/a',
-      shared: true, commentsEnabled: true, isCurrent: false,
+      shared: true, annotationsEnabled: true, isCurrent: false,
       tabId: 123, lastScreenshot: 'data:...',
     }]);
     assert.deepEqual(Object.keys(page).sort(), [
-      'commentsEnabled', 'isCurrent', 'pageId', 'shared',
+      'annotationsEnabled', 'isCurrent', 'pageId', 'shared',
       'title', 'url',
     ]);
   });
@@ -136,7 +137,7 @@ async function main() {
             attemptId: payload.attemptId,
             identityAssignment: { color: '#e53935' },
             pages: [{ pageId: 'pg-1', title: 'T', url: 'u',
-              shared: true, commentsEnabled: true, isCurrent: true }],
+              shared: true, annotationsEnabled: true, isCurrent: true }],
           }, matchedCode);
         }
         if (payload.kind === 'agent-annotations') {
@@ -456,17 +457,21 @@ async function main() {
     () => {
       // No host-presence: code verified, but nobody listening.
       assert.match(Protocol.joinFailureText({ presenceCount: 0 }),
-        /生存信号が届いていません/);
+        /応答信号が届いていません/);
       assert.match(Protocol.joinFailureText({ presenceCount: 3 }),
-        /生存信号は届いています（3件）/);
+        /応答信号は届いています（3件）/);
       assert.match(Protocol.joinFailureText(
         { reason: 'meeting-ended' }), /会議が終了/);
       assert.match(Protocol.joinFailureText(
-        { reason: 'already-joined' }), /既に参加/);
+        { reason: 'already-joined' }), /既にこの会議に参加/);
       assert.match(Protocol.joinFailureText(
-        { reason: 'signaling-closed' }), /信号チャネル/);
+        { reason: 'signaling-closed' }), /接続用のチャネル/);
       assert.match(Protocol.joinFailureText(
         { reason: 'expired' }), /期限が切れ/);
+      // The agent copy of the reject wording must match the
+      // participant page original in shapes.js.
+      assert.deepEqual(Protocol.JOIN_REJECT_TEXT,
+        MPShapes.JOIN_REJECT_TEXT);
     });
 
   await check('lost ack leaves only unsettled for re-send', () => {

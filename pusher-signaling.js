@@ -35,7 +35,7 @@
   // Participant-facing: no internal service or file names. The host
   // page carries the detailed setup guidance for the host.
   const CONFIG_INCOMPLETE_MESSAGE =
-    'この参加ページでは、まだ参加できません。' +
+    'この参加者ページでは、まだ参加できません。' +
     'ホストから送られた招待リンクを開き直してください。' +
     'それでも同じ表示の場合は、ホストに伝えてください。';
 

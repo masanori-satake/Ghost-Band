@@ -343,7 +343,7 @@ async function waitFor(label, fn, timeoutMs) {
         .some(m => m.id === 'o-f1'));
 
     // 6. Ungreeted and post-leave senders cannot annotate, delete,
-    //    rename others, or laser.
+    //    rename others, or pointer.
     const beforeIds = (await bgAnns()).map(a => a.id).sort().join(',');
     await fakeOpen('F9');
     await fakeSend('F9', {
@@ -355,15 +355,15 @@ async function waitFor(label, fn, timeoutMs) {
       type: 'identity', ownerId: F2.ownerId, name: '乗っ取り',
     });
     await fakeSend('F9', {
-      type: 'laser', pageId: pageA, ownerId: 'p-fake-9',
+      type: 'pointer', pageId: pageA, ownerId: 'p-fake-9',
       points: [{ x: 0.5, y: 0.5, t: Date.now() }],
     });
     await sleep(500);
     check('ungreeted upsert/delete/rename have no effect',
       (await bgAnns()).map(a => a.id).sort().join(',') === beforeIds &&
       (await rosterOf(F2.ownerId)).name === '仮参加者2');
-    check('ungreeted laser is not relayed',
-      !(await pState(p1)).remoteLaserTrails
+    check('ungreeted pointer is not relayed',
+      !(await pState(p1)).remotePointerTrails
         .some(t => t.ownerId === 'p-fake-9'));
     await fakeJoin('F9', ident('p-fake-9', '仮参加者9'));
     await fakeSend('F9', { type: 'leave' });
@@ -445,28 +445,28 @@ async function waitFor(label, fn, timeoutMs) {
       (await pState(p1)).objects
         .some(o => o.id === 'o-f2' && o.ownerName === '改名2'));
 
-    // 9. Simultaneous lasers from two participants stay separate.
+    // 9. Simultaneous pointers from two participants stay separate.
     await Promise.all([
       fakeSend('F1', {
-        type: 'laser', pageId: pageA, ownerId: F1.ownerId,
+        type: 'pointer', pageId: pageA, ownerId: F1.ownerId,
         points: [{ x: 0.2, y: 0.2, t: Date.now() },
           { x: 0.25, y: 0.25, t: Date.now() }],
       }),
       fakeSend('F2', {
-        type: 'laser', pageId: pageA, ownerId: F2.ownerId,
+        type: 'pointer', pageId: pageA, ownerId: F2.ownerId,
         points: [{ x: 0.7, y: 0.7, t: Date.now() },
           { x: 0.75, y: 0.75, t: Date.now() }],
       }),
     ]);
-    await waitFor('both laser trails on p1', async () => {
-      const trails = (await pState(p1)).remoteLaserTrails;
+    await waitFor('both pointer trails on p1', async () => {
+      const trails = (await pState(p1)).remotePointerTrails;
       return trails.some(t => t.ownerId === F1.ownerId) &&
         trails.some(t => t.ownerId === F2.ownerId);
     });
-    const trails = (await pState(p1)).remoteLaserTrails;
+    const trails = (await pState(p1)).remotePointerTrails;
     const t1 = trails.find(t => t.ownerId === F1.ownerId);
     const t2 = trails.find(t => t.ownerId === F2.ownerId);
-    check('simultaneous lasers: separate trails, assigned colors',
+    check('simultaneous pointers: separate trails, assigned colors',
       !!t1 && !!t2 && t1.color !== t2.color &&
       t1.color === (await rosterOf(F1.ownerId)).color &&
       t2.color === (await rosterOf(F2.ownerId)).color,
@@ -548,32 +548,32 @@ async function waitFor(label, fn, timeoutMs) {
       (await rosterOf('p-real-1')).color ===
         realRoster.find(p => p.ownerId === 'p-real-1').color);
 
-    // 14. Comments switched off racing annotation: new upserts are
+    // 14. Annotation acceptance switched off racing annotation: new upserts are
     //     rejected, deleting your own still works, re-enabling
     //     accepts again.
-    await bg({ type: 'set-comments', pageId: pageA, enabled: false });
+    await bg({ type: 'toggle-annotations', pageId: pageA });
     await fakeClear('F2');
     await fakeSend('F2', {
       type: 'object-upsert',
-      object: await makeObj('o-nocomment', F2, 0.1, 0.85),
+      object: await makeObj('o-noannotation', F2, 0.1, 0.85),
     });
     await sleep(500);
-    check('upsert while comments off is rejected',
-      !(await bgAnns()).some(a => a.id === 'o-nocomment') &&
+    check('upsert while annotation acceptance is off is rejected',
+      !(await bgAnns()).some(a => a.id === 'o-noannotation') &&
       (await fakeMsgs('F2', 'object-rejected'))
-        .some(m => m.id === 'o-nocomment'));
+        .some(m => m.id === 'o-noannotation'));
     await fakeSend('F2', { type: 'object-delete', id: 'o-f2' });
-    await waitFor('own delete while comments off', async () =>
+    await waitFor('own delete while annotation acceptance is off', async () =>
       !(await bgAnns()).some(a => a.id === 'o-f2'));
-    check('own delete still works while comments off', true);
-    await bg({ type: 'set-comments', pageId: pageA, enabled: true });
+    check('own delete still works while annotation acceptance is off', true);
+    await bg({ type: 'toggle-annotations', pageId: pageA });
     await fakeSend('F2', {
       type: 'object-upsert',
       object: await makeObj('o-f2', F2, 0.35, 0.6),
     });
-    await waitFor('upsert after comments back on', async () =>
+    await waitFor('upsert after annotation acceptance back on', async () =>
       (await bgAnns()).some(a => a.id === 'o-f2'));
-    check('annotation resumes after comments back on', true);
+    check('annotation resumes after annotation acceptance back on', true);
 
     // 15. Second shared tab, then stopping only that tab: its page
     //     rejects new annotations, the first page keeps working and

@@ -7,7 +7,7 @@
   if (window.__meetingPointerInjected) return;
   window.__meetingPointerInjected = true;
 
-  const LASER_FADE_MS = window.MPShapes.LASER_FADE_MS;
+  const POINTER_FADE_MS = window.MPShapes.POINTER_FADE_MS;
 
   let canvas = null;
   let ctx = null;
@@ -28,13 +28,12 @@
   let sharedTabCount = 1;
   let overlayVisible = true;
   let showResolved = true;
-  let commentsEnabled = true;
+  let annotationsEnabled = true;
   let sharing = true;
   // id -> {obj, anchorEl, relX, relY, relW, relH}
   const anchored = new Map();
-  let laserTrails = []; // {color, name, points:[{x,y,t}] viewport px}
+  let pointerTrails = []; // {color, name, points:[{x,y,t}] viewport px}
   let rafId = null;
-  let rectSyncTimer = null;
   // Viewer chips on the shared screen: name chips for the participants
   // looking at this tab. A per-person viewport frame was dropped
   // because participants can only see the host's current tab range, so
@@ -84,27 +83,6 @@
     };
   }
 
-  async function copyText(text) {
-    if (!text) return false;
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (e) { /* fall through to execCommand */ }
-    try {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.documentElement.appendChild(area);
-      area.select();
-      const ok = document.execCommand('copy');
-      area.remove();
-      return ok;
-    } catch (e) {
-      return false;
-    }
-  }
-
   // The link arrives asynchronously (acceptance may need opening),
   // so the original click's clipboard permission may have lapsed.
   // Always show the link with its own copy button as the fallback.
@@ -135,7 +113,7 @@
     }
     inviteLinkInput.style.display = '';
     inviteLinkInput.value = link;
-    const copied = await copyText(link);
+    const copied = await window.MPShapes.copyText(link);
     inviteStatus.textContent = copied
       ? '招待リンクをコピーしました。Teamsチャットなどに' +
         '貼り付けてください（有効期限は10分です）。'
@@ -216,12 +194,12 @@
       cursor: 'pointer', flex: 'none', whiteSpace: 'nowrap',
       lineHeight: '1.4', margin: '0', padding: '0',
     });
-    indicatorLabel.title = 'クリックで、このタブのコメント受付を切り替えます';
+    indicatorLabel.title = 'クリックで、このタブの注釈受付を切り替えます';
     indicatorLabel.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
       if (suspended) return;
-      try { port.postMessage({ type: 'toggle-comments' }); } catch (err) { /* gone */ }
+      try { port.postMessage({ type: 'toggle-annotations' }); } catch (err) { /* gone */ }
     });
     stopButton = document.createElement('button');
     stopButton.id = 'meeting-pointer-stop-button';
@@ -393,7 +371,7 @@
     }
     inviteCopyButton.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const ok = await copyText(inviteLinkInput.value);
+      const ok = await window.MPShapes.copyText(inviteLinkInput.value);
       // The button itself says the result, so the feedback is
       // visible even before reading the status line.
       inviteCopyButton.textContent =
@@ -457,7 +435,7 @@
     } else {
       viewerToggle.textContent = '隠す';
     }
-    viewerToggle.title = '見ている人の名前チップを隠します';
+    viewerToggle.title = '見ている人の表示を隠します';
     Object.assign(viewerToggle.style, {
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
       gap: '4px', flex: 'none', width: 'auto', minWidth: 'max-content',
@@ -482,8 +460,8 @@
       }
       sizeViewerToggleIcon();
       viewerToggle.title = showViewers
-        ? '見ている人の名前チップを隠します'
-        : '見ている人の名前チップを表示します';
+        ? '見ている人の表示を隠します'
+        : '見ている人の表示を表示します';
       renderViewers();
     });
     viewerPanel.append(viewerLabel, viewerChips, viewerToggle);
@@ -503,8 +481,8 @@
     if (suspended) return null;
     ensureDom();
     draw();
-    const hasLaser = laserTrails.some((trail) => trail.points.length > 1);
-    if (!overlayVisible || (!anchored.size && !hasLaser)) return null;
+    const hasPointer = pointerTrails.some((trail) => trail.points.length > 1);
+    if (!overlayVisible || (!anchored.size && !hasPointer)) return null;
     const dpr = window.devicePixelRatio || 1;
     const size = captureSize();
     const width = Math.max(1, Math.min(canvas.width,
@@ -528,12 +506,6 @@
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight,
       devicePixelRatio: window.devicePixelRatio || 1,
-      visualWidth: window.visualViewport
-        ? window.visualViewport.width : null,
-      visualHeight: window.visualViewport
-        ? window.visualViewport.height : null,
-      clientWidth: document.documentElement.clientWidth,
-      clientHeight: document.documentElement.clientHeight,
     };
   }
 
@@ -600,15 +572,8 @@
     viewerChips.style.display = showViewers ? 'inline-flex' : 'none';
     if (!showViewers) return;
     viewerChips.textContent = '';
-    const here = [];
-    const elsewhere = [];
-    for (const entry of viewingState || []) {
-      if (currentPageId && entry.pageId === currentPageId) {
-        here.push(entry);
-      } else {
-        elsewhere.push(entry);
-      }
-    }
+    const { here, elsewhere } =
+      window.MPShapes.viewerGroups(viewingState, currentPageId, null);
     if (!here.length && !elsewhere.length) {
       const empty = document.createElement('span');
       empty.id = 'meeting-pointer-viewer-empty';
@@ -638,7 +603,7 @@
     // as a contradiction.
     const labels = window.MPShapes.indicatorLabels({
       suspended, sharedTabCount, stopArmed,
-      overlayVisible, commentsEnabled,
+      overlayVisible, annotationsEnabled,
     });
     if (addPageButton) {
       addPageButton.style.display = labels.addVisible ? '' : 'none';
@@ -685,7 +650,7 @@
     stopButton.style.fontWeight = stopArmed ? 'bold' : 'normal';
     indicator.style.background = suspended
       ? 'rgba(71,70,79,0.94)'
-      : !commentsEnabled
+      : !annotationsEnabled
       ? 'rgba(71,70,79,0.94)'
       : overlayVisible
         ? 'rgba(147,0,10,0.94)'
@@ -699,7 +664,7 @@
     canvas.height = Math.round(window.innerHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw();
-    scheduleRectSync();
+
   }
 
   function viewportRect(obj) {
@@ -798,7 +763,7 @@
         changed = true;
       }
     }
-    if (changed) { draw(); scheduleRectSync(); }
+    if (changed) { draw(); }
     return Array.from(anchored.values()).some(entryNeedsAnchor);
   }
   function scheduleAnchorRetry() {
@@ -903,22 +868,22 @@
       });
     }
     const now = Date.now();
-    laserTrails = laserTrails.filter(
-      (trail) => trail.points.some((p) => now - p.t <= LASER_FADE_MS)
+    pointerTrails = pointerTrails.filter(
+      (trail) => trail.points.some((p) => now - p.t <= POINTER_FADE_MS)
     );
-    for (const trail of laserTrails) {
-      window.MPShapes.drawLaser(ctx, trail.points, trail.color, now, LASER_FADE_MS);
+    for (const trail of pointerTrails) {
+      window.MPShapes.drawPointer(ctx, trail.points, trail.color, now, POINTER_FADE_MS);
     }
   }
 
-  function animateLaser() {
+  function animatePointer() {
     draw();
     const now = Date.now();
-    const alive = laserTrails.some((trail) =>
-      trail.points.some((p) => now - p.t <= LASER_FADE_MS)
+    const alive = pointerTrails.some((trail) =>
+      trail.points.some((p) => now - p.t <= POINTER_FADE_MS)
     );
     if (alive) {
-      rafId = requestAnimationFrame(animateLaser);
+      rafId = requestAnimationFrame(animatePointer);
     } else {
       rafId = null;
       draw();
@@ -955,23 +920,13 @@
     return rects;
   }
 
-  function scheduleRectSync() {
-    if (rectSyncTimer != null) return;
-    rectSyncTimer = setTimeout(() => {
-      rectSyncTimer = null;
-      try {
-        port.postMessage({ type: 'object-rects', rects: currentRects() });
-      } catch (e) { /* gone */ }
-    }, 120);
-  }
-
   function onViewportChange() {
     resizeCanvas();
     scheduleViewportSend(false);
   }
 
   window.addEventListener('scroll', () => {
-    draw(); scheduleRectSync(); scheduleViewportSend(false);
+    draw(); scheduleViewportSend(false);
   }, { passive: true, capture: true });
   window.addEventListener('resize', onViewportChange);
   if (window.visualViewport) {
@@ -1000,7 +955,7 @@
       // (real device 2026-12-23).
       suspended = true;
       anchored.clear();
-      laserTrails = [];
+      pointerTrails = [];
       if (invitePanel) invitePanel.style.display = 'none';
       ensureDom();
       updateIndicator();
@@ -1034,7 +989,7 @@
     viewerChips = null;
     viewerToggle = null;
     anchored.clear();
-    laserTrails = [];
+    pointerTrails = [];
     if (!suspend) window.__meetingPointerInjected = false;
   }
 
@@ -1456,12 +1411,12 @@
         currentPageId = msg.state.currentPageId || currentPageId;
       }
       if (msg.page) {
-        commentsEnabled = msg.page.commentsEnabled;
+        annotationsEnabled = msg.page.annotationsEnabled;
         currentPageId = msg.page.pageId;
       }
       updateIndicator();
       draw();
-      scheduleRectSync();
+
       renderViewers();
       scheduleViewportSend(true);
     } else if (msg.type === 'state') {
@@ -1473,7 +1428,7 @@
       if (msg.state.viewing) viewingState = msg.state.viewing;
       currentPageId = msg.state.currentPageId || currentPageId;
       if (msg.page) {
-        commentsEnabled = msg.page.commentsEnabled;
+        annotationsEnabled = msg.page.annotationsEnabled;
         currentPageId = msg.page.pageId;
       }
       updateIndicator();
@@ -1485,7 +1440,7 @@
     } else if (msg.type === 'object-upsert') {
       upsertAnchored(msg.object);
       draw();
-      scheduleRectSync();
+
     } else if (msg.type === 'object-delete') {
       anchored.delete(msg.id);
       draw();
@@ -1514,31 +1469,31 @@
           anchored.set(id, anchorObject(entry.obj, currentRect(entry)));
         }
         draw();
-        scheduleRectSync();
+
       }
-    } else if (msg.type === 'laser') {
+    } else if (msg.type === 'pointer') {
       if (!overlayVisible) return;
       const size = captureSize();
       // Arrival time drives fading, as on participant screens.
       // Sender timestamps let delay/clock skew eat the fade, so
       // the trail vanished almost as soon as it appeared here
       // (real-device report 2026-12-26).
-      const points = window.MPShapes.normalizeLaserPoints(
+      const points = window.MPShapes.normalizePointerPoints(
         msg.points, Date.now()).map((p) => ({
           x: p.x * size.width,
           y: p.y * size.height,
           t: p.t,
         }));
-      let trail = laserTrails.find((t) => t.ownerId === msg.ownerId);
+      let trail = pointerTrails.find((t) => t.ownerId === msg.ownerId);
       if (!trail) {
         trail = { ownerId: msg.ownerId, color: msg.color, points: [] };
-        laserTrails.push(trail);
+        pointerTrails.push(trail);
       }
       trail.color = msg.color;
       trail.points.push(...points);
-      const cutoff = Date.now() - LASER_FADE_MS - 200;
+      const cutoff = Date.now() - POINTER_FADE_MS - 200;
       trail.points = trail.points.filter((p) => p.t >= cutoff);
-      if (rafId == null) rafId = requestAnimationFrame(animateLaser);
+      if (rafId == null) rafId = requestAnimationFrame(animatePointer);
     }
   });
 

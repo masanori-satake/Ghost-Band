@@ -7,6 +7,30 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.31] - 2026-12-27
+
+### English
+
+- Renamed the session actions to the natural pair
+  "セッションを開始する／終了する" (start/end the session)
+  across the host screen, shared-screen button, participant
+  page, records and docs, replacing "参加の受付を開く／閉じる".
+  Stopping new joins only is now "新しい参加を締め切る"
+  (connected participants stay, the session continues), so it
+  cannot be confused with ending the session, which disconnects
+  participants and invalidates the invite code.
+
+### Japanese
+
+- セッションの操作の文言を、自然な対の「セッションを開始する／
+  終了する」に揃えました（セッション画面・共有画面のボタン・
+  参加者ページ・記録・資料）。「参加の受付を開く／閉じる」は
+  使わなくなりました。新しい参加だけを受け付けなくする操作は
+  「新しい参加を締め切る」とし、参加中の人はそのままで
+  セッションが続くこと、参加者を切断して招待コードを無効に
+  する「セッションを終了する」とは別であることを、文言と
+  ホバー説明で分かるようにしました。
+
 ## [0.6.30] - 2026-12-27
 
 ### English

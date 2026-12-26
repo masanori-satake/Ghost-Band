@@ -99,7 +99,7 @@
       detail = '1. 共有するタブを選んで共有を開始してください';
     } else if (stage === 'invite') {
       text = '次: 2. 招待リンクを送る';
-      detail = '2.「参加の受付を開く」を押して招待リンクを送ってください' +
+      detail = '2.「セッションを開始する」を押して招待リンクを送ってください' +
         '（共有中表示の「招待リンク」からでもできます）';
     } else {
       text = 'セッション中（終了は 3. セッションを終了する）';
@@ -419,6 +419,9 @@
           : 'セッションを終了する');
       endSessionButton.classList.toggle('armed', stopArmer.isArmed('end'));
     }
+    // The invite status depends on sessionActive too (a session
+    // whose new joins are closed still reads as in-session).
+    renderAcceptance();
   }
 
   // Window groups the host has opened in the shareable-tab list.
@@ -949,7 +952,7 @@
             link: link || null,
             error: link ? null
               : (pusherConfigComplete
-                ? 'セッションを開けませんでした。セッション画面の状態を' +
+                ? 'セッションを開始できませんでした。セッション画面の状態を' +
                   '確認して、もう一度お試しください。'
                 : window.MPPusherSignaling.CONFIG_INCOMPLETE_MESSAGE),
           });
@@ -1081,8 +1084,8 @@
       closeAcceptance('meeting-ended');
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
-        'セッション終了のためセッションを閉じました（旧招待コードは無効）。' +
-        '次回は「参加の受付を開く」で新しい招待コードを発行してください。';
+        'セッションを終了しました（旧招待コードは無効）。' +
+        '次回は「セッションを開始する」で新しい招待コードを発行してください。';
       renderAcceptance();
     }
     updateNextStep();
@@ -1867,27 +1870,29 @@
     closeAcceptanceButton.disabled = !open;
     copyJoinCodeButton.disabled = !open;
     openAcceptanceButton.title = open
-      ? 'セッションは既に開いています。招待リンクをコピーして送ってください'
+      ? 'セッションは既に開始しています。招待リンクをコピーして送ってください'
       : !pusherConfigComplete
         ? '接続設定が未完了のため、セッションを開始できません'
-        : '招待コードを発行して参加の受付を開きます';
+        : '招待コードを発行してセッションを開始します';
     reissueCodeButton.title = open
       ? '招待コードを新しく発行し直します'
-      : '参加の受付を開くと、招待コードを再発行できます';
+      : 'セッションを開始すると、招待コードを再発行できます';
     closeAcceptanceButton.title = open
-      ? '参加の受付を閉じて新しい参加を受け付けなくします（参加中の人はそのままです）'
-      : 'セッションは既に閉じています';
+      ? '新しい参加を締め切ります（参加中の人はそのままです。セッションは続きます）'
+      : '新しい参加は既に締め切られています';
     copyJoinCodeButton.title = open
       ? '6桁の招待コードをコピーします'
-      : '参加の受付を開くと、招待コードをコピーできます';
+      : 'セッションを開始すると、招待コードをコピーできます';
     updateNextStep();
     joinCodeDisplay.hidden = false;
     joinCodeDisplay.classList.toggle('slot-empty', !open);
     if (!open) {
       if (Date.now() >= pusherStatusHoldUntil) {
-        pusherStatus.textContent = pusherConfigComplete
-          ? '参加の受付は閉じています'
-          : 'セッションを開始できません（設定未完了）';
+        pusherStatus.textContent = !pusherConfigComplete
+          ? 'セッションを開始できません（設定未完了）'
+          : lastSharedTabsState && lastSharedTabsState.sessionActive
+            ? 'セッション中です（新しい参加は締め切られています）'
+            : 'セッションは開始していません';
       }
       joinCodeEl.textContent = '';
       joinCodeExpiry.textContent = '';
@@ -1899,7 +1904,7 @@
     if (remainMs <= 0) {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent =
-          '参加を受け付けています（招待コード期限切れ・再発行してください）' +
+          'セッション中です（招待コード期限切れ・再発行してください）' +
           (agentParticipation === false
             ? '（エージェントの参加はオフ）' : '');
         pusherStatus.title =
@@ -1911,9 +1916,9 @@
       const sec = Math.floor((remainMs % 60000) / 1000);
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = (acceptance.diag.subscribed
-            ? '参加を受け付けています（申し込み ' + acceptance.diag.joinRequests +
+            ? 'セッション中です（申し込み ' + acceptance.diag.joinRequests +
               '件）'
-            : '参加の受付を開いています…') +
+            : 'セッションを開始しています…') +
           (agentParticipation === false
             ? '（エージェントの参加はオフ）' : '');
       }
@@ -1975,7 +1980,7 @@
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
         '参加者への接続情報の送信に失敗しました。' +
-        'ネットワークを確認して、セッションを開き直してください。' +
+        'ネットワークを確認して、セッションを開始し直してください。' +
         '下の「困ったときの情報」も確認してください。';
       renderPusherDiagnostic();
       return false;
@@ -2740,7 +2745,7 @@
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
         'Pusherとの接続が切れました。ネットワークを確認し、' +
-        'セッションを開き直してください。下の「困ったときの情報」も' +
+        'セッションを開始し直してください。下の「困ったときの情報」も' +
         '確認してください。';
       renderPusherDiagnostic();
       return;
@@ -2818,7 +2823,7 @@
           pusherStatusHoldUntil = Date.now() + 60000;
           pusherStatus.textContent =
             '認証に失敗しました。ネットワークを確認して、' +
-            'セッションを開き直してください。繰り返す場合は、下の' +
+            'セッションを開始し直してください。繰り返す場合は、下の' +
             '「予備（手渡し）」を使ってください。' +
             '下の「困ったときの情報」も確認してください。';
           revealManualSection();
@@ -2828,7 +2833,7 @@
             'Pusher側でクライアントイベントが無効なため、参加者と' +
             '接続情報を交換できません。Pusherダッシュボードの' +
             'App Settingsで「Enable client events」を有効にして、' +
-            'セッションを開き直してください。';
+            'セッションを開始し直してください。';
         } else if (type === 'payload-too-large' ||
             type === 'pusher-error') {
           pusherStatusHoldUntil = Date.now() + 10000;
@@ -2859,7 +2864,7 @@
     let meeting;
     try {
       pusherStatusHoldUntil = Date.now() + 60000;
-      pusherStatus.textContent = '参加の受付を開いています…';
+      pusherStatus.textContent = 'セッションを開始しています…';
       meeting = await window.MPPusherSignaling.createMeeting();
     } catch (e) {
       pusherStatusHoldUntil = Date.now() + 60000;
@@ -2867,7 +2872,7 @@
         ? 'セッションの作成が上限に達しました。しばらく待ってから' +
           '開き直してください。急ぐ場合は、下に表示した「予備（手渡し）」を' +
           '使ってください。'
-        : '認証サーバーに届かないため、セッションを開けませんでした。' +
+        : '認証サーバーに届かないため、セッションを開始できませんでした。' +
           'ネットワークを確認して開き直してください。' +
           '繰り返す場合は、下に表示した「予備（手渡し）」を使ってください。';
       revealManualSection();
@@ -2975,7 +2980,7 @@
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
         '招待コードを再発行できませんでした。ネットワークを確認して、' +
-        'もう一度試してください。繰り返す場合は、セッションを閉じて' +
+        'もう一度試してください。繰り返す場合は、新しい参加を締め切って' +
         '開き直すか、下に表示した「予備（手渡し）」を使ってください。';
       revealManualSection();
       renderAcceptance();

@@ -2887,7 +2887,7 @@ function handleHostMessage(msg, tabId) {
         sendToHostTab(tabId, {
           type: 'invite-link-result', link: null,
           error: 'セッション画面を開けませんでした。拡張アイコンから' +
-            'セッション画面を開いて「参加の受付を開く」を押してください。',
+            'セッション画面を開いて「セッションを開始する」を押してください。',
         });
       });
     }

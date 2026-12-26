@@ -587,8 +587,51 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
 
 /* Annotation options keep their space whether or not a symbol/line
    is selected, so the toolbar never shifts (layout-stable rule). */
-.annotation-options { display: inline-flex; align-items: center; gap: 4px; visibility: hidden; }
+.annotation-options { display: inline-flex; align-items: center; gap: 4px; visibility: hidden; position: relative; min-width: 196px; min-height: 44px; }
 .annotation-options.visible { visibility: visible; }
-.annotation-options .option-button { min-width: 44px; font-size: 18px; }
+.annotation-options .option-group { display: inline-flex; align-items: center; gap: 4px; }
+.annotation-options .option-group[hidden] { display: none; }
+.annotation-options .option-button { min-width: 44px; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.annotation-options .option-button svg { width: 24px; height: 24px; flex: none; }
 .annotation-options .option-button.active { background: #0d8f9f; border-color: #0d8f9f; color: #fff; }
 .annotation-options select { min-height: 44px; border-radius: 4px; }
+/* The guide group must not cap its width below status + options:
+   the options used to overflow under the zoom controls and could
+   not be clicked (real device 2026-12-26). The toolbar wraps
+   whole groups instead. */
+.selection-guide { max-width: none; flex: 0 1 auto; flex-wrap: wrap; }
+#symbol-palette {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 40;
+  display: grid; grid-template-columns: repeat(4, 48px); gap: 4px;
+  padding: 6px; border-radius: 14px;
+  background: var(--md-surface-container, #211f26);
+  border: 1px solid var(--md-outline-variant, #49454f);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+}
+#symbol-palette[hidden] { display: none; }
+#symbol-palette .symbol-choice { width: 48px; min-width: 48px; height: 48px; }
+
+/* 0.6.9: the shared screen takes all remaining height. The page
+   is a 100dvh flex column: bars keep their natural height and
+   the stage shell flexes, so when the image fits there is no
+   page scroll and no dead black band under it (real device
+   2026-12-26: fixed 78dvh stage + bars overflowed the viewport,
+   and a host image shorter than the stage left empty space).
+   Zooming past fit scrolls inside #stage-wrap as before. */
+html, body { height: 100%; }
+body {
+  display: flex; flex-direction: column;
+  height: 100dvh; overflow: hidden;
+}
+#toolbar, #connect-panel, #roster-bar, #page-bar,
+#presence-notice, #copy-toast { flex: none; }
+#stage-shell {
+  flex: 1 1 auto; min-height: 0;
+  margin: 8px 12px;
+}
+#stage-wrap {
+  height: 100%; min-height: 0;
+  align-items: safe center;
+  padding: 8px;
+}
+#icon-license { flex: none; margin: 0 12px 4px; }

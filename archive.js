@@ -21,9 +21,22 @@
     symbol: '記号', line: '線',
   };
 
+  // Symbol glyphs/labels live in shapes.js (loaded before this
+  // file in both pages; required directly under Node tests).
+  const Shapes = global.MPShapes ||
+    (typeof require !== 'undefined' ? require('./shapes.js') : null);
+
+  function symbolOf(obj) {
+    const id = obj.type === 'symbol' ? obj.symbol : obj.type;
+    return Shapes ? Shapes.symbolKind(id)
+      : { id: 'star', label: '星', mode: 'fill', fillAlpha: 0.85,
+          path: '' };
+  }
+
   function typeLabel(obj) {
-    if (obj.type === 'symbol') {
-      return obj.symbol === 'triangle' ? '三角' : '星';
+    if (obj.type === 'symbol' || obj.type === 'star' ||
+        obj.type === 'triangle') {
+      return symbolOf(obj).label;
     }
     if (obj.type === 'line') {
       const style = { dashed: '破線', dotted: '点線' }[obj.lineStyle] ||
@@ -138,24 +151,24 @@
         (obj.arrow === 'end' || obj.arrow === 'both'
           ? arrowHead(x2, y2, x1, y1) : '') +
         (obj.arrow === 'both' ? arrowHead(x1, y1, x2, y2) : '');
-    } else if (obj.type === 'star' ||
-        (obj.type === 'symbol' && obj.symbol !== 'triangle')) {
-      const cx = x + w / 2; const cy = y + h / 2;
-      const r = Math.max(w, h) / 2;
-      const pts = [];
-      for (let i = 0; i < 10; i++) {
-        const rr = i % 2 === 0 ? r : r * 0.45;
-        const a = -Math.PI / 2 + (i * Math.PI) / 5;
-        pts.push((cx + rr * Math.cos(a)).toFixed(1) + ',' +
-          (cy + rr * Math.sin(a)).toFixed(1));
-      }
-      shape = '<polygon points="' + pts.join(' ') +
-        '" fill-opacity="0.85"' + common + '/>';
-    } else if (obj.type === 'triangle' ||
-        (obj.type === 'symbol' && obj.symbol === 'triangle')) {
-      shape = '<polygon points="' + (x + w / 2) + ',' + y + ' ' +
-        (x + w) + ',' + (y + h) + ' ' + x + ',' + (y + h) +
-        '" fill-opacity="0.25"' + common + '/>';
+    } else if (obj.type === 'symbol' || obj.type === 'star' ||
+        obj.type === 'triangle') {
+      // Same 100x100 path as the canvas, centred square in the box.
+      const kind = symbolOf(obj);
+      const side = Math.min(w, h);
+      const tx = x + (w - side) / 2;
+      const ty = y + (h - side) / 2;
+      const fill = kind.mode === 'stroke'
+        ? ' fill="none"'
+        : ' fill="' + color + '" fill-opacity="' +
+          (kind.fillAlpha || 0.85) + '" fill-rule="evenodd"';
+      shape = '<path d="' + kind.path + '" transform="translate(' +
+        tx.toFixed(1) + ' ' + ty.toFixed(1) + ') scale(' +
+        (side / 100).toFixed(4) + ')"' + fill +
+        ' stroke="' + color + '" stroke-width="' +
+        (kind.mode === 'stroke' ? 12 : 6) +
+        '" stroke-linecap="round" stroke-linejoin="round"' +
+        dash + opacity + '/>';
     } else if (obj.type === 'sticky') {
       shape = '<rect x="' + x + '" y="' + y + '" width="' + w +
         '" height="' + h + '" fill-opacity="0.25"' + common + '/>' +

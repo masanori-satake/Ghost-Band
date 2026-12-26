@@ -31,7 +31,7 @@
     <button data-tool="rect" class="tool icon-only" data-icon="rect" title="四角（ドラッグで描きます）" aria-label="四角（ドラッグで描きます）">四角</button>
     <button data-tool="ellipse" class="tool icon-only" data-icon="ellipse" title="丸（ドラッグで描きます）" aria-label="丸（ドラッグで描きます）">丸</button>
     <button data-tool="marker" class="tool icon-only" data-icon="marker" title="マーカー（ドラッグで帯を描きます）" aria-label="マーカー（ドラッグで帯を描きます）">マーカー</button>
-    <button data-tool="symbol" class="tool icon-only" data-icon="star" title="記号を配置（クリックまたはドラッグで置きます。置いた後に星印／三角印を切り替えられます）" aria-label="記号を配置">記号を配置</button>
+    <button data-tool="symbol" class="tool icon-only" data-icon="star" title="記号を配置（クリックまたはドラッグで置きます。置いた後に記号の種類を切り替えられます）" aria-label="記号を配置">記号を配置</button>
     <button data-tool="line" class="tool icon-only" data-icon="line" title="線を引く（ドラッグで引きます。置いた後に実線／破線／点線と矢印を切り替えられます）" aria-label="線を引く">線</button>
     <button data-tool="sticky" class="tool icon-only" data-icon="sticky" title="付箋（クリックで置いて、そのまま入力できます）" aria-label="付箋（クリックで置いて、そのまま入力できます）">付箋</button>
     <label class="color-label" title="注釈の色">色
@@ -48,23 +48,27 @@
   <div class="group selection-guide">
     <span id="selection-status" role="status" aria-live="polite"></span>
     <span id="annotation-options" class="annotation-options" aria-label="選択中の注釈の設定">
-      <button id="symbol-star-button" class="option-button" title="星印に切り替えます" aria-label="星印に切り替える" disabled>☆</button>
-      <button id="symbol-triangle-button" class="option-button" title="三角印に切り替えます" aria-label="三角印に切り替える" disabled>△</button>
-      <select id="line-style-select" title="線の種類" aria-label="線の種類" disabled>
-        <option value="solid">実線</option>
-        <option value="dashed">破線</option>
-        <option value="dotted">点線</option>
-      </select>
-      <select id="line-arrow-select" title="矢印" aria-label="矢印" disabled>
-        <option value="none">矢印なし</option>
-        <option value="end">片方矢印</option>
-        <option value="both">両方矢印</option>
-      </select>
+      <span id="symbol-options" class="option-group" hidden>
+        <button id="symbol-picker-button" class="option-button" title="記号を切り替えます" aria-label="記号を切り替える" aria-haspopup="true" aria-expanded="false" disabled></button>
+        <span id="symbol-palette" hidden role="menu" aria-label="記号を選ぶ"></span>
+      </span>
+      <span id="line-options" class="option-group" hidden>
+        <select id="line-style-select" title="線の種類" aria-label="線の種類" disabled>
+          <option value="solid">実線</option>
+          <option value="dashed">破線</option>
+          <option value="dotted">点線</option>
+        </select>
+        <select id="line-arrow-select" title="矢印" aria-label="矢印" disabled>
+          <option value="none">矢印なし</option>
+          <option value="end">片方矢印</option>
+          <option value="both">両方矢印</option>
+        </select>
+      </span>
     </span>
   </div>
   <div class="group zoom-controls tool-group" role="group" aria-label="画面の表示倍率">
-    <button id="zoom-out-button" data-icon="zoomOut" title="縮小（100%まで）" aria-label="縮小">−</button>
-    <button id="zoom-reset-button" data-icon="zoomReset" title="100%に戻す">100%</button>
+    <button id="zoom-out-button" data-icon="zoomOut" title="縮小（全体表示まで）" aria-label="縮小">−</button>
+    <button id="zoom-reset-button" data-icon="zoomReset" title="全体表示（100%）に戻す">100%</button>
     <button id="zoom-in-button" data-icon="zoomIn" title="拡大（300%まで）" aria-label="拡大">＋</button>
   </div>
   <div class="group tool-group" role="group" aria-label="保存・依頼">
@@ -181,13 +185,13 @@
 <strong>移動・大きさ変更・削除:</strong>
 選択ツールで自分の注釈をクリックすると、破線の枠と四隅の四角が出ます。
 枠の中をドラッグすると移動し、四隅の四角をドラッグすると大きさが変わります。
-記号は縦横比を保って大きさが変わり、置いた後に☆／△を切り替えられます。
+記号は縦横比を保って大きさが変わり、置いた後に種類（星・ピン・チェック・バツ・疑問符など）を切り替えられます。
 線は両端の四角で向きと長さを変え、実線／破線／点線と矢印の有無を切り替えられます。
 削除は、選択した状態で「削除」ボタンかDeleteキーを押してください。
 付箋は配置直後に選択状態になるので、そのまま削除もできます。
 他人の注釈は、クリックすると誰のものか表示されますが、
 移動・大きさ変更・削除はできません。
-画面は100%がホストの表示範囲の実寸で、300%まで拡大できます
+画面は100%で共有画面全体が収まる大きさになり、300%まで拡大できます
 （Ctrl＋ホイール／ピンチ、倍率表示で100%に戻ります）。
 拡大中はスクロール、Alt＋ドラッグ、または中ボタンドラッグで移動できます。</p>
   </section>

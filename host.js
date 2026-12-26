@@ -1567,9 +1567,14 @@
     const icon = button.dataset.icon || 'copy';
     window.MPIcons.setButton(button, ok ? 'check' : icon,
       ok ? 'コピーしました' : 'コピーできませんでした');
-    setTimeout(() => {
+    // Same timing rule as the invite panel's auto-close: success
+    // feedback is brief, failure stays readable longer because
+    // the fallback (select + Ctrl+C) still needs doing.
+    const ms = window.MPShapes.copyAutoCloseMs(ok, true) || 5000;
+    clearTimeout(button._copyFlashTimer);
+    button._copyFlashTimer = setTimeout(() => {
       window.MPIcons.setButton(button, icon, originalLabel);
-    }, 3000);
+    }, ms);
   }
 
   function buildPeerCard(peer) {

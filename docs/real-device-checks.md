@@ -6,7 +6,7 @@
 確認済みのため、この一覧には残りだけを載せる。
 
 前提（本人手番分）: 拡張を最新版（0.6.4）へ更新し、参加者
-ページ https://masanori-satake.github.io/Ghost-Band/ を
+ページ <https://masanori-satake.github.io/Ghost-Band/> を
 再読み込みしてから確認する。
 
 ## 仕分け表

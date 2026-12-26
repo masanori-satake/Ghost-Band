@@ -271,4 +271,23 @@ check('drag geometry is sent live, throttled', () => {
     'echo guard while dragging');
 });
 
+check('symbol/line presets chosen before placing, repeatable', () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.html'), 'utf8');
+  for (const id of ['symbol-tool-button', 'symbol-tool-menu-button',
+      'symbol-tool-menu', 'line-tool-button', 'line-tool-menu-button',
+      'line-tool-menu', 'line-tool-style-select',
+      'line-tool-arrow-select']) {
+    assert.ok(html.includes('id="' + id + '"'), id);
+  }
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  assert.ok(src.includes('renderToolPresets'), 'preset shown on button');
+  assert.ok(src.includes('closeToolMenus'), 'menus close');
+  assert.ok(!src.includes("setTool('select');\n          updateSelectionUi();\n        }\n      }\n    } else if (drag.kind === 'move'"),
+    'placing symbol/line does not switch to select tool');
+  assert.ok(src.includes('連続して置けます'), 'symbol repeat hint');
+  assert.ok(src.includes('連続して引けます'), 'line repeat hint');
+});
+
 console.log(passed + ' passed');

@@ -1244,7 +1244,7 @@ let quoteSearchSeq = 0;
 // (shared, comments enabled, still the tab's current page) are
 // searched; anything else returns null so the host can refuse
 // without guessing.
-function requestQuoteSearch(pageId, quote, target, limit) {
+function requestQuoteSearch(pageId, quote, target, limit, all) {
   const page = pages.get(pageId);
   if (!state.sharing || !page || !page.commentsEnabled ||
       page.tabClosed || page.shareStopped || !page.explicitShared ||
@@ -1264,12 +1264,14 @@ function requestQuoteSearch(pageId, quote, target, limit) {
       resolve(found && Array.isArray(found.matches)
         ? { matches: found.matches,
             total: Number.isInteger(found.total)
-              ? found.total : found.matches.length }
+              ? found.total : found.matches.length,
+            inViewTotal: Number.isInteger(found.inViewTotal)
+              ? found.inViewTotal : undefined }
         : null);
     });
     try {
       port.postMessage({
-        type: 'find-quote', requestId, quote, target, limit });
+        type: 'find-quote', requestId, quote, target, limit, all });
     } catch (e) {
       clearTimeout(timer);
       pendingQuoteSearches.delete(requestId);
@@ -2656,7 +2658,8 @@ function handleHostMessage(msg, tabId) {
     const resolve = pendingQuoteSearches.get(msg.requestId);
     if (resolve) {
       pendingQuoteSearches.delete(msg.requestId);
-      resolve({ matches: msg.matches, total: msg.total });
+      resolve({ matches: msg.matches, total: msg.total,
+        inViewTotal: msg.inViewTotal });
     }
   } else if (msg.type === 'capture-snapshot') {
     const resolve = pendingCaptureSnapshots.get(msg.requestId);
@@ -3407,9 +3410,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const found = await requestQuoteSearch(
           msg.pageId, String(msg.quote || '').slice(0, 300),
           String(msg.target || '').slice(0, 100),
-          Math.min(100, Math.max(1, Number(msg.limit) || 20)));
+          Math.min(100, Math.max(1, Number(msg.limit) || 20)),
+          !!msg.all);
         sendResponse(found
-          ? { ok: true, matches: found.matches, total: found.total }
+          ? { ok: true, matches: found.matches, total: found.total,
+              inViewTotal: found.inViewTotal }
           : { ok: false, matches: null, total: 0 });
       } else if (msg.type === 'get-archive') {
         sendResponse({

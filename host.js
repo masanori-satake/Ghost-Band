@@ -2163,7 +2163,7 @@
         pageId: request.pageId,
         quote: request.all ? request.target : request.quote,
         target: request.all ? '' : (request.target || ''),
-        limit: request.all ? 100 : 20,
+        limit: request.all ? 100 : 20, all: !!request.all,
       }).then((res) => {
         const matches = res && res.ok ? res.matches : null;
         const total = res && Number.isInteger(res.total)
@@ -2188,6 +2188,8 @@
           const placed = protocol.wordObjectsFromMatches(
             request, matches, identity, {
               total,
+              inViewTotal: res && Number.isInteger(res.inViewTotal)
+                ? res.inViewTotal : undefined,
               reservedIds: rawObjects
                 .map((raw) => raw && String(raw.id || ''))
                 .filter(Boolean),

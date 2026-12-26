@@ -451,18 +451,27 @@
     const total = options && Number.isInteger(options.total)
       ? options.total : list.length;
     const inView = list.filter(rectInView);
+    // The host may return only a capped selection (in-view
+    // matches plus the first off-view ones); inViewTotal is the
+    // true in-view count the cap decision must use.
+    const inViewCount = options &&
+        Number.isInteger(options.inViewTotal)
+      ? options.inViewTotal : inView.length;
     const outOfView = list
-      .map((m, i) => ({ match: m, index: i + 1 }))
+      .map((m, i) => ({
+        match: m,
+        index: Number.isInteger(m.index) ? m.index : i + 1,
+      }))
       .filter(({ match }) => !rectInView(match))
       .map(({ match, index }) => ({
         index, x: match.x, y: match.y, inView: false,
         context: match.context,
       }));
-    const base = { total, inViewCount: inView.length,
+    const base = { total, inViewCount,
       outOfView, partial: outOfView.length > 0 ||
         total > list.length };
     if (!total) return { objects: [], error: 'not-found', ...base };
-    if (inView.length > MAX_WORD_PLACED) {
+    if (inViewCount > MAX_WORD_PLACED) {
       return { objects: [], error: 'too-many', ...base };
     }
     if (!inView.length) {
@@ -471,7 +480,16 @@
     const size = clampSymbolSize(
       request.size, DEFAULT_WORD_SYMBOL_SIZE);
     const objects = inView.map((rect, i) => {
-      const id = derivedId(request.id, i, inView.length, reserved);
+      // Ids follow the occurrence's page-wide index, not its
+      // in-view order: after the host scrolls and the agent
+      // re-asks, the same occurrence must keep its id (upsert in
+      // place) and newly visible ones must not reuse an id that
+      // belongs to an occurrence placed earlier -- that moved
+      // the earlier symbol to the new spot.
+      const occurrence = Number.isInteger(rect.index)
+        ? rect.index : i + 1;
+      const id = derivedId(request.id, occurrence - 1,
+        Math.max(2, total), reserved);
       // One label for the whole pickup, not one per symbol over
       // the text (same rule as a wrapped quote line).
       const group = inView.length > 1

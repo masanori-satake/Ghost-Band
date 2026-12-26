@@ -556,6 +556,16 @@ async function main() {
       assert.equal(placed.objects[1].groupId, 'w-1');
       assert.equal(placed.objects[0].symbol, 'heart');
       assert.equal(placed.objects[0].w, req.size);
+      // Ids follow the page-wide occurrence index: re-asking
+      // after a scroll (only the 3rd occurrence now in view)
+      // keeps its id and does not reuse the 1st one's.
+      const again = Protocol.wordObjectsFromMatches(req, [
+        { index: 3, x: 0.4, y: 0.3, w: 0.03, h: 0.02,
+          inView: true, context: '下の方のMac' },
+      ], identity, { total: 3, inViewTotal: 1 });
+      assert.equal(again.objects[0].id, 'w-1-x3');
+      assert.notEqual(again.objects[0].id,
+        placed.objects[0].id);
     });
 
   await check('word pickup: none, off-view, too many, size',
@@ -616,15 +626,26 @@ async function main() {
     () => {
       const script = path.join(__dirname, '..', 'skills',
         'ghost-band-agent', 'scripts', 'agent-join.mjs');
-      const run = (extra) => execFileSync(process.execPath,
-        [script, '--code', '123456', '--name', 'x', ...extra],
-        { stdio: 'pipe' });
-      // --all needs --target, and takes no quote.
-      assert.throws(() => run(['--all', '--symbol', 'heart']));
-      assert.throws(() => run(
-        ['--all', '--target', 'Mac', '--quote', 'Mac mini']));
-      assert.throws(() => run(
-        ['--target', 'Mac', '--symbol', 'heart']));
+      const run = (extra) => {
+        try {
+          execFileSync(process.execPath,
+            [script, '--code', '123456', '--name', 'x', ...extra],
+            { stdio: 'pipe' });
+        } catch (e) {
+          return String(e.stderr || '');
+        }
+        return '';
+      };
+      // --all needs --target, and takes no quote. The stderr
+      // must name the argument problem: a network or load
+      // failure must not pass as validation.
+      assert.match(run(['--all', '--symbol', 'heart']),
+        /--all には --target/);
+      assert.match(run(
+        ['--all', '--target', 'Mac', '--quote', 'Mac mini']),
+        /--quote とは一緒に指定しないで/);
+      assert.match(run(['--target', 'Mac', '--symbol', 'heart']),
+        /--target は --quote か --all/);
       // The client waits for a late pages event instead of
       // failing on an empty list, and the host acks with a
       // freshly fetched page list.

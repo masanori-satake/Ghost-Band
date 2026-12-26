@@ -36,6 +36,13 @@ function fakeChrome() {
     maxConcurrentSequences: 0,
   };
   let concurrent = 0;
+  let idleWaiters = [];
+  const notifyIdle = () => {
+    if (concurrent !== 0) return;
+    const waiters = idleWaiters;
+    idleWaiters = [];
+    for (const resolve of waiters) resolve();
+  };
   let pendingError = null;
   let errorRead = false;
   const runtime = {};
@@ -83,14 +90,16 @@ function fakeChrome() {
           concurrent--;
           if (callback) callback();
           settleError();
+          notifyIdle();
         }, 1);
       },
     },
   };
-  return { chromeApi, items, stats };
+  const whenIdle = () => (concurrent === 0
+    ? Promise.resolve()
+    : new Promise((resolve) => idleWaiters.push(resolve)));
+  return { chromeApi, items, stats, whenIdle };
 }
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
   const item = {
@@ -101,7 +110,7 @@ async function main() {
 
   await check('simultaneous calls never create a duplicate id',
     async () => {
-      const { chromeApi, items, stats } = fakeChrome();
+      const { chromeApi, items, stats, whenIdle } = fakeChrome();
       const ensure = createContextMenuEnsurer(chromeApi, item);
       // Top level + onInstalled + onStartup firing together, plus
       // extra calls while the first sequence is still running.
@@ -110,7 +119,7 @@ async function main() {
       ensure();
       ensure();
       ensure();
-      await wait(50);
+      await whenIdle();
       assert.strictEqual(stats.duplicateCreates, 0);
       assert.strictEqual(stats.uncheckedErrors, 0);
       assert.strictEqual(stats.maxConcurrentSequences, 1);
@@ -124,15 +133,15 @@ async function main() {
 
   await check('a later call recreates the menu after an update',
     async () => {
-      const { chromeApi, items, stats } = fakeChrome();
+      const { chromeApi, items, stats, whenIdle } = fakeChrome();
       const ensure = createContextMenuEnsurer(chromeApi, item);
       ensure();
-      await wait(50);
+      await whenIdle();
       assert.strictEqual(items.size, 1);
       // Extension update / reload: onInstalled fires again while
       // the old item still exists.
       ensure();
-      await wait(50);
+      await whenIdle();
       assert.strictEqual(stats.duplicateCreates, 0);
       assert.strictEqual(stats.uncheckedErrors, 0);
       assert.strictEqual(items.size, 1);

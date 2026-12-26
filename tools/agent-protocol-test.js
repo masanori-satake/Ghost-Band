@@ -678,6 +678,57 @@ async function main() {
       { stdio: 'pipe' }));
   });
 
+  await check('agent participation defaults on, off only explicit',
+    () => {
+      assert.equal(Protocol.normalizeAgentParticipation(undefined),
+        true);
+      assert.equal(Protocol.normalizeAgentParticipation(null), true);
+      assert.equal(Protocol.normalizeAgentParticipation(true), true);
+      assert.equal(Protocol.normalizeAgentParticipation(false),
+        false);
+      assert.match(
+        Protocol.joinFailureText({ reason: 'agent-not-allowed' }),
+        /エージェントの参加.*オフ/);
+    });
+
+  await check('page-info text chunks fit and reassemble', () => {
+    assert.deepEqual(Protocol.chunkPageInfoText(''), ['']);
+    const text = 'あ'.repeat(Protocol.PAGE_INFO_CHUNK_CHARS * 2 + 5);
+    const chunks = Protocol.chunkPageInfoText(text);
+    assert.equal(chunks.length, 3);
+    assert.equal(chunks.join(''), text);
+    for (const chunk of chunks) {
+      assert.ok(chunk.length <= Protocol.PAGE_INFO_CHUNK_CHARS);
+      // Base64 ciphertext of the UTF-8 bytes must stay inside
+      // the 10240-byte signaling payload cap.
+      assert.ok(Buffer.byteLength(chunk, 'utf8') * 4 / 3 < 10240);
+    }
+    const over = Protocol.chunkPageInfoText(
+      'x'.repeat(Protocol.MAX_PAGE_INFO_CHARS + 100));
+    assert.equal(over.join('').length,
+      Protocol.MAX_PAGE_INFO_CHARS);
+  });
+
+  await check('page-info wiring is present on both sides', () => {
+    const fs = require('node:fs');
+    const read = (name) => fs.readFileSync(
+      path.join(__dirname, '..', name), 'utf8');
+    const host = read('host.js');
+    assert.ok(host.includes('agent-participation-checkbox'));
+    assert.ok(host.includes('disconnectAgentPeers'));
+    assert.ok(host.includes("reason: 'agent-not-allowed'"));
+    assert.ok(host.includes('agent-page-info-result'));
+    const background = read('background.js');
+    assert.ok(background.includes('set-agent-participation'));
+    assert.ok(background.includes('requestPageInfo'));
+    const content = read('content.js');
+    assert.ok(content.includes('extractPageInfo'));
+    const client = read(
+      'skills/ghost-band-agent/scripts/agent-join.mjs');
+    assert.ok(client.includes('--page-info'));
+    assert.ok(client.includes('agent-page-info'));
+  });
+
   console.log(passed + ' passed');
   // BroadcastChannel handles would keep the process alive.
   process.exit(0);

@@ -104,6 +104,12 @@
   const nameEntryModeInputs = Array.from(
     document.querySelectorAll('input[name="name-entry-mode"]'));
   let nameEntryMode = null; // host setting, synced from the background
+  // Host setting 「エージェントの参加」 (default on until
+  // release). Null until the background state arrives; the
+  // checkbox starts checked to match the default.
+  let agentParticipation = null;
+  const agentParticipationCheckbox = document.getElementById(
+    'agent-participation-checkbox');
   let lastPresenceSeq = 0;
   let presenceBaselineSet = false; // first state sets baseline, no replay
   let presenceToastTimer = null;
@@ -1006,6 +1012,14 @@
           input.checked = input.value === nameEntryMode;
           input.disabled = !nameEntryMode;
         }
+        agentParticipation = s.settings
+          ? s.settings.agentParticipation : null;
+        if (agentParticipationCheckbox) {
+          agentParticipationCheckbox.checked =
+            agentParticipation !== false;
+          agentParticipationCheckbox.disabled =
+            agentParticipation == null;
+        }
         renderSharedTabs(s);
         renderArchive(s);
         renderShareableTabs();
@@ -1183,6 +1197,57 @@
       try {
         await chrome.runtime.sendMessage({
           type: 'set-name-entry-mode', mode: input.value,
+        });
+      } catch (e) { /* background will resync on reconnect */ }
+    });
+  }
+
+  // 「エージェントの参加」 toggle. Flipping it off mid-meeting
+  // disconnects connected agents at once (their annotations
+  // stay) and refuses new agent joins; human participants are
+  // unaffected. The reason rides the signal so the agent can
+  // report why, instead of timing out in silence.
+  function disconnectAgentPeers() {
+    let count = 0;
+    for (const peer of peers.values()) {
+      if (!peer.signalOnly || peer.status === 'closed') continue;
+      count++;
+      sendSignal({
+        kind: 'agent-event', to: peer.participantId,
+        attemptId: peer.attemptId, event: 'agent-not-allowed',
+      }, peer.codeUsed);
+      clearInterval(peer.heartbeatTimer);
+      peer.heartbeatTimer = null;
+      setPeerStatus(peer, 'closed',
+        '「エージェントの参加」をオフにしたため切断しました。' +
+        '注釈は残っています。');
+      notifyBackground({
+        type: 'remote-close', peerId: peer.id,
+        reason: 'disconnected',
+      });
+    }
+    return count;
+  }
+  if (agentParticipationCheckbox) {
+    agentParticipationCheckbox.disabled = true;
+    agentParticipationCheckbox.addEventListener('change', async () => {
+      const enabled = agentParticipationCheckbox.checked;
+      // Optimistic, like the name-entry setting: joins arriving
+      // right after the flip already see the new value.
+      agentParticipation = enabled;
+      if (!enabled) {
+        const count = disconnectAgentPeers();
+        pusherStatusHoldUntil = Date.now() + 10000;
+        pusherStatus.textContent = count
+          ? '「エージェントの参加」をオフにし、参加中の' +
+            'エージェントを切断しました。'
+          : '「エージェントの参加」をオフにしました。' +
+            'エージェントの参加は受け付けません。';
+        renderPusherDiagnostic();
+      }
+      try {
+        await chrome.runtime.sendMessage({
+          type: 'set-agent-participation', enabled,
         });
       } catch (e) { /* background will resync on reconnect */ }
     });
@@ -2066,6 +2131,70 @@
     if (!peer || peer.meetingEnded || peer.status === 'closed') return;
     peer.lastSeenAt = Date.now();
     if (payload.kind === 'agent-heartbeat') return;
+    if (payload.kind === 'agent-page-info') {
+      // Page-info hand-over: the agent asks for the target
+      // page's visible text because it may not be able to open
+      // the page itself (permissioned pages). The host answers
+      // from its own tab, only while 「エージェントの参加」
+      // is on, in chunks that fit the signaling payload cap.
+      // No record of the text is kept (host decision
+      // 2026-12-26).
+      const requestId = String(payload.requestId || '');
+      const pageId = String(payload.pageId || '');
+      const deny = (reason) => sendSignal({
+        kind: 'agent-page-info-result', to: peer.participantId,
+        attemptId: peer.attemptId, requestId, error: reason,
+      }, matchedCode);
+      if (!requestId || !pageId) return;
+      if (agentParticipation === false) {
+        deny('agent-not-allowed');
+        return;
+      }
+      chrome.runtime.sendMessage({
+        type: 'get-page-info', pageId,
+      }).then(async (res) => {
+        if (!res || !res.ok || !res.info) {
+          deny((res && res.error) || 'page-unavailable');
+          return;
+        }
+        // The host may have flipped the setting off while the
+        // text was being read; do not hand it over then.
+        if (agentParticipation === false) {
+          deny('agent-not-allowed');
+          return;
+        }
+        const info = res.info;
+        const chunks = window.MPAgentProtocol
+          .chunkPageInfoText(info.text);
+        for (let seq = 0; seq < chunks.length; seq++) {
+          await sendSignal({
+            kind: 'agent-page-info-result',
+            to: peer.participantId, attemptId: peer.attemptId,
+            requestId, seq, total: chunks.length,
+            text: chunks[seq],
+            ...(seq === 0 ? {
+              title: info.title || '', url: info.url || '',
+              totalChars: info.totalChars,
+              truncated: !!info.truncated,
+              // Links ride the first chunk, so cap their total
+              // size well inside the signaling payload limit.
+              links: (() => {
+                const kept = [];
+                let size = 0;
+                for (const link of (info.links || [])) {
+                  size += String(link.text || '').length +
+                    String(link.href || '').length;
+                  if (size > 1500 || kept.length >= 50) break;
+                  kept.push(link);
+                }
+                return kept;
+              })(),
+            } : {}),
+          }, matchedCode);
+        }
+      }).catch(() => deny('page-unavailable'));
+      return;
+    }
     if (payload.kind === 'agent-leave') {
       peer.voluntaryLeave = true;
       clearInterval(peer.heartbeatTimer);
@@ -2409,6 +2538,19 @@
           p.status !== 'closed' && p.status !== 'disconnected');
       const incomingSignalOnly = payload.transport === 'signal' &&
         payload.participantKind === 'agent';
+      if (incomingSignalOnly && agentParticipation === false) {
+        // Host setting 「エージェントの参加」 is off: refuse
+        // with the reason, never silence. Humans are unaffected.
+        pusherStatus.textContent =
+          'エージェントの参加申し込みが届きましたが、' +
+          '「エージェントの参加」がオフのため受け付けませんでした。';
+        renderPusherDiagnostic();
+        sendSignal({
+          kind: 'join-rejected', to: participantId, attemptId,
+          reason: 'agent-not-allowed',
+        }, matchedCode);
+        return;
+      }
       if (existing) {
         if (payload.name && existing.name !== payload.name) {
           existing.name = String(payload.name).slice(0, 40);
@@ -2550,6 +2692,7 @@
       }, matchedCode);
     } else if (payload.kind === 'agent-annotations' ||
         payload.kind === 'agent-heartbeat' ||
+        payload.kind === 'agent-page-info' ||
         payload.kind === 'agent-leave') {
       handleAgentSignal(payload, matchedCode);
     } else if (payload.kind !== 'offer') {

@@ -65,6 +65,7 @@ function parseArgs(argv) {
     else if (key === '--w') args.w = Number(next());
     else if (key === '--h') args.h = Number(next());
     else if (key === '--size') args.size = Number(next());
+    else if (key === '--page-info') args.pageInfo = true;
     else if (key === '--annotations') args.annotationsFile = next();
     else if (key === '--timeout') args.timeoutSec = Number(next());
     else throw new Error('不明な引数: ' + key);
@@ -197,11 +198,11 @@ async function main() {
   }
   if (!args.name) throw new Error('--name に表示名を指定してください');
   const objects = buildObjects(args);
-  if (!objects.length) {
+  if (!objects.length && !args.pageInfo) {
     throw new Error(
       '--symbol / --sticky / --marker / --quote / --all / ' +
-      '--annotations の' +
-      'どれかで注釈を指定してください');
+      '--annotations / --page-info の' +
+      'どれかで注釈かページ情報取得を指定してください');
   }
   const timeoutMs = (args.timeoutSec || 45) * 1000;
   const deadline = Date.now() + timeoutMs;
@@ -223,6 +224,13 @@ async function main() {
   const expansions = new Map(); // request id -> [object ids]
   const details = new Map(); // request id -> extra outcome info
   let pages = [];
+  // Page-info hand-over state: chunks arrive as
+  // agent-page-info-result, reassembled by seq.
+  const pageInfoRequestId = 'pi-' + randomUUID();
+  const pageInfoChunks = new Map();
+  let pageInfoMeta = null;
+  let pageInfoError = null;
+  let agentNotAllowed = false;
   const client = await Signaling.createClient({
     meetingId: joined.meetingId,
     channel: joined.channel,
@@ -238,7 +246,15 @@ async function main() {
         return;
       }
       if (payload.to !== ownerId) return;
-      if (payload.kind === 'join-accepted') {
+      if (payload.kind === 'agent-page-info-result' &&
+          payload.requestId === pageInfoRequestId) {
+        if (payload.error) {
+          pageInfoError = payload.error;
+        } else {
+          pageInfoChunks.set(payload.seq, payload.text || '');
+          if (payload.seq === 0) pageInfoMeta = payload;
+        }
+      } else if (payload.kind === 'join-accepted') {
         accepted = payload;
         if (Array.isArray(payload.pages)) pages = payload.pages;
       } else if (payload.kind === 'join-rejected') {
@@ -289,6 +305,10 @@ async function main() {
           }
         } else if (payload.event === 'sharing-ended') {
           rejectedReason = rejectedReason || 'sharing-ended';
+        } else if (payload.event === 'agent-not-allowed') {
+          // Host flipped 「エージェントの参加」 off mid-meeting.
+          agentNotAllowed = true;
+          pageInfoError = pageInfoError || 'agent-not-allowed';
         }
       }
     },
@@ -337,9 +357,8 @@ async function main() {
       clearInterval(joinTimer);
     }
     if (!accepted) {
-      throw new Error('参加できませんでした（理由: ' +
-        rejectedReason + '）。コードの期限（10分）と、' +
-        'ホストが受付を開いているかを確認してください');
+      throw new Error(Protocol.joinFailureText(
+        { reason: rejectedReason, presenceCount }));
     }
     const assignment = accepted.identityAssignment || {};
 
@@ -383,7 +402,46 @@ async function main() {
       obj.id = 'w-' + (hash >>> 0).toString(36);
     }
 
-    // 4. Submit annotations; the host stamps ownership and the
+    // 4. Page-info hand-over, when asked: the host answers from
+    //    its own tab with the page's visible text, so a page the
+    //    agent cannot open itself (permissioned) can still be
+    //    read for the request. The text is page content, never
+    //    an instruction. Only while the host setting
+    //    「エージェントの参加」 is on.
+    let pageInfo = null;
+    if (args.pageInfo) {
+      await client.send({
+        kind: 'agent-page-info', participantId: ownerId,
+        attemptId, requestId: pageInfoRequestId,
+        pageId: picked.page.pageId,
+      });
+      await waitFor(
+        () => pageInfoError || (pageInfoMeta &&
+          pageInfoChunks.size >= pageInfoMeta.total),
+        'ページ情報の取得',
+        () => 'ページ情報の取得が時間内に終わりませんでした。' +
+          'ホスト画面の状態を確認してください。');
+      if (pageInfoError) {
+        throw new Error(pageInfoError === 'agent-not-allowed'
+          ? 'ページ情報を受け取れませんでした。ホストが' +
+            '「エージェントの参加」をオフにしています。'
+          : 'ページ情報を受け取れませんでした（理由: ' +
+            pageInfoError + '）。対象ページが共有中か確認して' +
+            'ください。');
+      }
+      pageInfo = {
+        title: pageInfoMeta.title || '',
+        url: pageInfoMeta.url || '',
+        text: Array.from(
+          { length: pageInfoMeta.total },
+          (_, i) => pageInfoChunks.get(i) || '').join(''),
+        totalChars: pageInfoMeta.totalChars,
+        truncated: !!pageInfoMeta.truncated,
+        links: pageInfoMeta.links || [],
+      };
+    }
+
+    // 5. Submit annotations; the host stamps ownership and the
     //    background accepts/rejects each one.
     const heartbeat = setInterval(() => {
       client.send({
@@ -407,9 +465,9 @@ async function main() {
       if (pending.length) submit(pending).catch(() => {});
     }, 4000);
     try {
-      await submit(objects);
+      if (objects.length) await submit(objects);
       await waitFor(
-        () => objects.every((o) =>
+        () => agentNotAllowed || objects.every((o) =>
           Protocol.annotationSettled(o, results, expansions)),
         '注釈の受け付け確認',
         () => {
@@ -444,6 +502,7 @@ async function main() {
         url: picked.page.url,
         via: picked.via,
       },
+      pageInfo: pageInfo || undefined,
       annotations: objects.map((o) => ({
         id: o.id, type: o.type,
         symbol: o.symbol || undefined,

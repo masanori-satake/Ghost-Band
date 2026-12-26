@@ -1243,8 +1243,87 @@
     return { matches, total, inViewTotal };
   }
 
+  // Visible page text for the agent page-info hand-over: the
+  // whole page as a reader sees it (headings, body, tables,
+  // links), not only the viewport. innerText already drops
+  // hidden elements and keeps block/table layout; our own
+  // overlay is excluded by cloning it out. Links keep their
+  // destinations, since "見えるものすべて" includes where a
+  // link leads. Capped in agent-protocol.js; past the cap the
+  // head is sent with truncated:true and the true length.
+  function extractPageInfo() {
+    const cap = (window.MPAgentProtocol &&
+      window.MPAgentProtocol.MAX_PAGE_INFO_CHARS) || 50000;
+    let text = '';
+    // innerText needs layout, so read the live body with our
+    // own overlay hidden for the read, then restore it. The
+    // hide/restore is synchronous: no frame paints in between.
+    const overlay = Array.from(document.querySelectorAll(
+      '[id^="meeting-pointer-"]'));
+    const savedDisplay = overlay.map((el) => el.style.display);
+    try {
+      for (const el of overlay) el.style.display = 'none';
+      text = (document.body.innerText || '').trim();
+    } catch (e) {
+      text = '';
+    } finally {
+      overlay.forEach((el, i) => {
+        el.style.display = savedDisplay[i];
+      });
+    }
+    if (!text) {
+      try {
+        const clone = document.body.cloneNode(true);
+        for (const el of clone.querySelectorAll(
+            '[id^="meeting-pointer-"], script, style, noscript')) {
+          el.remove();
+        }
+        text = (clone.textContent || '')
+          .replace(/[ \t]+/g, ' ').trim();
+      } catch (e) { text = ''; }
+    }
+    const links = [];
+    try {
+      for (const a of document.querySelectorAll('a[href]')) {
+        if (links.length >= 200) break;
+        if (a.closest('[id^="meeting-pointer-"]')) continue;
+        const label = (a.innerText || a.textContent || '')
+          .replace(/\s+/g, ' ').trim().slice(0, 120);
+        const href = String(a.href || '').slice(0, 500);
+        if (href && !href.startsWith('javascript:')) {
+          links.push({ text: label, href });
+        }
+      }
+    } catch (e) { /* links are best-effort */ }
+    const totalChars = text.length;
+    return {
+      title: document.title || '',
+      url: location.href,
+      text: text.slice(0, cap),
+      totalChars,
+      truncated: totalChars > cap,
+      links,
+    };
+  }
+
   port.onMessage.addListener((msg) => {
     if (!msg || !msg.type) return;
+    if (msg.type === 'page-info') {
+      try {
+        port.postMessage({
+          type: 'page-info-result', requestId: msg.requestId,
+          info: extractPageInfo(),
+        });
+      } catch (e) {
+        try {
+          port.postMessage({
+            type: 'page-info-result', requestId: msg.requestId,
+            info: null,
+          });
+        } catch (e2) { /* gone */ }
+      }
+      return;
+    }
     if (msg.type === 'stop') {
       teardown();
       return;

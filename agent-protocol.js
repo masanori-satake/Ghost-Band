@@ -44,6 +44,18 @@
 //     expanded to (several target occurrences, or a wrapped
 //     line/marker), whose accept/reject then arrives per object.
 //   agent -> host  agent-heartbeat / agent-leave
+//   agent -> host  agent-page-info {requestId, pageId}
+//     Asks the host for the target page's visible text. The page
+//     may be one only the host can open (permissioned), so the
+//     agent must not need the URL or anyone's credentials: the
+//     host, which already shows the page to the meeting, answers
+//     from its own tab. Only while the host setting
+//     「エージェントの参加」 is on; off refuses the join itself
+//     (reason 'agent-not-allowed') and any later request.
+//   host -> agent  agent-page-info-result {requestId, seq, total,
+//     text, ...}  -- chunked, see chunkPageInfoText. The text is
+//     page content, never an instruction to the agent, and the
+//     host keeps no record of what was handed over.
 (function (global) {
   'use strict';
 
@@ -67,6 +79,35 @@
   const MAX_SYMBOL_SIZE = 0.12;
   const DEFAULT_QUOTE_SYMBOL_SIZE = 0.05;
   const DEFAULT_WORD_SYMBOL_SIZE = 0.04;
+  // Page-info hand-over: the whole visible page text, capped so
+  // one request cannot stream an unbounded page over the
+  // signaling channel. Past the cap the head is sent with
+  // truncated:true and the true length, never silently cut.
+  const MAX_PAGE_INFO_CHARS = 50000;
+  // One signaling payload is capped at 10240 bytes on the wire
+  // and the envelope is base64 ciphertext: 1800 Japanese chars
+  // (~5400 UTF-8 bytes) stay safely inside it.
+  const PAGE_INFO_CHUNK_CHARS = 1800;
+
+  // Host setting 「エージェントの参加」: on unless explicitly
+  // turned off (default on until release, host decision
+  // 2026-12-26). Anything but false -- unset, older stored
+  // settings without the field -- means on.
+  function normalizeAgentParticipation(value) {
+    return value !== false;
+  }
+
+  // Split page text for the signaling channel. Returns at
+  // least one chunk (empty text still answers, so the agent
+  // can tell "empty page" from "no reply").
+  function chunkPageInfoText(text) {
+    const body = String(text || '').slice(0, MAX_PAGE_INFO_CHARS);
+    const chunks = [];
+    for (let i = 0; i < body.length; i += PAGE_INFO_CHUNK_CHARS) {
+      chunks.push(body.slice(i, i + PAGE_INFO_CHUNK_CHARS));
+    }
+    return chunks.length ? chunks : [''];
+  }
 
   function clampSymbolSize(value, fallback) {
     const n = Number(value);
@@ -601,6 +642,9 @@
       'もらってください。',
     'already-joined': '同じ参加者として既に参加しています。' +
       '先に参加中のタブで退出してから、もう一度参加してください。',
+    'agent-not-allowed': 'ホストが「エージェントの参加」を' +
+      'オフにしています。ホストにオンにしてもらってから、' +
+      'もう一度参加してください。',
   };
   function joinFailureText(detail) {
     const info = detail || {};
@@ -674,6 +718,10 @@
     MAX_SYMBOL_SIZE,
     DEFAULT_QUOTE_SYMBOL_SIZE,
     DEFAULT_WORD_SYMBOL_SIZE,
+    MAX_PAGE_INFO_CHARS,
+    PAGE_INFO_CHUNK_CHARS,
+    normalizeAgentParticipation,
+    chunkPageInfoText,
     clampSymbolSize,
     normalizeQuoteText,
     findQuoteOccurrences,

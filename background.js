@@ -15,6 +15,8 @@ importScripts('participant-identity.js');
 importScripts('host-display.js');
 // Shared shape constants, incl. the subtraction alpha rules.
 importScripts('shapes.js');
+// Agent participation rules (setting default, page-info caps).
+importScripts('agent-protocol.js');
 
 const state = {
   sharing: false,
@@ -75,7 +77,14 @@ const state = {
   // auto-assigned (or saved) name so Enter is enough, 'blank' starts
   // empty and requires typing a name. Null until storage has loaded,
   // so a participant page can wait instead of guessing the mode.
-  settings: { nameEntryMode: null },
+  // agentParticipation: host setting 「エージェントの参加」.
+  // Default on until release (host decision 2026-12-26); null
+  // until storage has loaded, like nameEntryMode. Off refuses
+  // agent joins and page-info hand-over; human participants are
+  // unaffected. Persisted like nameEntryMode, so the choice
+  // carries to the next meeting, and it can be flipped mid-
+  // meeting from the host page.
+  settings: { nameEntryMode: null, agentParticipation: null },
   // Session archive bookkeeping. startedAt is when sharing first
   // began in this worker's life (or an archive was resumed);
   // unsavedArchive is true while annotations exist that no saved
@@ -110,8 +119,12 @@ function loadSettings() {
         const settings = saved && saved[SETTINGS_KEY];
         state.settings.nameEntryMode = normalizeNameEntryMode(
           settings && settings.nameEntryMode);
+        state.settings.agentParticipation =
+          MPAgentProtocol.normalizeAgentParticipation(
+            settings && settings.agentParticipation);
       } catch (e) {
         state.settings.nameEntryMode = 'default';
+        state.settings.agentParticipation = true;
       }
       broadcastState();
       return state.settings;
@@ -120,14 +133,27 @@ function loadSettings() {
   return settingsLoadPromise;
 }
 
+async function persistSettings() {
+  try {
+    await chrome.storage.local.set({
+      [SETTINGS_KEY]: { ...state.settings },
+    });
+  } catch (e) { /* setting still applies for this worker's life */ }
+}
+
 async function setNameEntryMode(mode) {
   await loadSettings();
   state.settings.nameEntryMode = normalizeNameEntryMode(mode);
-  try {
-    await chrome.storage.local.set({
-      [SETTINGS_KEY]: { nameEntryMode: state.settings.nameEntryMode },
-    });
-  } catch (e) { /* setting still applies for this worker's life */ }
+  await persistSettings();
+  broadcastState();
+  return state.settings;
+}
+
+async function setAgentParticipation(enabled) {
+  await loadSettings();
+  state.settings.agentParticipation =
+    MPAgentProtocol.normalizeAgentParticipation(enabled);
+  await persistSettings();
   broadcastState();
   return state.settings;
 }
@@ -1279,6 +1305,49 @@ function requestQuoteSearch(pageId, quote, target, limit, all) {
     }
   });
 }
+const pendingPageInfos = new Map(); // requestId -> resolve(info)
+let pageInfoSeq = 0;
+
+// Agent page-info hand-over: ask the target tab's content
+// script for the page's visible text, so an agent can work on
+// a page it could not open itself (permissioned pages) without
+// anyone handing it credentials. Same page gate as quote
+// search, plus the host setting: while 「エージェントの参加」
+// is off, nothing is handed over. No record of the text is
+// kept here (host decision 2026-12-26: content important
+// enough to record means turning agent participation off).
+function requestPageInfo(pageId) {
+  const page = pages.get(pageId);
+  if (state.settings.agentParticipation === false) {
+    return Promise.resolve({ error: 'agent-not-allowed' });
+  }
+  if (!state.sharing || !page || !page.commentsEnabled ||
+      page.tabClosed || page.shareStopped || !page.explicitShared ||
+      !sharedTabs.has(page.tabId) || !isTabCurrentPage(page)) {
+    return Promise.resolve({ error: 'page-unavailable' });
+  }
+  const port = hostPorts.get(page.tabId);
+  if (!port) return Promise.resolve({ error: 'page-unavailable' });
+  const requestId = ++pageInfoSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingPageInfos.delete(requestId);
+      resolve({ error: 'page-unavailable' });
+    }, 5000);
+    pendingPageInfos.set(requestId, (info) => {
+      clearTimeout(timer);
+      resolve(info && typeof info.text === 'string'
+        ? info : { error: 'page-unavailable' });
+    });
+    try {
+      port.postMessage({ type: 'page-info', requestId });
+    } catch (e) {
+      clearTimeout(timer);
+      pendingPageInfos.delete(requestId);
+      resolve({ error: 'page-unavailable' });
+    }
+  });
+}
 let captureSnapshotSeq = 0;
 
 function requestAnnotationSnapshot(tabId) {
@@ -1841,7 +1910,8 @@ async function injectOverlay(tabId) {
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
-      files: ['material-icons.js', 'shapes.js', 'content.js'],
+      files: ['material-icons.js', 'shapes.js',
+        'agent-protocol.js', 'content.js'],
     });
   } catch (e) {
     // Not injectable (chrome://, Web Store, ...). The page stays registered
@@ -2654,7 +2724,13 @@ function handleParticipantMessage(msg, port) {
 
 function handleHostMessage(msg, tabId) {
   if (!msg || !msg.type) return;
-  if (msg.type === 'find-quote-result') {
+  if (msg.type === 'page-info-result') {
+    const resolve = pendingPageInfos.get(msg.requestId);
+    if (resolve) {
+      pendingPageInfos.delete(msg.requestId);
+      resolve(msg.info);
+    }
+  } else if (msg.type === 'find-quote-result') {
     const resolve = pendingQuoteSearches.get(msg.requestId);
     if (resolve) {
       pendingQuoteSearches.delete(msg.requestId);
@@ -3406,6 +3482,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'set-name-entry-mode') {
         await setNameEntryMode(msg.mode);
         sendResponse({ ok: true, state: publicState() });
+      } else if (msg.type === 'set-agent-participation') {
+        await setAgentParticipation(msg.enabled);
+        sendResponse({ ok: true, state: publicState() });
+      } else if (msg.type === 'get-page-info') {
+        const info = await requestPageInfo(msg.pageId);
+        sendResponse(info && !info.error
+          ? { ok: true, info }
+          : { ok: false, error: (info && info.error) ||
+              'page-unavailable' });
       } else if (msg.type === 'find-quote') {
         const found = await requestQuoteSearch(
           msg.pageId, String(msg.quote || '').slice(0, 300),

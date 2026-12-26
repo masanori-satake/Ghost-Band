@@ -22,7 +22,8 @@ All notable changes to Ghost-Band are documented here.
   like a button, paired actions share rows with shorter labels
   ("セッション終了", "注釈を消す", "注釈受付停止/再開",
   "注釈表示"), the settings summary names its contents, and the
-  icon license moved into the help section.
+  icon license notice left the screens (attribution is in the
+  README license section).
 - Pointer trails now stay whole while dragging and disappear all
   at once about 2 seconds after release, instead of fading away
   from the tail. The same behaviour applies on the host overlay
@@ -43,7 +44,7 @@ All notable changes to Ghost-Band are documented here.
   見えない形にし、並ぶ操作は横並びで短い文言（「セッション終了」
   「注釈を消す」「注釈受付停止／再開」「注釈表示」）にしました。
   設定の見出しには中身を書き、アイコンのライセンス表示は
-  使い方の中へ移しました。
+  画面から外しました（帰属表示はREADMEのライセンス節）。
 - ポインターの軌跡は、ドラッグしている間は全体が残り、
   マウスを離してから約2秒後に全体が一度に消えるように
   しました。端から少しずつ薄くなる形ではありません。

@@ -34,12 +34,15 @@
 </div>
 <details id="name-entry-details">
   <summary>設定（エージェントの参加・参加者名）</summary>
+  <fieldset class="setting-group">
+    <legend>エージェントの参加</legend>
   <label class="check-label"
     title="オンの間、エージェントが招待コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
     <input type="checkbox" id="agent-participation-checkbox" checked>
-    エージェントの参加
+    許可する
   </label>
-  <fieldset id="name-entry-mode-setting">
+  </fieldset>
+  <fieldset id="name-entry-mode-setting" class="setting-group">
     <legend>参加者名の入力方式</legend>
     <label>
       <input type="radio" name="name-entry-mode" value="default">
@@ -57,7 +60,6 @@
   <p class="note">ホストが表示する共有ページを切り替えると、参加者ページも追従します。
   注釈受付は、共有中表示（ページ右上）のクリックでも切り替えられます。
   注釈の表示／非表示はAlt+Shift+Hでも切り替えられます。</p>
-  <p class="note">ライセンス: ボタンアイコンは Material Symbols（Google、Apache License 2.0）</p>
 </details>
 <script src="../lib/material-icons.js"></script>
 <script src="../lib/shapes.js"></script>

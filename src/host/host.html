@@ -152,12 +152,17 @@
 
 <section id="name-entry-section">
   <details>
-  <summary><h2>設定</h2></summary>
+  <summary><h2>設定（エージェントの参加・参加者名）</h2></summary>
+  <fieldset class="setting-group">
+    <legend>エージェントの参加</legend>
   <label class="check-label"
     title="オンの間、エージェントが招待コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
     <input type="checkbox" id="agent-participation-checkbox" checked>
-    エージェントの参加
+    許可する
   </label>
+  </fieldset>
+  <fieldset class="setting-group">
+    <legend>参加者名の入力方式</legend>
   <p class="note">
     参加者は、共有画面が見える前に名前を確定します。
     変更は、その後に参加する人に適用され、次回も保持されます。
@@ -171,6 +176,7 @@
     <input type="radio" name="name-entry-mode" value="blank">
     空欄で入力を促す（名前を入力しないと入れない）
   </label>
+  </fieldset>
   </details>
 </section>
 
@@ -200,6 +206,5 @@
 <script src="../lib/archive.js"></script>
 <script src="../lib/screenshot-transport.js"></script>
 <script src="host.js"></script>
-<details class="info"><summary title="ライセンス表示" aria-label="ライセンス表示">ⓘ</summary><p class="note">ボタンアイコン: Material Symbols（Google、Apache License 2.0）</p></details>
 </body>
 </html>

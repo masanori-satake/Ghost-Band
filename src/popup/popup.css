@@ -139,10 +139,6 @@ input[type="radio"] { width: 20px; height: 20px; vertical-align: -4px; }
 #capture-warning { min-height: 1.5em; }
 #capture-warning:empty { display: block; }
 #page-list, #inactive-page-list { min-height: 44px; }
-details.info { display: inline-block; }
-details.info > summary { list-style: none; cursor: pointer; min-height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; }
-details.info > summary::-webkit-details-marker { display: none; }
-details.info[open] { display: block; }
 
 /* 0.6.29 popup compaction: guidance is not a button, paired
    actions share a row, summaries show they open. */
@@ -172,3 +168,12 @@ details[open] > summary::after { transform: rotate(90deg); }
 #tab-groups h2 { margin: 8px 0 2px; }
 #page-list, #inactive-page-list { min-height: 0; }
 #capture-warning:empty { display: none; }
+
+/* Settings: one bordered group per setting item. */
+.setting-group {
+  border: 1px solid #c8c5d0; border-radius: 16px;
+  padding: 8px 14px 10px; margin: 10px 0;
+  background: var(--md-surface-container, #f1eff7);
+}
+.setting-group legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
+.setting-group .check-label { min-height: 36px; }

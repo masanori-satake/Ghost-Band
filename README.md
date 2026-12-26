@@ -89,7 +89,7 @@ credentials are ever handed to the agent.
 MIT. See [LICENSE](LICENSE).
 
 Button icons are Material Symbols by Google, licensed under the
-Apache License 2.0 (https://github.com/google/material-design-icons).
+Apache License 2.0 (<https://github.com/google/material-design-icons>).
 
 ---
 
@@ -169,4 +169,4 @@ AIエージェントがブラウザを介さず参加者として入り、共有
 MIT。[LICENSE](LICENSE) を参照してください。
 
 ボタンアイコンはGoogleのMaterial Symbolsで、Apache License 2.0
-（https://github.com/google/material-design-icons）です。
+（<https://github.com/google/material-design-icons>）です。

@@ -2173,6 +2173,17 @@
       lastSharedTabsState.archive &&
       lastSharedTabsState.archive.sessionEndedAt;
     if (endedAt && acceptance.openedAt <= endedAt) {
+      // Tell the requester why before closing: closing silently
+      // left it retrying until its own timeout, blaming the code.
+      if (payload.kind === 'join-request' &&
+          payload.participantId && payload.attemptId) {
+        await sendSignal({
+          kind: 'join-rejected',
+          to: String(payload.participantId),
+          attemptId: String(payload.attemptId),
+          reason: 'meeting-ended',
+        }, matchedCode);
+      }
       closeAcceptance('meeting-ended');
       return;
     }
@@ -2223,12 +2234,17 @@
         (p) => p.method === 'pusher' &&
           p.participantId === participantId &&
           p.status !== 'closed' && p.status !== 'disconnected');
+      const incomingSignalOnly = payload.transport === 'signal' &&
+        payload.participantKind === 'agent';
       if (existing) {
         if (payload.name && existing.name !== payload.name) {
           existing.name = String(payload.name).slice(0, 40);
           renderPeer(existing);
         }
-        if (existing.attemptId === attemptId) {
+        const peerAction = window.MPAgentProtocol.existingPeerAction(
+          existing,
+          { attemptId, signalOnly: incomingSignalOnly });
+        if (peerAction === 'ack') {
           // Re-send of the same attempt: acknowledge again (the
           // participant retries until the acknowledgement arrives).
           // The assignment may still be in flight from the first
@@ -2244,7 +2260,7 @@
           }, matchedCode);
           return;
         }
-        if (existing.status === 'connected') {
+        if (peerAction === 'reject-already-joined') {
           // Same participantId means the same browser profile (the
           // identity lives in localStorage), e.g. an agent joining
           // from the host's own Chrome while that Chrome's
@@ -2252,6 +2268,8 @@
           // connection is right, but staying silent left the new
           // tab retrying for two minutes and then blaming the code
           // expiry. Reject explicitly so it can say what to do.
+          // A connected agent peer is exempt (existingPeerAction):
+          // the same agent rejoining replaces its stale peer.
           pusherStatus.textContent =
             '接続済みの参加者と同じブラウザから新しい参加申し込みが' +
             '届きました。既存の接続を維持し、新しい申し込みは' +
@@ -2268,9 +2286,13 @@
           '同じ参加者の新しい参加申し込みが届きました。' +
           '古い接続を作り直します…';
         clearPeerConnectWatch(existing);
+        clearInterval(existing.heartbeatTimer);
+        existing.heartbeatTimer = null;
         peers.delete(existing.id);
         if (existing.cardEl) existing.cardEl.remove();
-        try { existing.pc.close(); } catch (e) { /* already closed */ }
+        try {
+          if (existing.pc) existing.pc.close();
+        } catch (e) { /* already closed */ }
         notifyBackground({
           type: 'remote-close', peerId: existing.id,
         });
@@ -2283,8 +2305,7 @@
           if (old.cardEl) old.cardEl.remove();
         }
       }
-      const signalOnly = payload.transport === 'signal' &&
-        payload.participantKind === 'agent';
+      const signalOnly = incomingSignalOnly;
       const peer = createPeer('pusher',
         String(payload.name || '名前入力中').slice(0, 40),
         { signalOnly });
@@ -2470,6 +2491,115 @@
     }
   }
 
+  // One signaling client for an open acceptance. If the socket
+  // dies while acceptance is open (network drop, hidden-tab timer
+  // throttling starving the heartbeat), reconnect with the same
+  // meeting/code/token instead of leaving a dead acceptance that
+  // silently swallows join requests until their timeout: the
+  // code still verifies at the endpoint, so from the joiner's
+  // side it looked like the host simply never answered
+  // (2026-12-26 agent rejoin). Reconnects are capped; after the
+  // cap the status text tells the host to reopen acceptance.
+  const MAX_ACCEPTANCE_RECONNECTS = 5;
+  function scheduleAcceptanceReconnect(current) {
+    if (acceptance !== current || current.reconnectTimer) return;
+    if (current.reconnectAttempts >= MAX_ACCEPTANCE_RECONNECTS) {
+      pusherStatusHoldUntil = Date.now() + 60000;
+      pusherStatus.textContent =
+        'Pusherとの接続が切れました。ネットワークを確認し、' +
+        '受付を開き直してください。下の「困ったときの情報」も' +
+        '確認してください。';
+      renderPusherDiagnostic();
+      return;
+    }
+    current.reconnectAttempts++;
+    const delay = Math.min(2000 * current.reconnectAttempts, 10000);
+    pusherStatusHoldUntil = Date.now() + delay + 10000;
+    pusherStatus.textContent =
+      'Pusherとの接続が切れました。再接続しています…';
+    renderPusherDiagnostic();
+    current.reconnectTimer = setTimeout(async () => {
+      current.reconnectTimer = null;
+      if (acceptance !== current) return;
+      try {
+        const client = await makeAcceptanceClient(current);
+        if (acceptance !== current) { client.close(); return; }
+        current.client = client;
+        for (const code of current.codes) {
+          client.addCode(code, code === current.code);
+        }
+        current.diag.fingerprint =
+          window.MPPusherSignaling.configFingerprint(
+            null, client.channel);
+        renderPusherDiagnostic();
+      } catch (e) {
+        scheduleAcceptanceReconnect(current);
+      }
+    }, delay);
+  }
+
+  async function makeAcceptanceClient(current) {
+    return window.MPPusherSignaling.createClient({
+      meetingId: current.meetingId,
+      channel: current.channel,
+      code: current.code,
+      token: current.hostToken,
+      selfId: window.MPPusherSignaling.randomId('host-'),
+      onRawEvent: () => {
+        if (acceptance !== current) return;
+        current.diag.rawReceived =
+          (current.diag.rawReceived || 0) + 1;
+        renderPusherDiagnostic();
+      },
+      onDecryptError: () => {
+        if (acceptance !== current) return;
+        current.diag.decryptErrors =
+          (current.diag.decryptErrors || 0) + 1;
+        renderPusherDiagnostic();
+      },
+      onMessage: onSignal,
+      onStatus: (detail) => {
+        if (acceptance !== current) return;
+        const type = detail && detail.type;
+        if (type === 'subscribed') {
+          current.diag.subscribed = true;
+          current.reconnectAttempts = 0;
+          renderAcceptance();
+          sendPresence();
+          return;
+        }
+        current.diag.lastError = pusherDetailText(detail);
+        if (type === 'auth-error' || type === 'subscription-error') {
+          current.diag.subscribed = false;
+          pusherStatusHoldUntil = Date.now() + 60000;
+          pusherStatus.textContent =
+            '認証に失敗しました。ネットワークを確認して、' +
+            '受付を開き直してください。繰り返す場合は、下の' +
+            '「予備（手渡し）」を使ってください。' +
+            '下の「困ったときの情報」も確認してください。';
+          revealManualSection();
+        } else if (type === 'client-events-disabled') {
+          pusherStatusHoldUntil = Date.now() + 60000;
+          pusherStatus.textContent =
+            'Pusher側でクライアントイベントが無効なため、参加者と' +
+            '接続情報を交換できません。Pusherダッシュボードの' +
+            'App Settingsで「Enable client events」を有効にして、' +
+            '受付を開き直してください。';
+        } else if (type === 'payload-too-large' ||
+            type === 'pusher-error') {
+          pusherStatusHoldUntil = Date.now() + 10000;
+          pusherStatus.textContent =
+            'Pusherでエラーがありました。接続は続いています。' +
+            '下の「困ったときの情報」を確認してください。';
+        } else if (detail && detail.fatal) {
+          current.diag.subscribed = false;
+          scheduleAcceptanceReconnect(current);
+        }
+        renderPusherDiagnostic();
+      },
+    });
+  }
+
   async function openAcceptanceOnce() {
     if (acceptance) return acceptance;
     if (!pusherConfigComplete) {
@@ -2508,6 +2638,7 @@
       channel: meeting.channel,
       code: meeting.code, codes: [meeting.code],
       gate, client: null, joining: new Map(), timer: null,
+      reconnectAttempts: 0, reconnectTimer: null,
       openedAt: Date.now(),
       diag: {
         subscribed: false, joinRequests: 0, lastJoinRequestAt: 0,
@@ -2519,73 +2650,7 @@
     };
     renderAcceptance();
     try {
-      acceptance.client = await window.MPPusherSignaling.createClient({
-        meetingId: acceptance.meetingId,
-        channel: acceptance.channel,
-        code: acceptance.code,
-        token: acceptance.hostToken,
-        selfId: window.MPPusherSignaling.randomId('host-'),
-        onRawEvent: () => {
-          if (!acceptance) return;
-          acceptance.diag.rawReceived =
-            (acceptance.diag.rawReceived || 0) + 1;
-          renderPusherDiagnostic();
-        },
-        onDecryptError: () => {
-          if (!acceptance) return;
-          acceptance.diag.decryptErrors =
-            (acceptance.diag.decryptErrors || 0) + 1;
-          renderPusherDiagnostic();
-        },
-        onMessage: onSignal,
-        onStatus: (detail) => {
-          if (!acceptance) return;
-          const type = detail && detail.type;
-          if (type === 'subscribed') {
-            acceptance.diag.subscribed = true;
-            renderAcceptance();
-            sendPresence();
-            return;
-          }
-          acceptance.diag.lastError = pusherDetailText(detail);
-          if (type === 'auth-error' || type === 'subscription-error') {
-            acceptance.diag.subscribed = false;
-            pusherStatusHoldUntil = Date.now() + 60000;
-            pusherStatus.textContent =
-              '認証に失敗しました。ネットワークを確認して、' +
-              '受付を開き直してください。繰り返す場合は、下の' +
-              '「予備（手渡し）」を使ってください。' +
-              '下の「困ったときの情報」も確認してください。';
-            revealManualSection();
-          } else if (type === 'client-events-disabled') {
-            pusherStatusHoldUntil = Date.now() + 60000;
-            pusherStatus.textContent =
-              'Pusher側でクライアントイベントが無効なため、参加者と' +
-              '接続情報を交換できません。Pusherダッシュボードの' +
-              'App Settingsで「Enable client events」を有効にして、' +
-              '受付を開き直してください。';
-          } else if (type === 'payload-too-large' ||
-              type === 'pusher-error') {
-            pusherStatusHoldUntil = Date.now() + 10000;
-            pusherStatus.textContent =
-              'Pusherでエラーがありました。接続は続いています。' +
-              '下の「困ったときの情報」を確認してください。';
-          } else if (detail && detail.fatal) {
-            acceptance.diag.subscribed = false;
-            pusherStatusHoldUntil = Date.now() + 60000;
-            pusherStatus.textContent =
-              detail.stage === 'subscribed'
-                ? 'Pusherとの接続が切れました。ネットワークを確認し、' +
-                  '受付を開き直してください。下の「困ったときの情報」も' +
-                  '確認してください。'
-                : 'Pusherに接続できませんでした。ネットワークや' +
-                  'プロキシ、広告ブロックがWebSocketを止めて' +
-                  'いないか確認し、受付を開き直してください。' +
-                  '下の「困ったときの情報」も確認してください。';
-          }
-          renderPusherDiagnostic();
-        },
-      });
+      acceptance.client = await makeAcceptanceClient(acceptance);
     } catch (e) {
       const closing = acceptance;
       acceptance = null;
@@ -2621,12 +2686,15 @@
     const closing = acceptance;
     acceptance = null;
     clearInterval(closing.timer);
+    clearTimeout(closing.reconnectTimer);
+    closing.reconnectTimer = null;
     // Stop new joins and re-authentication at the endpoint too.
     // Failure must not block ending the meeting locally.
     window.MPPusherSignaling.closeMeeting(
       closing.meetingId, closing.hostToken).catch(() => {});
     for (const peer of peers.values()) {
-      if (peer.method !== 'pusher' || peer.status === 'connected') {
+      if (!closing.client || peer.method !== 'pusher' ||
+          peer.status === 'connected') {
         continue;
       }
       closing.client.send({
@@ -2634,7 +2702,9 @@
         attemptId: peer.attemptId, reason: reason || 'closed',
       }, peer.codeUsed || closing.code).catch(() => {});
     }
-    setTimeout(() => closing.client.close(), 300);
+    if (closing.client) {
+      setTimeout(() => closing.client.close(), 300);
+    }
     renderAcceptance();
     notifyAcceptance();
   }

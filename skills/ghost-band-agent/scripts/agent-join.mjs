@@ -146,6 +146,7 @@ async function main() {
 
   let accepted = null;
   let rejectedReason = null;
+  let presenceCount = 0;
   const results = new Map(); // object id -> outcome
   const candidates = new Map(); // object id -> quote candidates
   let pages = [];
@@ -156,6 +157,13 @@ async function main() {
     token: joined.participantToken,
     selfId: 'agent-' + randomUUID(),
     onMessage(payload) {
+      // Host-presence proves a host is listening on this channel
+      // under this code; its absence on a join timeout splits
+      // "no host" from "host there but not answering".
+      if (payload.kind === 'host-presence') {
+        presenceCount++;
+        return;
+      }
       if (payload.to !== ownerId) return;
       if (payload.kind === 'join-accepted') {
         accepted = payload;
@@ -190,10 +198,12 @@ async function main() {
     },
   });
 
-  const waitFor = async (done, what) => {
+  const waitFor = async (done, what, timeoutText) => {
     while (!done()) {
       if (Date.now() > deadline) {
-        throw new Error(what + 'が時間内に終わりませんでした');
+        throw new Error(timeoutText
+          ? timeoutText()
+          : what + 'が時間内に終わりませんでした');
       }
       await new Promise((r) => setTimeout(r, 200));
     }
@@ -219,7 +229,8 @@ async function main() {
     }, 2000);
     await client.send(joinPayload);
     try {
-      await waitFor(() => accepted || rejectedReason, '参加');
+      await waitFor(() => accepted || rejectedReason, '参加',
+        () => Protocol.joinFailureText({ presenceCount }));
     } finally {
       clearInterval(joinTimer);
     }
@@ -282,12 +293,20 @@ async function main() {
     if (!summary.ok) process.exitCode = 2;
   } finally {
     // 5. Leave explicitly so the roster shows 退席, not a drop.
-    try {
-      await client.send({
-        kind: 'agent-leave',
-        participantId: ownerId, attemptId,
-      });
-    } catch (e) { /* already gone */ }
+    // Only when the join was accepted: a leave for an attempt the
+    // host never acked could close a peer whose ack was merely
+    // late. Settle briefly after sending -- closing the socket in
+    // the same tick can drop the queued client event, leaving a
+    // stale connected peer that the next run collides with.
+    if (accepted) {
+      try {
+        await client.send({
+          kind: 'agent-leave',
+          participantId: ownerId, attemptId,
+        });
+        await new Promise((r) => setTimeout(r, 300));
+      } catch (e) { /* already gone */ }
+    }
     client.close();
   }
 }

@@ -7,6 +7,32 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.16] - 2026-12-26
+
+### English
+
+- Agent rejoin no longer times out silently. A connected agent
+  peer is replaced when the same agent rejoins (its earlier leave
+  signal may never have arrived), instead of colliding with the
+  stale peer. The host signaling socket now reconnects while
+  acceptance is open instead of leaving a dead acceptance that
+  swallows join requests. A join request after the meeting ended
+  gets an explicit rejection. The agent client counts
+  host-presence signals and its failure text now distinguishes
+  "no host listening" from "host there but not answering", and
+  maps rejection reasons to plain wording.
+
+### 日本語
+
+- エージェントの再参加が無応答で時間切れにならないよう修正。
+  同じエージェントが再参加したら、前の退出信号が届いていない
+  場合でも古い接続を作り直して受け付ける。受付を開いている間
+  にホストの信号ソケットが切れたら自動で再接続し、参加申し
+  込みを黙って飲み込む状態にしない。会議終了後の参加申し込み
+  には理由を返して断る。エージェント側はホストの生存信号を
+  数え、失敗文言で「ホストが聞いていない」と「ホストはいるが
+  応答がない」を区別し、拒否理由も分かる言葉で出す。
+
 ## [0.6.15] - 2026-12-26
 
 ### English

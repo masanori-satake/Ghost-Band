@@ -234,6 +234,75 @@
     return { page: null, via: null };
   }
 
+  // What the host does with a join request whose participantId
+  // already has a peer. Same attempt = retry, acknowledge again.
+  // A connected human peer means the same browser profile is
+  // already in: reject explicitly. A connected *agent* peer is
+  // different: the agent identity is stable across short-lived
+  // runs, and the previous run may have ended without its leave
+  // signal arriving (socket closed right after sending). The new
+  // run is the same agent coming back, so replace the stale peer
+  // instead of rejecting the agent from its own meeting until the
+  // heartbeat watch notices (35s) -- and never stay silent.
+  function existingPeerAction(existing, incoming) {
+    if (!existing) return 'new';
+    if (existing.attemptId === incoming.attemptId) return 'ack';
+    if (existing.status === 'connected' &&
+        !(existing.signalOnly && incoming.signalOnly)) {
+      return 'reject-already-joined';
+    }
+    return 'replace';
+  }
+
+  // Agent-facing join failure text. The agent already passed the
+  // auth endpoint's code check by the time it waits for the host
+  // acknowledgement, so a timeout splits by whether host-presence
+  // signals arrived: none means no host is listening on the
+  // channel (acceptance closed, host page closed/reloaded, or the
+  // host signaling socket died); some means the host is there but
+  // the join request was not answered. Rejection reasons map to
+  // the same wording the participant page uses.
+  const JOIN_REJECT_TEXT = {
+    expired: '参加コードの期限が切れています。' +
+      'ホストに新しい参加コードをもらってください。',
+    attempts: '参加の試行回数が上限に達しました。' +
+      'ホストにコードを再発行してもらってください。',
+    closed: 'ホストが受付を閉じました。' +
+      '受付が開いたら、コードを入力し直してください。',
+    'meeting-ended': '会議が終了したため、この参加コードは' +
+      '無効になりました。ホストから新しい参加コードを' +
+      'もらってください。',
+    'already-joined': '同じ参加者として既に参加しています。' +
+      '先に参加中のタブで退出してから、もう一度参加してください。',
+  };
+  function joinFailureText(detail) {
+    const info = detail || {};
+    if (info.reason) {
+      if (JOIN_REJECT_TEXT[info.reason]) {
+        return '参加できませんでした。' +
+          JOIN_REJECT_TEXT[info.reason];
+      }
+      if (String(info.reason).startsWith('signaling-')) {
+        return '参加できませんでした。信号チャネルへの接続が' +
+          '切れました（' + info.reason + '）。' +
+          'ネットワークを確認して、もう一度参加してください。';
+      }
+      return '参加できませんでした（理由: ' + info.reason + '）。' +
+        'コードの期限（10分）と、ホストが受付を開いているか' +
+        '確認してください。';
+    }
+    if (!info.presenceCount) {
+      return '参加が時間内に終わりませんでした。' +
+        'コードの検証は通過していますが、ホストの生存信号が' +
+        '届いていません。受付が開いているか、ホストページが' +
+        '開いたままか確認してください。';
+    }
+    return '参加が時間内に終わりませんでした。' +
+      'ホストの生存信号は届いています（' + info.presenceCount +
+      '件）が、参加申し込みへの応答がありません。' +
+      'ホスト画面の診断表示を確認してください。';
+  }
+
   global.MPAgentProtocol = {
     MAX_OBJECTS_PER_BATCH,
     MAX_TEXT_LENGTH,
@@ -249,6 +318,8 @@
     sanitizeAgentObjects,
     summarizePages,
     pickTargetPage,
+    existingPeerAction,
+    joinFailureText,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPAgentProtocol;

@@ -228,6 +228,55 @@ async function main() {
     assert.ok(Math.abs(pin.x - 0.475) < 1e-9);
   });
 
+  await check('existing peer: agent rejoin replaces, human rejects',
+    () => {
+      const agentPeer = {
+        attemptId: 'a1', status: 'connected', signalOnly: true,
+      };
+      // Same agent, new run: replace the stale peer (its leave
+      // may never have arrived) instead of already-joined.
+      assert.equal(Protocol.existingPeerAction(agentPeer,
+        { attemptId: 'a2', signalOnly: true }), 'replace');
+      // Retry of the same attempt: acknowledge again.
+      assert.equal(Protocol.existingPeerAction(agentPeer,
+        { attemptId: 'a1', signalOnly: true }), 'ack');
+      // Connected human peer, new attempt: explicit rejection.
+      assert.equal(Protocol.existingPeerAction(
+        { attemptId: 'a1', status: 'connected', signalOnly: false },
+        { attemptId: 'a2', signalOnly: false }),
+        'reject-already-joined');
+      // Agent joining while the same identity's human tab is in:
+      // still rejected (that tab is the live participant).
+      assert.equal(Protocol.existingPeerAction(
+        { attemptId: 'a1', status: 'connected', signalOnly: false },
+        { attemptId: 'a2', signalOnly: true }),
+        'reject-already-joined');
+      // Not-yet-connected peer: replace as before.
+      assert.equal(Protocol.existingPeerAction(
+        { attemptId: 'a1', status: 'waiting-offer',
+          signalOnly: false },
+        { attemptId: 'a2', signalOnly: false }), 'replace');
+      assert.equal(Protocol.existingPeerAction(null,
+        { attemptId: 'a2', signalOnly: true }), 'new');
+    });
+
+  await check('join failure text splits by presence and reason',
+    () => {
+      // No host-presence: code verified, but nobody listening.
+      assert.match(Protocol.joinFailureText({ presenceCount: 0 }),
+        /生存信号が届いていません/);
+      assert.match(Protocol.joinFailureText({ presenceCount: 3 }),
+        /生存信号は届いています（3件）/);
+      assert.match(Protocol.joinFailureText(
+        { reason: 'meeting-ended' }), /会議が終了/);
+      assert.match(Protocol.joinFailureText(
+        { reason: 'already-joined' }), /既に参加/);
+      assert.match(Protocol.joinFailureText(
+        { reason: 'signaling-closed' }), /信号チャネル/);
+      assert.match(Protocol.joinFailureText(
+        { reason: 'expired' }), /期限が切れ/);
+    });
+
   await check('agent script rejects a bad code without network', () => {
     const script = path.join(__dirname, '..', 'skills',
       'ghost-band-agent', 'scripts', 'agent-join.mjs');

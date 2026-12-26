@@ -2002,10 +2002,18 @@ async function addSharedTab(tabId, options) {
       }
       for (const obj of objects.values()) {
         if (obj.pageId === oldPage.pageId) {
+          const oldRev = obj.rev;
           obj.pageId = page.pageId;
           obj.pageUrl = page.url;
           obj.pageTitle = page.title;
           obj.rev = ++objectRevSeq;
+          // Keep the copied screenshot's rect for this annotation
+          // in step, but only when it matched the pre-move rev.
+          for (const rect of page.lastScreenshotRects || []) {
+            if (rect.id === obj.id && rect.rev === oldRev) {
+              rect.rev = obj.rev;
+            }
+          }
         }
       }
       pages.delete(oldPage.pageId);

@@ -45,7 +45,7 @@ secret を持つ者は誰でも任意のプライベートチャネルへ購読�
 
 ## 2. 移行前方式の棚卸し（0.5.10時点）
 
-実招待コード（`src/lib/pusher-signaling.js`、`src/host/host.js`、`src/participant/participant.js`、0.5.10）で確認した。
+実コード（`src/lib/pusher-signaling.js`、`src/host/host.js`、`src/participant/participant.js`、0.5.10）で確認した。
 
 ### 2.1 招待コードとチャネル名
 
@@ -315,7 +315,7 @@ sequenceDiagram
 残すもの:
 
 - 時刻、操作の種類（作成／検証成功／検証失敗／再発行／終了／認証発行）、
-  結果招待コード、セッションIDのハッシュ（先頭8文字程度）。
+  結果コード、セッションIDのハッシュ（先頭8文字程度）。
 - IP アドレスはレート制限のために使うが、保存する場合は
   日替わり salt でハッシュ化し、保持は7日まで。
 

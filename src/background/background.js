@@ -2672,7 +2672,8 @@ function handleParticipantMessage(msg, port) {
       if (person.color) msg.color = person.color;
     }
     const page = pages.get(msg.pageId);
-    if (state.sharing && page && page.annotationsEnabled && !page.tabClosed &&
+    if (state.sharing && page && (page.annotationsEnabled || msg.ended) &&
+        !page.tabClosed &&
         !page.shareStopped && page.explicitShared &&
         sharedTabs.has(page.tabId) && isTabCurrentPage(page)) {
       sendToHostTab(page.tabId, msg);

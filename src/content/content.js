@@ -1470,7 +1470,9 @@
 
       }
     } else if (msg.type === 'pointer') {
-      if (!overlayVisible) return;
+      // Even while the overlay is hidden, track trails and their
+      // end so a trail does not outlive its hold when shown again.
+      // draw() itself respects overlayVisible.
       const size = captureSize();
       // Arrival time drives the hold countdown, as on participant
       // screens. Sender timestamps let delay/clock skew eat it, so

@@ -943,7 +943,7 @@
       startRtcConnectWatch('manual');
       copyRequestButton.disabled = false;
       setConnectStatus(
-        '招待コード待ち（接続申込コードをホストへ送り、接続承認コードを受け取ってください）');
+        '接続承認コード待ち（接続申込コードをホストへ送り、接続承認コードを受け取ってください）');
     } catch (e) {
       setConnectStatus('未接続（' + (e && e.message || e) + '）');
     }
@@ -958,7 +958,7 @@
     try {
       const answer = await window.MPWebRTC.decodeCode(code);
       if (answer.type !== 'answer') {
-        throw new Error('これは接続承認コードではありません（ホストが出した招待コードを貼ってください）');
+        throw new Error('これは接続承認コードではありません（ホストが出した接続承認コードを貼ってください）');
       }
       await acceptAnswerDesc(answer);
       setConnectStatus('接続中…（手渡し（予備））');
@@ -2255,6 +2255,7 @@
       objects.clear();
       selectedId = null;
       inspectedOtherId = null;
+      if (drag && drag.kind === 'pointer') endLocalPointer();
       drag = null;
       if (editingStickyId != null) closeStickyEditor(false);
       updateSelectionUi();
@@ -2308,6 +2309,7 @@
     if (viewingPageId === pageId) return;
     closeStickyEditor(true);
     savePageViewState(viewingPageId);
+    if (drag && drag.kind === 'pointer') endLocalPointer();
     drag = null;
     selectedId = null;
     inspectedOtherId = null;

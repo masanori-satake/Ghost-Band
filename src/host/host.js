@@ -1510,14 +1510,14 @@
   function createManualPeer() {
     const peer = createPeer('manual');
     setPeerStatus(peer, 'waiting-offer',
-      '招待コード待ち（参加者が作った接続申込コードを貼ってください）');
+      '接続申込コード待ち（参加者が作った接続申込コードを貼ってください）');
     return peer;
   }
 
   async function acceptOfferCode(peer, code) {
     const desc = await window.MPWebRTC.decodeCode(code);
     if (desc.type !== 'offer') {
-      throw new Error('これは接続申込コードではありません（参加者ページが出した招待コードを貼ってください）');
+      throw new Error('これは接続申込コードではありません（参加者ページが出した接続申込コードを貼ってください）');
     }
     const approvalCode = await makeAnswerCode(peer, desc);
     setPeerStatus(peer, 'connecting',
@@ -1542,7 +1542,7 @@
       peer.approvalEl.value = await acceptOfferCode(peer, code);
     } catch (e) {
       setPeerStatus(peer, 'waiting-offer',
-        '招待コード待ち（接続申込コードを受け付けられませんでした: ' +
+        '接続申込コード待ち（接続申込コードを受け付けられませんでした: ' +
         (e && e.message || e) + '）');
     }
   }

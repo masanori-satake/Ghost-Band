@@ -839,10 +839,12 @@ function noteTabOnUnsharedPage(tabId) {
   const wasCurrent = hostTabPage.delete(tabId);
   if (!hostTabOnUnsharedPage.has(tabId)) {
     hostTabOnUnsharedPage.add(tabId);
-    sendToHostTab(tabId, { type: 'suspend' });
+    sendToHostTab(tabId, { type: 'suspend',
+      sharedTabCount: sharedTabs.size });
     refreshLaunchers();
   } else if (wasCurrent) {
-    sendToHostTab(tabId, { type: 'suspend' });
+    sendToHostTab(tabId, { type: 'suspend',
+      sharedTabCount: sharedTabs.size });
   }
 }
 
@@ -1199,7 +1201,8 @@ function syncHost(tabId) {
   // script is freshly injected and connects here; without this
   // the bar never appeared on the landed page.
   if (hostTabOnUnsharedPage.has(tabId)) {
-    sendToHostTab(tabId, { type: 'suspend' });
+    sendToHostTab(tabId, { type: 'suspend',
+      sharedTabCount: sharedTabs.size });
     return;
   }
   const pageId = hostTabPage.get(tabId);

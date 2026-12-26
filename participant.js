@@ -2427,7 +2427,9 @@
         : 'ホストが表示しているタブに追従します')
       : (sharing
         ? (hostDisplayStatus === 'unshared'
-          ? 'ホストは未共有のページを表示しています。ホストがそのページを共有するか、共有ページへ戻ると追従を再開します'
+          ? (followMode
+            ? 'ホストは未共有のページを表示しています。ホストがそのページを共有するか、共有ページへ戻ると追従を再開します'
+            : 'ホストは未共有のページを表示しています。ホストがそのページを共有するか、共有ページへ戻ったら、追従ボタンで切り替えられます')
           : 'ホストが共有タブを表示していないため、追従できません')
         : '共有が終了しているため、追従できません');
     followStatus.textContent = follow.statusText;
@@ -2547,10 +2549,20 @@
         page.navigatedAway));
     if (page && page.navigatedAway && !page.tabClosed &&
         !page.shareStopped && sessionStatus === 'active') {
+      // navigatedAway also fires when the host shows another
+      // shared page in the same tab; only call it unshared
+      // when the host display status says so. And only promise
+      // an automatic switch while following: a pinned page
+      // stays put until the follow button is pressed.
       commentsBanner.textContent =
-        'ホストは未共有のページへ移動しました' +
-        '（このページは注釈不可・保存可。ホストが新しいページを' +
-        '共有すると、そちらが表示されます）';
+        hostDisplayStatus === 'unshared'
+          ? 'ホストは未共有のページへ移動しました' +
+            '（このページは注釈不可・保存可。ホストが新しい' +
+            'ページを共有すると、' +
+            (followMode ? 'そちらが表示されます'
+              : '追従ボタンでそちらへ切り替えられます') + '）'
+          : 'ホストは別ページへ移動しました' +
+            '（このページは注釈不可・保存可）';
     } else if (page && page.shareStopped && !page.tabClosed &&
         sessionStatus === 'active') {
       commentsBanner.textContent = '共有停止（注釈不可・保存可）';

@@ -1316,6 +1316,13 @@
       return;
     }
     if (msg.type === 'suspend') {
+      // Freshly injected after a full navigation, this overlay
+      // has not seen a state message yet: take the shared-tab
+      // count from here so the stop button's scope label and
+      // tooltip match how many tabs are actually shared.
+      if (typeof msg.sharedTabCount === 'number') {
+        sharedTabCount = msg.sharedTabCount;
+      }
       teardown(true);
       return;
     }

@@ -554,8 +554,13 @@ check('indicator labels name both sharing levels', () => {
   assert.ok(!participant.includes("badge.textContent = '移動済み'"));
   assert.ok(participant.includes(
     'ホストは未共有のページへ移動しました'));
+  assert.ok(participant.includes('ページを共有すると'));
+  // Only an actually unshared host page gets that wording,
+  // and a pinned participant is not promised an auto switch.
   assert.ok(participant.includes(
-    'ホストが新しいページを'));
+    "hostDisplayStatus === 'unshared'"));
+  assert.ok(participant.includes(
+    '追従ボタンでそちらへ切り替えられます'));
 });
 
 console.log(passed + ' passed');

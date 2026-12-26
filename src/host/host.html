@@ -32,7 +32,7 @@
     接続設定が未完了です。<code>src/lib/ghost-band-config.js</code> の
     公開設定（app key・cluster・認証サーバーURL）を確認してください。
   </p>
-  <p id="pusher-status">参加は締め切っています</p>
+  <p id="pusher-status">セッションは閉じています</p>
   <p id="join-code-display" hidden>招待コード: <strong id="join-code"></strong>
     <span id="join-code-expiry"></span></p>
   <div class="row primary-row">
@@ -44,7 +44,7 @@
   <div class="row secondary-row">
     <button id="copy-join-code-button" class="outlined" data-icon="copy" title="6桁の招待コードをコピーします" disabled>招待コードをコピー</button>
     <button id="reissue-code-button" class="outlined" data-icon="refresh" title="招待コードを新しく発行し直します" disabled>招待コードを再発行</button>
-    <button id="close-acceptance-button" class="danger-outlined" data-icon="close" title="新しい参加者の参加を締め切ります" disabled>参加を締め切る</button>
+    <button id="close-acceptance-button" class="danger-outlined" data-icon="close" title="セッションを閉じて新しい参加を受け付けなくします（参加中の人はそのままです）" disabled>セッションを閉じる</button>
   </div>
   <details class="help"><summary title="接続や画面取り込みの状態">ⓘ 困ったときの情報</summary><p id="pusher-diagnostic" class="pusher-diagnostic" hidden></p><p id="capture-diagnostic" class="pusher-diagnostic"></p></details>
   <div class="join-guide" id="participant-guide">

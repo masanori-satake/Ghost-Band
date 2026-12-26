@@ -18,6 +18,11 @@ All notable changes to Ghost-Band are documented here.
   code, and stopping all sharing is now "end the session".
   Closing admission is "close admission" and does not disconnect
   current participants; ending the session still does.
+- Compacted the popup: the next-step guidance no longer looks
+  like a button, paired actions share rows with shorter labels
+  ("セッション終了", "注釈を消す", "注釈受付停止/再開",
+  "注釈表示"), the settings summary names its contents, and the
+  icon license moved into the help section.
 - Pointer trails now stay whole while dragging and disappear all
   at once about 2 seconds after release, instead of fading away
   from the tail. The same behaviour applies on the host overlay
@@ -31,9 +36,14 @@ All notable changes to Ghost-Band are documented here.
   「会議」は「セッション」（製品説明で実際の会議を指す箇所は
   「会議」のまま）、「参加コード」は「招待コード」、
   全タブの共有停止は「セッションを終了する」になりました。
-  新しい参加を受け付けなくすることは「参加を締め切る」で、
+  新しい参加を受け付けなくすることは「セッションを閉じる」で、
   参加中の人は切断されません。セッション終了時に参加者が
   切断され、再参加に新しい招待コードが要ることは変わりません。
+- ポップアップを詰めました。「次にすること」の案内はボタンに
+  見えない形にし、並ぶ操作は横並びで短い文言（「セッション終了」
+  「注釈を消す」「注釈受付停止／再開」「注釈表示」）にしました。
+  設定の見出しには中身を書き、アイコンのライセンス表示は
+  使い方の中へ移しました。
 - ポインターの軌跡は、ドラッグしている間は全体が残り、
   マウスを離してから約2秒後に全体が一度に消えるように
   しました。端から少しずつ薄くなる形ではありません。

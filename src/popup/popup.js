@@ -140,9 +140,9 @@
       activePage && !activePage.annotationsEnabled ? 'comment' : 'commentOff',
       activePage
         ? (activePage.annotationsEnabled
-          ? '注釈受付を止める'
-          : '注釈受付を再開')
-        : '注釈受付の切り替え');
+          ? '注釈受付停止'
+          : '注釈受付再開')
+        : '注釈受付');
     const remote = state.remote || { hostPageOpen: false, peers: [] };
     const connected = remote.peers.filter((peer) => peer.status === 'connected');
     remoteStatus.textContent = !remote.hostPageOpen
@@ -161,12 +161,12 @@
         invited: connected.length > 0,
       });
       nextStep.textContent = stage === 'resume'
-        ? '次: 招待（セッション画面）で再開・保存・破棄'
+        ? '次にすること: 招待で再開・保存・破棄'
         : stage === 'start'
-          ? '次: 共有開始'
+          ? '次にすること: 共有開始'
         : stage === 'meeting'
-          ? 'セッション中（終了はセッションを終了する）'
-          : '次: 招待リンクを送る';
+          ? 'セッション中'
+          : '次にすること: 招待リンクを送る';
       nextStep.title = !state.sharing &&
           state.archive && state.archive.objectCount
         ? '「招待（セッション画面）」で前回のセッションの再開・保存・破棄を' +
@@ -183,8 +183,8 @@
       ? '現在共有中のタブをすべて止めて共有を終了します'
       : '共有中のタブが無いため、止めるものはありません';
     window.MPIcons.setButton(stopButton, 'stop', stopArmer.isArmed('all')
-      ? '本当にセッションを終了する？'
-      : 'セッションを終了する');
+      ? '本当に終了？'
+      : 'セッション終了');
     stopButton.classList.toggle('armed', stopArmer.isArmed('all'));
     toggleButton.disabled = !state.sharing;
     toggleButton.title = state.sharing

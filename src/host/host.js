@@ -274,12 +274,12 @@
       const res = await chrome.runtime.sendMessage({ type: 'stop-sharing' });
       if (res && res.state) renderSharedTabs(res.state);
       setSharedTabsStatus(res && res.ok
-        ? 'セッションを終了するしました。注釈は残っています。'
-        : 'セッションを終了するできませんでした: ' +
+        ? 'セッションを終了しました。注釈は残っています。'
+        : 'セッションを終了できませんでした: ' +
           ((res && res.error) || '不明'), !(res && res.ok));
     } catch (e) {
       setSharedTabsStatus(
-        'セッションを終了するできませんでした: ' + (e && e.message || e), true);
+        'セッションを終了できませんでした: ' + (e && e.message || e), true);
     }
   }
 
@@ -1037,7 +1037,7 @@
       closeAcceptance('meeting-ended');
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
-        'セッション終了のため参加を締め切りました（旧招待コードは無効）。' +
+        'セッション終了のためセッションを閉じました（旧招待コードは無効）。' +
         '次回は「セッションを開く」で新しい招待コードを発行してください。';
       renderAcceptance();
     }
@@ -1831,8 +1831,8 @@
       ? '招待コードを新しく発行し直します'
       : 'セッションを開くと、招待コードを再発行できます';
     closeAcceptanceButton.title = open
-      ? '新しい参加者の参加を締め切ります'
-      : '参加は既に締め切っています';
+      ? 'セッションを閉じて新しい参加を受け付けなくします（参加中の人はそのままです）'
+      : 'セッションは既に閉じています';
     copyJoinCodeButton.title = open
       ? '6桁の招待コードをコピーします'
       : 'セッションを開くと、招待コードをコピーできます';
@@ -1842,7 +1842,7 @@
     if (!open) {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = pusherConfigComplete
-          ? '参加は締め切っています'
+          ? 'セッションは閉じています'
           : 'セッションを開始できません（設定未完了）';
       }
       joinCodeEl.textContent = '';
@@ -1855,7 +1855,7 @@
     if (remainMs <= 0) {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent =
-          '参加受付中（招待コード期限切れ・再発行してください）' +
+          'セッションは開いています（招待コード期限切れ・再発行してください）' +
           (agentParticipation === false
             ? '（エージェントの参加はオフ）' : '');
         pusherStatus.title =
@@ -1867,7 +1867,7 @@
       const sec = Math.floor((remainMs % 60000) / 1000);
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = (acceptance.diag.subscribed
-            ? '参加受付中（申し込み ' + acceptance.diag.joinRequests +
+            ? 'セッションは開いています（申し込み ' + acceptance.diag.joinRequests +
               '件）'
             : 'セッションを開いています…') +
           (agentParticipation === false
@@ -2931,7 +2931,7 @@
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
         '招待コードを再発行できませんでした。ネットワークを確認して、' +
-        'もう一度試してください。繰り返す場合は、参加を締め切って' +
+        'もう一度試してください。繰り返す場合は、セッションを閉じて' +
         '開き直すか、下に表示した「予備（手渡し）」を使ってください。';
       revealManualSection();
       renderAcceptance();

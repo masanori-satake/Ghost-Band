@@ -164,6 +164,18 @@
   const lineOptions = document.getElementById('line-options');
   const lineStyleSelect = document.getElementById('line-style-select');
   const lineArrowSelect = document.getElementById('line-arrow-select');
+  const symbolToolButton = document.getElementById('symbol-tool-button');
+  const symbolToolMenuButton =
+    document.getElementById('symbol-tool-menu-button');
+  const symbolToolMenu = document.getElementById('symbol-tool-menu');
+  const lineToolButton = document.getElementById('line-tool-button');
+  const lineToolMenuButton =
+    document.getElementById('line-tool-menu-button');
+  const lineToolMenu = document.getElementById('line-tool-menu');
+  const lineToolStyleSelect =
+    document.getElementById('line-tool-style-select');
+  const lineToolArrowSelect =
+    document.getElementById('line-tool-arrow-select');
   const stickyEditor = document.getElementById('sticky-editor');
   const viewerToggleButton =
     document.getElementById('viewer-toggle-button');
@@ -2227,6 +2239,17 @@
         return;
       }
       deletedObjectRevs.delete(incoming.id);
+      if (drag && drag.id === incoming.id &&
+          (drag.kind === 'move' || drag.kind === 'resize') &&
+          incoming.ownerId === identity.ownerId && existing) {
+        // Echo of a throttled drag send: its geometry is already
+        // behind the pointer, so applying it would snap the
+        // annotation back between pointermoves. Keep the local
+        // geometry, adopt only the revision.
+        existing.rev = incoming.rev;
+        existing.generation = incoming.generation;
+        return;
+      }
       objects.set(incoming.id, incoming);
       draw();
     } else if (msg.type === 'object-delete') {
@@ -3092,6 +3115,103 @@
     symbolPickerButton.setAttribute('aria-expanded',
       open ? 'true' : 'false');
   }
+  // Tool presets: the symbol/line tool buttons show the preset
+  // they will place, and their ▾ menus choose it beforehand, so
+  // the same symbol/line can be placed repeatedly without going
+  // through select-and-change each time (2026-12-26). Changing a
+  // placed annotation also updates the preset, as before.
+  const LINE_STYLE_LABELS = { solid: '実線', dashed: '破線',
+    dotted: '点線' };
+  const LINE_ARROW_LABELS = { none: '矢印なし', end: '片方矢印',
+    both: '両方矢印' };
+  function linePresetSvg() {
+    const dash = currentLineStyle === 'dashed'
+      ? ' stroke-dasharray="14 8"'
+      : currentLineStyle === 'dotted'
+        ? ' stroke-dasharray="2 10" stroke-linecap="round"' : '';
+    const head = (x, dir) => '<path d="M' + x + ' 50 L' +
+      (x - dir * 18) + ' 38 M' + x + ' 50 L' + (x - dir * 18) +
+      ' 62" fill="none" stroke="currentColor" stroke-width="9" ' +
+      'stroke-linecap="round"/>';
+    return '<svg viewBox="0 0 100 100" aria-hidden="true" ' +
+      'focusable="false"><path d="M12 50 H88" fill="none" ' +
+      'stroke="currentColor" stroke-width="9" ' +
+      'stroke-linecap="round"' + dash + '/>' +
+      (currentLineArrow === 'end' || currentLineArrow === 'both'
+        ? head(88, 1) : '') +
+      (currentLineArrow === 'both' ? head(12, -1) : '') + '</svg>';
+  }
+  function renderToolPresets() {
+    const kind = window.MPShapes.symbolKind(currentSymbol);
+    symbolToolButton.innerHTML = symbolSvg(kind);
+    symbolToolButton.title = '記号を配置（現在: ' + kind.label +
+      '。クリックまたはドラッグで置きます。連続して置けます）';
+    symbolToolButton.setAttribute('aria-label',
+      '記号を配置（現在: ' + kind.label + '）');
+    symbolToolMenu.querySelectorAll('button').forEach((b) =>
+      b.classList.toggle('active', b.dataset.symbol === kind.id));
+    lineToolButton.innerHTML = linePresetSvg();
+    const lineLabel = LINE_STYLE_LABELS[currentLineStyle] + '・' +
+      LINE_ARROW_LABELS[currentLineArrow];
+    lineToolButton.title = '線を引く（現在: ' + lineLabel +
+      '。ドラッグで引きます。連続して引けます）';
+    lineToolButton.setAttribute('aria-label',
+      '線を引く（現在: ' + lineLabel + '）');
+    lineToolStyleSelect.value = currentLineStyle;
+    lineToolArrowSelect.value = currentLineArrow;
+  }
+  function setToolMenuOpen(menu, button, open) {
+    menu.hidden = !open;
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function closeToolMenus() {
+    setToolMenuOpen(symbolToolMenu, symbolToolMenuButton, false);
+    setToolMenuOpen(lineToolMenu, lineToolMenuButton, false);
+  }
+  for (const kind of window.MPShapes.SYMBOLS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'option-button symbol-choice';
+    button.dataset.symbol = kind.id;
+    button.title = kind.label + 'を配置します';
+    button.setAttribute('aria-label', kind.label + 'を配置する');
+    button.innerHTML = symbolSvg(kind);
+    button.addEventListener('click', () => {
+      currentSymbol = kind.id;
+      renderToolPresets();
+      closeToolMenus();
+      setTool('symbol');
+      selectedId = null;
+      inspectedOtherId = null;
+      updateSelectionUi();
+      draw();
+    });
+    symbolToolMenu.appendChild(button);
+  }
+  symbolToolMenuButton.addEventListener('click', () => {
+    const open = symbolToolMenu.hidden;
+    closeToolMenus();
+    setToolMenuOpen(symbolToolMenu, symbolToolMenuButton, open);
+  });
+  lineToolMenuButton.addEventListener('click', () => {
+    const open = lineToolMenu.hidden;
+    closeToolMenus();
+    setToolMenuOpen(lineToolMenu, lineToolMenuButton, open);
+  });
+  lineToolStyleSelect.addEventListener('change', () => {
+    currentLineStyle = lineToolStyleSelect.value;
+    renderToolPresets();
+    setTool('line');
+  });
+  lineToolArrowSelect.addEventListener('change', () => {
+    currentLineArrow = lineToolArrowSelect.value;
+    renderToolPresets();
+    setTool('line');
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.tool-split')) closeToolMenus();
+  });
+  renderToolPresets();
   for (const kind of window.MPShapes.SYMBOLS) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -3102,6 +3222,7 @@
     button.innerHTML = symbolSvg(kind);
     button.addEventListener('click', () => {
       currentSymbol = kind.id;
+      renderToolPresets();
       setSymbolPaletteOpen(false);
       updateSelectedAnnotation({ symbol: kind.id });
     });
@@ -3118,13 +3239,20 @@
   });
   lineStyleSelect.addEventListener('change', () => {
     currentLineStyle = lineStyleSelect.value;
+    renderToolPresets();
     updateSelectedAnnotation({ lineStyle: currentLineStyle });
   });
   lineArrowSelect.addEventListener('change', () => {
     currentLineArrow = lineArrowSelect.value;
+    renderToolPresets();
     updateSelectedAnnotation({ arrow: currentLineArrow });
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' &&
+        (!symbolToolMenu.hidden || !lineToolMenu.hidden)) {
+      closeToolMenus();
+      return;
+    }
     if (e.key === 'Escape' && !symbolPalette.hidden) {
       setSymbolPaletteOpen(false);
       return;
@@ -3211,6 +3339,31 @@
   let spaceDown = false;
   let laserBatch = [];
   let laserSendTimer = null;
+  let dragSendTimer = null;
+  let dragLastSentAt = 0;
+
+  // Send move/resize geometry while dragging (throttled, trailing),
+  // not only on release: the host screenshot subtracts the
+  // annotation at the host's known position, so a position frozen
+  // at the drag start exposes the subtraction fill -- the
+  // owner-name label afterimage at 300% zoom (2026-12-26).
+  function scheduleDragSend(obj) {
+    const now = Date.now();
+    if (window.MPShapes.dragSendDue(dragLastSentAt, now)) {
+      dragLastSentAt = now;
+      send({ type: 'object-upsert', object: obj });
+      return;
+    }
+    if (dragSendTimer != null) return;
+    dragSendTimer = setTimeout(() => {
+      dragSendTimer = null;
+      if (!drag || (drag.kind !== 'move' && drag.kind !== 'resize')) return;
+      const current = objects.get(drag.id);
+      if (!current) return;
+      dragLastSentAt = Date.now();
+      send({ type: 'object-upsert', object: current });
+    }, window.MPShapes.DRAG_SEND_INTERVAL_MS - (now - dragLastSentAt));
+  }
 
   function relPos(e) {
     const r = stage.getBoundingClientRect();
@@ -3539,6 +3692,7 @@
       obj.y = Math.min(1 - obj.h, Math.max(0,
         drag.orig.y + (pos.y - drag.startY)));
       draw();
+      scheduleDragSend(obj);
     } else if (drag.kind === 'resize') {
       const obj = objects.get(drag.id);
       if (!obj) return;
@@ -3563,6 +3717,7 @@
         obj.fx2 = 1 - obj.fx1;
         obj.fy2 = 1 - obj.fy1;
         draw();
+        scheduleDragSend(obj);
         return;
       }
       if (obj.type === 'symbol') {
@@ -3581,6 +3736,7 @@
         obj.y = Math.min(1 - obj.h, Math.max(0,
           drag.handle.includes('n') ? anchorY - obj.h : anchorY));
         draw();
+        scheduleDragSend(obj);
         return;
       }
       // The opposite corner stays anchored. Minimum size is in
@@ -3606,6 +3762,7 @@
       obj.w = Math.min(1, x2) - obj.x;
       obj.h = Math.min(1, y2) - obj.y;
       draw();
+      scheduleDragSend(obj);
     }
   });
 
@@ -3627,14 +3784,28 @@
   }
 
   canvas.addEventListener('pointercancel', (e) => {
+    if (dragSendTimer != null) {
+      clearTimeout(dragSendTimer);
+      dragSendTimer = null;
+    }
     if (!endPointer(e) && drag) {
       if (drag.kind === 'create') objects.delete(drag.id);
+      if (drag.kind === 'move' || drag.kind === 'resize') {
+        // Live drag sends may have moved the host copy already;
+        // send the final geometry so both sides agree.
+        const obj = objects.get(drag.id);
+        if (obj) send({ type: 'object-upsert', object: obj });
+      }
       drag = null;
       draw();
     }
   });
 
   canvas.addEventListener('pointerup', (e) => {
+    if (dragSendTimer != null) {
+      clearTimeout(dragSendTimer);
+      dragSendTimer = null;
+    }
     if (endPointer(e)) return;
     if (!drag) return;
     if (drag.kind === 'laser') {
@@ -3677,9 +3848,11 @@
           updateSelectionUi();
           openStickyEditor(obj);
         } else if (obj.type === 'symbol' || obj.type === 'line') {
+          // Stay on the placing tool so the same preset can be
+          // placed repeatedly; the placed annotation stays
+          // selected, so its options (symbol/line switch) show.
           selectedId = obj.id;
           inspectedOtherId = null;
-          setTool('select');
           updateSelectionUi();
         }
       }

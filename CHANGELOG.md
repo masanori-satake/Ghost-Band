@@ -7,6 +7,38 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.10] - 2026-12-26
+
+### English
+
+- Dragging an annotation now sends its geometry to the host live
+  (throttled to 80ms) instead of only on release. The host
+  screenshot subtracts annotations at the host's known position,
+  so a position frozen at the drag start exposed the subtraction
+  fill as an owner-name label afterimage, visible at 300% zoom.
+  The sender ignores its own echo geometry while dragging so the
+  annotation does not snap back between pointer moves.
+- Symbol/line tools: split buttons with a ▾ menu choose the
+  preset before placing (eleven symbols; line style and arrow),
+  the button shows the current preset, and placing no longer
+  switches to the select tool, so the same symbol/line can be
+  placed repeatedly. Changing a placed annotation still works
+  and updates the preset.
+
+### 日本語
+
+- 注釈の移動・拡縮中も、形状を間引いて（80ms）ホストへ送る
+  ようにした。従来は離したときだけ送っていたため、ホストの
+  スクリーンショットがドラッグ開始位置で注釈を差し引き、
+  その跡が名前ラベルの残像として見えていた（300%拡大で顕著）。
+  ドラッグ中は自分のエコーの形状を適用しないので、ポインターの
+  動きの間で注釈が戻ることもない。
+- 記号・線ツール: 分割ボタンの▾メニューで配置前にプリセット
+  （記号11種類、線種と矢印）を選べ、ボタンに現在の選択が
+  見える。配置しても選択ツールへ切り替わらないので、同じ
+  記号・線を連続して配置できる。配置後の切替も従来どおりで、
+  プリセットにも反映される。
+
 ## [0.6.9] - 2026-12-26
 
 ### English

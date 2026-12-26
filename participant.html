@@ -31,8 +31,31 @@
     <button data-tool="rect" class="tool icon-only" data-icon="rect" title="四角（ドラッグで描きます）" aria-label="四角（ドラッグで描きます）">四角</button>
     <button data-tool="ellipse" class="tool icon-only" data-icon="ellipse" title="丸（ドラッグで描きます）" aria-label="丸（ドラッグで描きます）">丸</button>
     <button data-tool="marker" class="tool icon-only" data-icon="marker" title="マーカー（ドラッグで帯を描きます）" aria-label="マーカー（ドラッグで帯を描きます）">マーカー</button>
-    <button data-tool="symbol" class="tool icon-only" data-icon="star" title="記号を配置（クリックまたはドラッグで置きます。置いた後に記号の種類を切り替えられます）" aria-label="記号を配置">記号を配置</button>
-    <button data-tool="line" class="tool icon-only" data-icon="line" title="線を引く（ドラッグで引きます。置いた後に実線／破線／点線と矢印を切り替えられます）" aria-label="線を引く">線</button>
+    <span class="tool-split" id="symbol-tool-split">
+      <button data-tool="symbol" id="symbol-tool-button" class="tool icon-only" title="記号を配置（クリックまたはドラッグで置きます。連続して置けます）" aria-label="記号を配置">記号を配置</button>
+      <button id="symbol-tool-menu-button" class="tool-menu-button" title="配置する記号を選ぶ" aria-label="配置する記号を選ぶ" aria-haspopup="true" aria-expanded="false">▾</button>
+      <span id="symbol-tool-menu" class="tool-menu symbol-menu" hidden role="menu" aria-label="配置する記号を選ぶ"></span>
+    </span>
+    <span class="tool-split" id="line-tool-split">
+      <button data-tool="line" id="line-tool-button" class="tool icon-only" title="線を引く（ドラッグで引きます。連続して引けます）" aria-label="線を引く">線</button>
+      <button id="line-tool-menu-button" class="tool-menu-button" title="配置する線の種類と矢印を選ぶ" aria-label="配置する線の種類と矢印を選ぶ" aria-haspopup="true" aria-expanded="false">▾</button>
+      <span id="line-tool-menu" class="tool-menu line-menu" hidden role="menu" aria-label="配置する線の種類と矢印を選ぶ">
+        <label>線の種類
+          <select id="line-tool-style-select" aria-label="配置する線の種類">
+            <option value="solid">実線</option>
+            <option value="dashed">破線</option>
+            <option value="dotted">点線</option>
+          </select>
+        </label>
+        <label>矢印
+          <select id="line-tool-arrow-select" aria-label="配置する線の矢印">
+            <option value="none">矢印なし</option>
+            <option value="end">片方矢印</option>
+            <option value="both">両方矢印</option>
+          </select>
+        </label>
+      </span>
+    </span>
     <button data-tool="sticky" class="tool icon-only" data-icon="sticky" title="付箋（クリックで置いて、そのまま入力できます）" aria-label="付箋（クリックで置いて、そのまま入力できます）">付箋</button>
     <label class="color-label" title="注釈の色">色
       <input id="color-input" type="color" value="#e53935">

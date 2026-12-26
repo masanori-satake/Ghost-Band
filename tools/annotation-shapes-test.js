@@ -253,4 +253,41 @@ check('archive labels and draws every symbol kind', () => {
   }
 });
 
+check('drag geometry is sent live, throttled', () => {
+  // Owner-name label afterimage at 300% (2026-12-26): geometry
+  // sent only on release left the host screenshot subtracting at
+  // the drag-start position, exposing the fill. Live sends keep
+  // the subtraction under the annotation.
+  assert.strictEqual(MPShapes.DRAG_SEND_INTERVAL_MS, 80);
+  assert.ok(MPShapes.dragSendDue(0, 1000), 'first send immediate');
+  assert.ok(!MPShapes.dragSendDue(1000, 1079), 'inside interval');
+  assert.ok(MPShapes.dragSendDue(1000, 1080), 'interval elapsed');
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  const sends = src.match(/^\s+scheduleDragSend\(obj\);/gm) || [];
+  assert.strictEqual(sends.length, 4,
+    'move, line resize, symbol resize, generic resize');
+  assert.ok(src.includes("drag.kind === 'move' || drag.kind === 'resize'"),
+    'echo guard while dragging');
+});
+
+check('symbol/line presets chosen before placing, repeatable', () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.html'), 'utf8');
+  for (const id of ['symbol-tool-button', 'symbol-tool-menu-button',
+      'symbol-tool-menu', 'line-tool-button', 'line-tool-menu-button',
+      'line-tool-menu', 'line-tool-style-select',
+      'line-tool-arrow-select']) {
+    assert.ok(html.includes('id="' + id + '"'), id);
+  }
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  assert.ok(src.includes('renderToolPresets'), 'preset shown on button');
+  assert.ok(src.includes('closeToolMenus'), 'menus close');
+  assert.ok(!src.includes("setTool('select');\n          updateSelectionUi();\n        }\n      }\n    } else if (drag.kind === 'move'"),
+    'placing symbol/line does not switch to select tool');
+  assert.ok(src.includes('連続して置けます'), 'symbol repeat hint');
+  assert.ok(src.includes('連続して引けます'), 'line repeat hint');
+});
+
 console.log(passed + ' passed');

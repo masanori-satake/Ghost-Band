@@ -635,3 +635,30 @@ body {
   padding: 8px;
 }
 #icon-license { flex: none; margin: 0 12px 4px; }
+
+/* Split tool buttons: the main button places with the current
+   preset (shown on the button itself), the small ▾ opens a menu
+   to choose the preset before placing, so the same symbol/line
+   can be placed repeatedly (real device 2026-12-26). Menus float
+   over the stage and close on pick, outside click, or Escape. */
+.tool-split { position: relative; display: inline-flex; align-items: stretch; }
+.tool-split .tool { border-radius: 10px 0 0 10px; }
+.tool-split .tool svg { width: 24px; height: 24px; flex: none; }
+.tool-menu-button { width: 22px; min-width: 22px; padding: 0; border-radius: 0 10px 10px 0; font-size: 12px; }
+.tool-menu {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 40;
+  padding: 6px; border-radius: 14px;
+  background: var(--md-surface-container, #211f26);
+  border: 1px solid var(--md-outline-variant, #49454f);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+}
+.tool-menu[hidden] { display: none; }
+.tool-menu.symbol-menu { display: grid; grid-template-columns: repeat(4, 48px); gap: 4px; }
+.tool-menu.symbol-menu[hidden] { display: none; }
+.tool-menu .symbol-choice { width: 48px; min-width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; }
+.tool-menu .symbol-choice svg { width: 24px; height: 24px; }
+.tool-menu .symbol-choice.active { background: #0d8f9f; border-color: #0d8f9f; color: #fff; }
+.tool-menu.line-menu { display: flex; flex-direction: column; gap: 6px; min-width: 168px; }
+.tool-menu.line-menu[hidden] { display: none; }
+.tool-menu.line-menu label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.tool-menu.line-menu select { min-height: 40px; border-radius: 4px; }

@@ -7,6 +7,30 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.13] - 2026-12-26
+
+### English
+
+- Agent participation over the signaling channel only (no
+  browser, no WebRTC): an agent joins with the same join code,
+  gets a name and colour assigned, and places annotations on a
+  page named by pageId, so they land on the requested page even
+  if the host switched tabs. Ownership is stamped by the host
+  from the joined identity; annotations then take the same
+  background path as data-channel ones. Skill and client live in
+  `skills/ghost-band-agent/` (Node.js 22+, no installs).
+
+### 日本語
+
+- エージェント参加を信号のみの経路で追加した（ブラウザも
+  WebRTCも使わない）。人間と同じ参加コードで参加し、名前と
+  色が割り当てられ、ページIDで特定した対象ページに注釈を
+  置ける。ホストが別タブへ切り替えていても元のページに
+  貼られる。所有者はホストが参加時の身元から刻み、注釈は
+  データチャネル経由と同じ背景の経路を通る。スキルと
+  クライアントは `skills/ghost-band-agent/`（Node.js 22以上、
+  追加インストールなし）。
+
 ## [0.6.12] - 2026-12-26
 
 ### English

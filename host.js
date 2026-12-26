@@ -1233,6 +1233,41 @@
   }
 
   async function sendToPeer(peer, msg) {
+    if (peer.signalOnly) {
+      // An agent participant has no data channel: the background's
+      // sync/screenshot/state traffic for it is reduced to the few
+      // small events it waits on (annotation accepted/rejected,
+      // page list changes, meeting end). Everything else is dropped
+      // here so a screenshot can never enter the signaling channel.
+      if (!msg || peer.status === 'closed') return;
+      if (msg.type === 'object-upsert' && msg.object &&
+          msg.object.ownerId === peer.participantId) {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId,
+          event: 'object-accepted', id: msg.object.id,
+        }, peer.codeUsed);
+      } else if (msg.type === 'object-rejected') {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId,
+          event: 'object-rejected', id: msg.id,
+        }, peer.codeUsed);
+      } else if (msg.type === 'state' && msg.state) {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId, event: 'pages',
+          pages: window.MPAgentProtocol.summarizePages(
+            msg.state.pages),
+        }, peer.codeUsed);
+      } else if (msg.type === 'sharing-ended') {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId, event: 'sharing-ended',
+        }, peer.codeUsed);
+      }
+      return;
+    }
     if (!peer.dc || peer.dc.readyState !== 'open') return;
     if (msg.type === 'screenshot') {
       if (peer.shrinking || peer.dc.bufferedAmount > BACKPRESSURE_LIMIT) {
@@ -1292,8 +1327,10 @@
   function renderPeer(peer) {
     peer.titleEl.textContent =
       '参加者 ' + peer.seq + (peer.name ? '（' + peer.name + '）' : '') +
-      '［' + (peer.method === 'pusher'
-        ? '参加コード' : '接続コード手渡し方式（予備）') + '］';
+      '［' + (peer.signalOnly
+        ? 'エージェント・信号のみ'
+        : peer.method === 'pusher'
+          ? '参加コード' : '接続コード手渡し方式（予備）') + '］';
     peer.statusEl.textContent = '状態: ' + peer.statusText;
     peer.statusEl.classList.toggle('connected', peer.status === 'connected');
     if (peer.diagEl) {
@@ -1350,10 +1387,16 @@
     }, CONNECT_TIMEOUT_MS);
   }
 
-  function createPeer(method, presetName) {
+  function createPeer(method, presetName, options) {
     const seq = ++peerSeq;
     const id = 'remote-' + seq + '-' + Math.random().toString(36).slice(2, 8);
-    const pc = new RTCPeerConnection({ iceServers: [] });
+    // Signal-only (agent) peers never create a peer connection:
+    // annotations arrive over the encrypted signaling channel and
+    // are relayed to the background exactly like data-channel
+    // messages, so ownership/colour/page rules stay in one place.
+    const signalOnly = !!(options && options.signalOnly);
+    const pc = signalOnly
+      ? null : new RTCPeerConnection({ iceServers: [] });
     // The participant creates the offer and the data channel. A public
     // https participant page only gets mDNS (.local) candidates, while
     // this extension page gets real IP candidates. The ICE controlling
@@ -1362,7 +1405,7 @@
     // with the host controlling, checks succeeded on the participant
     // side but no pair was ever nominated and DTLS never started.
     const peer = {
-      id, seq, pc, dc: null, method,
+      id, seq, pc, dc: null, method, signalOnly,
       name: presetName || null,
       status: 'creating',
       statusText: '参加者の接続情報を待っています…',
@@ -1405,7 +1448,7 @@
       revivePeer();
       notifyBackground({ type: 'remote-message', peerId: id, msg });
     });
-    pc.addEventListener('datachannel', (e) => {
+    if (pc) pc.addEventListener('datachannel', (e) => {
       peer.dc = e.channel;
       peer.dc.addEventListener('message', (ev) => receive(ev.data));
       peer.dc.addEventListener('open', onDcOpen);
@@ -1470,7 +1513,7 @@
         type: 'remote-close', peerId: id, reason: 'disconnected',
       });
     };
-    pc.addEventListener('connectionstatechange', () => {
+    if (pc) pc.addEventListener('connectionstatechange', () => {
       updatePeerDiagnostic(peer);
       if (pc.connectionState === 'failed' ||
           pc.connectionState === 'closed') {
@@ -1488,7 +1531,7 @@
         startPeerConnectWatch(peer);
       }
     });
-    pc.addEventListener('iceconnectionstatechange', () => {
+    if (pc) pc.addEventListener('iceconnectionstatechange', () => {
       updatePeerDiagnostic(peer);
     });
 
@@ -1649,8 +1692,10 @@
     } else {
       const note = document.createElement('p');
       note.className = 'note';
-      note.textContent =
-        '参加コードで自動的につながります。';
+      note.textContent = peer.signalOnly
+        ? 'エージェント参加です。画面は送らず、注釈だけを' +
+          '受け付けます。'
+        : '参加コードで自動的につながります。';
       row.append(disconnectButton);
       card.append(title, status, diag, note, row);
     }
@@ -1968,6 +2013,79 @@
     }
   }
 
+  // Signal-only agent peers heartbeat over the signaling channel.
+  // Silence past the bound means the agent process died without
+  // leaving; report it disconnected like a dropped browser instead
+  // of holding the roster slot forever. Annotations stay.
+  function startSignalHeartbeatWatch(peer) {
+    clearInterval(peer.heartbeatTimer);
+    peer.heartbeatTimer = setInterval(() => {
+      if (peer.status !== 'connected' || peer.voluntaryLeave ||
+          peer.meetingEnded) return;
+      if (peer.lastSeenAt && Date.now() - peer.lastSeenAt > 35000) {
+        clearInterval(peer.heartbeatTimer);
+        peer.heartbeatTimer = null;
+        setPeerStatus(peer, 'disconnected',
+          'エージェントからの信号が途絶えたため切断として' +
+          '扱いました。注釈は残っています。');
+        notifyBackground({
+          type: 'remote-close', peerId: peer.id,
+          reason: 'disconnected',
+        });
+      }
+    }, 5000);
+  }
+
+  function handleAgentSignal(payload, matchedCode) {
+    const peer = Array.from(peers.values()).find(
+      (p) => p.signalOnly && p.method === 'pusher' &&
+        p.participantId === payload.participantId &&
+        p.attemptId === payload.attemptId);
+    if (!peer || peer.meetingEnded || peer.status === 'closed') return;
+    peer.lastSeenAt = Date.now();
+    if (payload.kind === 'agent-heartbeat') return;
+    if (payload.kind === 'agent-leave') {
+      peer.voluntaryLeave = true;
+      clearInterval(peer.heartbeatTimer);
+      peer.heartbeatTimer = null;
+      setPeerStatus(peer, 'closed', '退席しました（エージェント）');
+      notifyBackground({
+        type: 'remote-close', peerId: peer.id, reason: 'left',
+      });
+      return;
+    }
+    // agent-annotations: ownership is stamped from the joined
+    // identity, never from the wire. Each object then goes through
+    // the same background path as a data-channel upsert, so page
+    // acceptance, generation and archive rules apply unchanged.
+    // Acceptance/rejection comes back via sendToPeer as agent-event.
+    const identity = {
+      ownerId: peer.participantId,
+      name: peer.name,
+      color: peer.color ||
+        (peer.identityAssignment && peer.identityAssignment.color),
+    };
+    const objects = window.MPAgentProtocol.sanitizeAgentObjects(
+      payload.objects, identity);
+    const acceptedIds = new Set(objects.map((o) => o.id));
+    for (const raw of (Array.isArray(payload.objects)
+        ? payload.objects : [])) {
+      if (raw && raw.id && !acceptedIds.has(String(raw.id))) {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId,
+          event: 'object-rejected', id: String(raw.id),
+        }, matchedCode);
+      }
+    }
+    for (const object of objects) {
+      notifyBackground({
+        type: 'remote-message', peerId: peer.id,
+        msg: { type: 'object-upsert', object },
+      });
+    }
+  }
+
   async function onSignal(payload, matchedCode) {
     if (!acceptance || !payload || !payload.kind) return;
     // Acceptance opened for a meeting that has since ended: the
@@ -2043,6 +2161,10 @@
             kind: 'join-accepted', to: participantId, attemptId,
             nameEntryMode: nameEntryMode || 'default',
             identityAssignment: existing.identityAssignment || null,
+            pages: existing.signalOnly
+              ? window.MPAgentProtocol.summarizePages(
+                  lastSharedTabsState && lastSharedTabsState.pages)
+              : undefined,
           }, matchedCode);
           return;
         }
@@ -2085,13 +2207,17 @@
           if (old.cardEl) old.cardEl.remove();
         }
       }
+      const signalOnly = payload.transport === 'signal' &&
+        payload.participantKind === 'agent';
       const peer = createPeer('pusher',
-        String(payload.name || '名前入力中').slice(0, 40));
+        String(payload.name || '名前入力中').slice(0, 40),
+        { signalOnly });
       peer.codeUsed = matchedCode || acceptance.code;
       peer.participantId = participantId;
       peer.attemptId = attemptId;
-      setPeerStatus(peer, 'waiting-offer',
-        '参加者の名前確認と接続情報を待っています…');
+      setPeerStatus(peer, 'waiting-offer', signalOnly
+        ? 'エージェントの名前と色を確定しています…'
+        : '参加者の名前確認と接続情報を待っています…');
       // Reserve the participant's unique color before acknowledging,
       // so the assignment rides with the acknowledgement and the
       // name gate shows the real color and default name. Agent
@@ -2118,11 +2244,49 @@
       // reservation was in flight; only the current peer is acked.
       if (peers.get(peer.id) !== peer) return;
       peer.identityAssignment = identityAssignment;
+      if (signalOnly) {
+        // No name gate and no offer: the name in the request is
+        // final ("<participant>のエージェント"), the reserved
+        // colour is authoritative, and hello is relayed to the
+        // background now so presence, roster and annotation
+        // ownership work exactly like a browser participant.
+        peer.name = String(payload.name || 'エージェント').slice(0, 40);
+        peer.color = identityAssignment && identityAssignment.color;
+        peer.lastSeenAt = Date.now();
+        notifyBackground({ type: 'remote-open', peerId: peer.id });
+        notifyBackground({
+          type: 'remote-message', peerId: peer.id,
+          msg: {
+            type: 'hello',
+            identity: {
+              ownerId: participantId,
+              name: peer.name,
+              color: peer.color,
+              kind: 'agent',
+              nameCustom: true,
+            },
+          },
+        });
+        setPeerStatus(peer, 'connected',
+          '接続中（エージェント・信号のみ）');
+        startSignalHeartbeatWatch(peer);
+        pusherStatus.textContent =
+          'エージェント「' + peer.name + '」が参加しました。';
+        renderPusherDiagnostic();
+      }
       sendSignal({
         kind: 'join-accepted', to: participantId, attemptId,
         nameEntryMode: nameEntryMode || 'default',
         identityAssignment,
+        pages: signalOnly
+          ? window.MPAgentProtocol.summarizePages(
+              lastSharedTabsState && lastSharedTabsState.pages)
+          : undefined,
       }, matchedCode);
+    } else if (payload.kind === 'agent-annotations' ||
+        payload.kind === 'agent-heartbeat' ||
+        payload.kind === 'agent-leave') {
+      handleAgentSignal(payload, matchedCode);
     } else if (payload.kind !== 'offer') {
       // Never drop a signal silently: an unrecognised kind is
       // exactly how the join-request overwrite hid.

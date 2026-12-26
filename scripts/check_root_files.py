@@ -23,6 +23,7 @@ ALLOWED_ROOT_ITEMS = {
     "LICENSE",
     "README.md",
     "docs",
+    "skills",  # エージェント用スキル
     "auth-worker",  # 認証エンドポイント (Cloudflare Workers)
     "package-lock.json",
     "package.json",
@@ -33,6 +34,7 @@ ALLOWED_ROOT_ITEMS = {
     # extension files (root = extension root)
     "manifest.json",
     "icons",
+    "agent-protocol.js",
     "archive.js",
     "background.js",
     "content.js",

@@ -123,6 +123,33 @@
     return !lastSentAt || now - lastSentAt >= DRAG_SEND_INTERVAL_MS;
   }
 
+  // Screenshot subtraction (background.js) recovers the page under
+  // a translucent annotation pixel by un-blending:
+  // bg = (captured - fg*alpha) / (1-alpha). The capture is JPEG
+  // quality 60, so its error is amplified by 1/(1-alpha): at the
+  // owner-name label's old alpha 0.9 that is 10x, and the orange
+  // fringe survived subtraction as a label afterimage that the
+  // participant's redraw (fixed-size label, whatever the zoom)
+  // could not cover (real device 2026-12-26, still present after
+  // the drag-send fix). Pixels at or above this alpha are instead
+  // treated as opaque and neighbour-filled, capping the un-blend
+  // amplification at 2x. Marker (0.35), rect/ellipse fill (0.12)
+  // and fill-stroke symbols (0.15-0.25) stay un-blended so the
+  // text under them remains readable; solid symbols (0.85-0.9)
+  // and the label are neighbour-filled and redrawn on top.
+  const SUBTRACT_OPAQUE_ALPHA = 0.5;
+  function subtractPixelKind(alpha) {
+    if (!(alpha > 0.008)) return 'none';
+    return alpha >= SUBTRACT_OPAQUE_ALPHA ? 'opaque' : 'unblend';
+  }
+  // JPEG chroma bleeding spreads a saturated label/symbol colour
+  // several pixels past the drawn shape, into pixels the snapshot
+  // calls annotation-free. The opaque mask is dilated by this
+  // many capture pixels before neighbour-filling so the bleed is
+  // filled too; the participant redraw covers the shape itself,
+  // so the filled ring only has to look like background.
+  const SUBTRACT_DILATE_PX = 6;
+
   // Symbol annotations keep a square on screen:
   // size is one pixel length, converted per axis because relative
   // coordinates stretch with the stage aspect ratio.
@@ -402,7 +429,11 @@
       // note (name in its header) vanished whole -- inconsistent
       // (real-device report 2026-12-23). Let the canvas clip it.
       const ly = rect.y - 18;
-      ctx.globalAlpha = 0.9 * baseAlpha;
+      // Opaque, not 0.9: a translucent label is un-blended during
+      // screenshot subtraction and JPEG error leaves an orange
+      // fringe (see SUBTRACT_OPAQUE_ALPHA). Opaque pixels are
+      // neighbour-filled and redrawn exactly.
+      ctx.globalAlpha = baseAlpha;
       ctx.fillStyle = color;
       ctx.fillRect(lx, ly, tw + 8, 16);
       ctx.globalAlpha = baseAlpha;
@@ -447,6 +478,7 @@
     symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
     SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,
     DRAG_SEND_INTERVAL_MS, dragSendDue,
+    SUBTRACT_OPAQUE_ALPHA, subtractPixelKind, SUBTRACT_DILATE_PX,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPShapes;

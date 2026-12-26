@@ -7,6 +7,33 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-26
+
+### English
+
+- Owner-name label afterimage, second fix. The label background
+  (alpha 0.9) and solid-symbol fill (0.85) fell under the
+  screenshot subtraction's opaque threshold (0.92), so they were
+  un-blended and JPEG error was amplified up to 10x, leaving an
+  orange fringe the participant's fixed-size label redraw could
+  not cover. Pixels at alpha 0.5 or above are now neighbour-filled
+  instead (un-blend amplification capped at 2x; marker and light
+  fills still un-blend so text stays readable), the opaque mask
+  is dilated 6px to cover JPEG chroma bleeding, and the label
+  background itself is opaque.
+
+### 日本語
+
+- 名前ラベルの残像の再修正。ラベル背景（不透明度0.9）と
+  塗りつぶし記号（0.85）が、スクリーンショット差し引きの
+  不透明判定（0.92）未満だったため逆ブレンドされ、JPEGの
+  誤差が最大10倍に増幅されて橙色のにじみが残り、参加者側の
+  固定サイズのラベル再描画で覆えていなかった。不透明度0.5
+  以上は近傍色で埋める形にし（逆ブレンドの増幅は最大2倍。
+  マーカーや薄い塗りは文字が読めるよう従来どおり）、
+  マスクを6px広げてJPEGの色にじみも埋め、ラベル背景自体も
+  不透明にした。
+
 ## [0.6.10] - 2026-12-26
 
 ### English

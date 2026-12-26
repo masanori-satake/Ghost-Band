@@ -13,6 +13,8 @@
 importScripts('participant-identity.js');
 // Host display judgement (which shared page is being presented).
 importScripts('host-display.js');
+// Shared shape constants, incl. the subtraction alpha rules.
+importScripts('shapes.js');
 
 const state = {
   sharing: false,
@@ -1343,11 +1345,12 @@ async function subtractAnnotations(screenshotDataUrl, annotationDataUrl,
     return { dataUrl: screenshotDataUrl, mismatch: false,
       mismatchPixels: 0, translucentPixels: 0 };
   }
-  // One pixel of margin so JPEG ringing around opaque borders is
-  // treated as part of the mask too.
-  minX = Math.max(0, minX - 1); minY = Math.max(0, minY - 1);
-  maxX = Math.min(width - 1, maxX + 1);
-  maxY = Math.min(height - 1, maxY + 1);
+  // Margin for the mask dilation below, so JPEG chroma bleeding
+  // around opaque borders/labels is treated as part of the mask.
+  const dilate = MPShapes.SUBTRACT_DILATE_PX;
+  minX = Math.max(0, minX - dilate); minY = Math.max(0, minY - dilate);
+  maxX = Math.min(width - 1, maxX + dilate);
+  maxY = Math.min(height - 1, maxY + dilate);
   const bw = maxX - minX + 1;
   const bh = maxY - minY + 1;
   // Mismatch detection: the snapshot is taken just before capture,
@@ -1376,9 +1379,13 @@ async function subtractAnnotations(screenshotDataUrl, annotationDataUrl,
     for (let x = minX; x <= maxX; x++) {
       const i = (y * width + x) * 4;
       const alpha = ax[i + 3] / 255;
-      if (alpha <= 0.008) continue;
+      const kind = MPShapes.subtractPixelKind(alpha);
+      if (kind === 'none') continue;
       if (occluded(x, y)) continue;
-      if (alpha > 0.92) {
+      if (kind === 'opaque') {
+        // Alpha >= 0.5: un-blending would amplify JPEG error by
+        // more than 2x (10x at the label's old 0.9), leaving a
+        // coloured fringe. Neighbour-fill instead; see shapes.js.
         mask[(y - minY) * bw + (x - minX)] = 1;
         continue;
       }
@@ -1412,20 +1419,39 @@ async function subtractAnnotations(screenshotDataUrl, annotationDataUrl,
   }
   const mismatch = mismatchPixels > 200 &&
     mismatchPixels > translucentPixels * 0.02;
-  // Dilate the opaque mask by one pixel (JPEG halo), but never over
-  // a translucent pixel that was already un-blended well.
+  // Dilate the opaque mask by SUBTRACT_DILATE_PX (JPEG chroma
+  // bleeding spreads a saturated label/symbol colour several
+  // pixels past the shape; a one-pixel dilation left that bleed
+  // as an orange afterimage around the owner-name label, real
+  // device 2026-12-26), but never over a translucent pixel that
+  // was already un-blended well. Breadth-first from the mask so
+  // the cost follows the mask perimeter, not the bounding box.
   const dilated = mask.slice();
-  for (let y = 0; y < bh; y++) {
-    for (let x = 0; x < bw; x++) {
-      if (!mask[y * bw + x]) continue;
+  {
+    const dist = new Int16Array(bw * bh).fill(-1);
+    const queue = new Int32Array(bw * bh);
+    let qHead = 0, qTail = 0;
+    for (let i = 0; i < bw * bh; i++) {
+      if (mask[i]) { dist[i] = 0; queue[qTail++] = i; }
+    }
+    while (qHead < qTail) {
+      const i = queue[qHead++];
+      if (dist[i] >= dilate) continue;
+      const x = i % bw;
+      const y = (i / bw) | 0;
       const neighbours = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]];
       for (const [nx, ny] of neighbours) {
         if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
+        const ni = ny * bw + nx;
+        if (dist[ni] >= 0) continue;
         const gi = ((ny + minY) * width + (nx + minX)) * 4;
         // Only pixels with no annotation at all: dilating over a
         // translucent marker pixel that un-blended well would
         // neighbour-fill (smear) the text under the marker edge.
-        if (ax[gi + 3] / 255 <= 0.008) dilated[ny * bw + nx] = 1;
+        if (ax[gi + 3] / 255 > 0.008) continue;
+        dist[ni] = dist[i] + 1;
+        dilated[ni] = 1;
+        queue[qTail++] = ni;
       }
     }
   }

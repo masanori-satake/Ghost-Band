@@ -290,4 +290,41 @@ check('symbol/line presets chosen before placing, repeatable', () => {
   assert.ok(src.includes('連続して引けます'), 'line repeat hint');
 });
 
+check('subtraction treats near-opaque pixels as opaque', () => {
+  // Owner-name label afterimage, second report (2026-12-26): the
+  // label background alpha 0.9 and solid-symbol fill 0.85 fell
+  // under the old opaque threshold 0.92, so subtraction un-blended
+  // them and amplified JPEG (quality 60) error 10x/6.7x, leaving
+  // an orange fringe the participant's fixed-size label redraw
+  // could not cover. Live drag sends (0.6.10) could not fix that.
+  assert.strictEqual(MPShapes.subtractPixelKind(0.9), 'opaque',
+    'label background');
+  assert.strictEqual(MPShapes.subtractPixelKind(0.85), 'opaque',
+    'solid symbol fill');
+  assert.strictEqual(MPShapes.subtractPixelKind(1), 'opaque');
+  assert.strictEqual(MPShapes.subtractPixelKind(0.35), 'unblend',
+    'marker stays un-blended, text readable');
+  assert.strictEqual(MPShapes.subtractPixelKind(0.12), 'unblend',
+    'rect/ellipse fill');
+  assert.strictEqual(MPShapes.subtractPixelKind(0.25), 'unblend',
+    'fill-stroke symbol');
+  assert.strictEqual(MPShapes.subtractPixelKind(0), 'none');
+  // Un-blend amplification is capped at 2x by construction.
+  assert.ok(1 / (1 - MPShapes.SUBTRACT_OPAQUE_ALPHA) <= 2);
+  assert.ok(MPShapes.SUBTRACT_DILATE_PX >= 4,
+    'mask dilation covers JPEG chroma bleeding');
+  const bg = fs.readFileSync(
+    path.join(__dirname, '..', 'background.js'), 'utf8');
+  assert.ok(bg.includes("importScripts('shapes.js')"),
+    'worker loads the shared rules');
+  assert.ok(bg.includes('MPShapes.subtractPixelKind'),
+    'subtraction uses the shared classification');
+  assert.ok(bg.includes('MPShapes.SUBTRACT_DILATE_PX'),
+    'subtraction dilates by the shared radius');
+  const shapes = fs.readFileSync(
+    path.join(__dirname, '..', 'shapes.js'), 'utf8');
+  assert.ok(!shapes.includes('0.9 * baseAlpha'),
+    'label background is opaque');
+});
+
 console.log(passed + ' passed');

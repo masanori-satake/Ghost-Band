@@ -9,7 +9,7 @@ name: 'Pagesデプロイ (Deploy Pages)'
 
 on:
   # pathsで絞ると生成入力ファイルの追加時に列挙漏れが起き、参加者
-  # ページだけ旧版のまま残る（host-display.jsで実際に漏れた）。
+  # ページだけ旧版のまま残る（src/lib/host-display.jsで実際に漏れた）。
   # 生成は単一HTMLの組み立てのみで安価なため、mainへのpushでは
   # 常に公開し直す。
   push:
@@ -49,7 +49,7 @@ jobs:
         run: |
           node tools/build-standalone.js
           mkdir -p _site
-          cp participant-standalone.html _site/index.html
+          cp src/participant/participant-standalone.html _site/index.html
 
       - name: 'GitHub Pages 設定 (Setup Pages)'
         uses: actions/configure-pages@v5

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Ghost-Band Prototype",
-  "version": "0.6.25",
+  "version": "0.6.26",
   "description": "会議で指して、提案する Chrome版試作。共有中タブへ参加者の注釈を重ねて表示します。",
   "permissions": [
     "scripting",
@@ -13,7 +13,7 @@
     "<all_urls>"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "src/background/background.js"
   },
   "action": {
     "default_icon": {
@@ -22,7 +22,7 @@
       "32": "icons/icon32.png",
       "48": "icons/icon48.png"
     },
-    "default_popup": "popup.html",
+    "default_popup": "src/popup/popup.html",
     "default_title": "Ghost-Band"
   },
   "commands": {
@@ -52,8 +52,8 @@
         "https://*/*"
       ],
       "js": [
-        "material-icons.js",
-        "launcher.js"
+        "src/lib/material-icons.js",
+        "src/content/launcher.js"
       ],
       "run_at": "document_idle"
     }

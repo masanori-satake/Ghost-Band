@@ -3,13 +3,14 @@
 // releases/*.zip). Node standard library only (zlib deflate + own CRC32),
 // so `npm run build` works with no dependencies installed.
 //
-// Included: manifest.json, root *.js/*.css/*.html, icons/**, README.md,
-// LICENSE, CHANGELOG.md, the generated participant-standalone.html
+// Included: manifest.json, src/** (extension code, including the
+// generated src/participant/participant-standalone.html), icons/**,
+// README.md, LICENSE, CHANGELOG.md
 // (the host's participant-file download fetches it from the extension,
 // so the zip must carry it; `npm run build` generates it first), and
 // skills/** (the agent-participation skill, so a zip user can hand
 // the request text to an agent and it can actually run).
-// ghost-band-config.js holds only public settings. Never included:
+// src/lib/ghost-band-config.js holds only public settings. Never included:
 // the legacy pusher-config.js (held the real secret).
 // Run: node tools/build-release.js
 'use strict';
@@ -21,27 +22,19 @@ const root = path.join(__dirname, '..');
 const FORBIDDEN = new Set(['pusher-config.js']);
 
 function collect() {
-  const files = [];
-  for (const name of fs.readdirSync(root).sort()) {
-    if (FORBIDDEN.has(name)) continue;
-    if (/\.(js|css|html)$/.test(name) || name === 'manifest.json' ||
-        name === 'README.md' || name === 'LICENSE' || name === 'CHANGELOG.md') {
-      files.push(name);
-    }
-  }
-  const iconsDir = path.join(root, 'icons');
-  for (const name of fs.readdirSync(iconsDir).sort()) {
-    files.push('icons/' + name);
-  }
+  const files = ['manifest.json', 'README.md', 'LICENSE', 'CHANGELOG.md'];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(path.join(root, dir),
         { withFileTypes: true }).sort((a, b) =>
           a.name.localeCompare(b.name))) {
       const rel = dir + '/' + entry.name;
+      if (FORBIDDEN.has(entry.name)) continue;
       if (entry.isDirectory()) walk(rel);
       else if (entry.isFile()) files.push(rel);
     }
   };
+  walk('src');
+  walk('icons');
   walk('skills');
   return files;
 }
@@ -123,12 +116,13 @@ for (const name of files) {
     throw new Error('refusing to package forbidden file: ' + name);
   }
 }
-if (!files.includes('manifest.json') || !files.includes('ghost-band-config.js') ||
-    !files.includes('participant-standalone.html') ||
+if (!files.includes('manifest.json') || !files.includes('src/lib/ghost-band-config.js') ||
+    !files.includes('src/participant/participant-standalone.html') ||
     !files.includes('skills/ghost-band-agent/SKILL.md') ||
     !files.includes('skills/ghost-band-agent/scripts/agent-join.mjs')) {
   throw new Error('release file list is missing manifest.json, ' +
-    'ghost-band-config.js, participant-standalone.html, or the ' +
+    'src/lib/ghost-band-config.js, ' +
+    'src/participant/participant-standalone.html, or the ' +
     'agent skill (run node tools/build-standalone.js first)');
 }
 const entries = files.map((name) => ({

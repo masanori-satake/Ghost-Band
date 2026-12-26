@@ -18,7 +18,7 @@ before(async () => {
     authEndpoint: "http://127.0.0.1:9",
     participantPageUrl: "https://example.test/participant/",
   };
-  await import("../../pusher-signaling.js");
+  await import("../../src/lib/pusher-signaling.js");
   sig = globalThis.MPPusherSignaling;
   assert.ok(sig, "MPPusherSignaling must be exposed");
 });

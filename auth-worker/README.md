@@ -71,7 +71,7 @@ secret 実値をリポジトリやチャットへ書かないこと。
 
    `meetingId`、`code`、`hostToken`、`channel`、`expiresAt` が
    返れば疎通している。この確認で作った会議は10分で失効する。
-7. クライアント側は `ghost-band-config.js` の `authEndpoint` が
+7. クライアント側は `src/lib/ghost-band-config.js` の `authEndpoint` が
    このURLを指す形で切替済み（0.6.0）。
 
 ## 旧secretの再発行（ローテーション）
@@ -93,7 +93,7 @@ secret 実値をリポジトリやチャットへ書かないこと。
    組を追加した場合はkeyも変わるため、クライアントと
    `PUSHER_KEY` の両方を新しいkeyへ切り替えない限り
    署名が合わない。再発行の前後で、ダッシュボードのkeyが
-   `ghost-band-config.js` の `pusherKey` と一致していることを
+   `src/lib/ghost-band-config.js` の `pusherKey` と一致していることを
    確かめる（keyは公開値なので見比べてよい）。
 2. 新しいsecretをエンドポイントへ登録する。値はプロンプトへ
    貼る形で、コマンドライン引数・リポジトリ・チャットには書かない。
@@ -125,7 +125,7 @@ secret 実値をリポジトリやチャットへ書かないこと。
 次の3点をすべて新しいkeyへ揃える。1つでも旧keyのままだと
 `Invalid signature` になる。
 
-1. クライアント: `ghost-band-config.js` の `pusherKey` を
+1. クライアント: `src/lib/ghost-band-config.js` の `pusherKey` を
    新しいkeyへ差し替え、版上げして配布し直す
    （参加者ページはPagesへ再公開される）。
 2. エンドポイント: 新しいkeyを登録する。keyは公開値だが、
@@ -153,7 +153,7 @@ of ...` になる場合、エンドポイントが署名に使っているsecret
 会議登録・コード検証・署名取得が返ることとは別問題で、
 署名の正しさはPusherへ購読して初めて分かる。順に確かめる。
 
-1. Pusherダッシュボードのkeyが `ghost-band-config.js` の
+1. Pusherダッシュボードのkeyが `src/lib/ghost-band-config.js` の
    `pusherKey` と一致するか。違う場合は、新しい認証情報セットを
    作っている。元の組のsecretを再発行するか、key側を
    クライアントと `PUSHER_KEY` の両方で切り替える。

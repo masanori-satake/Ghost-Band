@@ -1706,8 +1706,8 @@
   async function downloadParticipantPage() {
     const url = (typeof chrome !== 'undefined' && chrome.runtime &&
         chrome.runtime.getURL)
-      ? chrome.runtime.getURL('participant-standalone.html')
-      : 'participant-standalone.html';
+      ? chrome.runtime.getURL('src/participant/participant-standalone.html')
+      : 'src/participant/participant-standalone.html';
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error('参加者ページを取得できませんでした (' +

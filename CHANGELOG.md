@@ -7,6 +7,27 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.26] - 2026-12-26
+
+### English
+
+- Moved the extension code from the repository root into `src/`
+  (`background/`, `content/`, `host/`, `participant/`, `popup/`,
+  `lib/`), mirroring the Solo Chrome extensions'
+  `projects/app/src` layout. The repository root stays the
+  extension root (`manifest.json` and `icons/` at the top), so a
+  clone still loads as an unpacked extension as-is. No behaviour
+  change.
+
+### Japanese
+
+- 拡張コードをリポジトリのトップから `src/` 配下
+  （`background/`・`content/`・`host/`・`participant/`・
+  `popup/`・`lib/`）へ移し、Solo系Chrome拡張の
+  `projects/app/src` の配置に揃えました。リポジトリのルートは
+  拡張ルートのまま（`manifest.json` と `icons/` はトップ）で、
+  cloneしてそのまま読み込めます。動作の変更はありません。
+
 ## [0.6.25] - 2026-12-26
 
 ### English

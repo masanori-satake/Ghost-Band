@@ -5,9 +5,9 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const MPShapes = require('../shapes.js');
-const MPArchive = require('../archive.js');
-const MPAgentProtocol = require('../agent-protocol.js');
+const MPShapes = require('../src/lib/shapes.js');
+const MPArchive = require('../src/lib/archive.js');
+const MPAgentProtocol = require('../src/lib/agent-protocol.js');
 
 // Canvas Path2D stand-in: records the SVG path string handed over.
 global.Path2D = class { constructor(d) { this.d = d; } };
@@ -34,7 +34,7 @@ function fakeCtx() {
 
 check('one fade duration shared by every screen', () => {
   assert.strictEqual(MPShapes.POINTER_FADE_MS, 1800);
-  for (const file of ['participant.js', 'content.js']) {
+  for (const file of ['src/participant/participant.js', 'src/content/content.js']) {
     const src = fs.readFileSync(
       path.join(__dirname, '..', file), 'utf8');
     assert.ok(src.includes(
@@ -128,13 +128,13 @@ check('stage fits available box at zoom 1, no dead space', () => {
   // Layout wiring: 100dvh flex column, stage flexes, no fixed
   // 78dvh stage height in the effective (last) rules.
   const css = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.css'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.css'), 'utf8');
   assert.ok(css.includes('height: 100dvh; overflow: hidden;'));
   assert.ok(css.includes('#stage-shell {\n  flex: 1 1 auto;'));
   assert.ok(css.lastIndexOf('height: 100%; min-height: 0;') >
     css.lastIndexOf('height: min(78dvh'));
   const js = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.js'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.js'), 'utf8');
   assert.ok(js.includes('MPShapes.fitStageSize'));
   assert.ok(js.includes('ResizeObserver'));
 });
@@ -149,11 +149,11 @@ check('copy auto-close only after success', () => {
 
 check('options show only the selected annotation kind', () => {
   const html = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.html'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.html'), 'utf8');
   const js = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.js'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.js'), 'utf8');
   const css = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.css'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.css'), 'utf8');
   // Symbol and line controls live in separate groups, toggled by
   // the selected type; together they overflowed under the zoom
   // controls and could not be clicked (real device 2026-12-26).
@@ -166,7 +166,7 @@ check('options show only the selected annotation kind', () => {
   assert.ok(css.includes('#symbol-palette'));
   // Invite panel copy feedback + auto-close wiring.
   const content = fs.readFileSync(
-    path.join(__dirname, '..', 'content.js'), 'utf8');
+    path.join(__dirname, '..', 'src/content/content.js'), 'utf8');
   assert.ok(content.includes('scheduleInviteAutoClose(ok, false)'));
   assert.ok(content.includes('scheduleInviteAutoClose(copied, true)'));
   assert.ok(content.includes("'コピーしました'"));
@@ -267,7 +267,7 @@ check('drag geometry is sent live, throttled', () => {
   assert.ok(!MPShapes.dragSendDue(1000, 1079), 'inside interval');
   assert.ok(MPShapes.dragSendDue(1000, 1080), 'interval elapsed');
   const src = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.js'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.js'), 'utf8');
   const sends = src.match(/^\s+scheduleDragSend\(obj\);/gm) || [];
   assert.strictEqual(sends.length, 4,
     'move, line resize, symbol resize, generic resize');
@@ -277,7 +277,7 @@ check('drag geometry is sent live, throttled', () => {
 
 check('symbol/line presets chosen before placing, repeatable', () => {
   const html = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.html'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.html'), 'utf8');
   for (const id of ['symbol-tool-button', 'symbol-tool-menu-button',
       'symbol-tool-menu', 'line-tool-button', 'line-tool-menu-button',
       'line-tool-menu', 'line-tool-style-select',
@@ -285,7 +285,7 @@ check('symbol/line presets chosen before placing, repeatable', () => {
     assert.ok(html.includes('id="' + id + '"'), id);
   }
   const src = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.js'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.js'), 'utf8');
   assert.ok(src.includes('renderToolPresets'), 'preset shown on button');
   assert.ok(src.includes('closeToolMenus'), 'menus close');
   assert.ok(!src.includes("setTool('select');\n          updateSelectionUi();\n        }\n      }\n    } else if (drag.kind === 'move'"),
@@ -318,15 +318,15 @@ check('subtraction treats near-opaque pixels as opaque', () => {
   assert.ok(MPShapes.SUBTRACT_DILATE_PX >= 4,
     'mask dilation covers JPEG chroma bleeding');
   const bg = fs.readFileSync(
-    path.join(__dirname, '..', 'background.js'), 'utf8');
-  assert.ok(bg.includes("importScripts('shapes.js')"),
+    path.join(__dirname, '..', 'src/background/background.js'), 'utf8');
+  assert.ok(bg.includes("importScripts('../lib/shapes.js')"),
     'worker loads the shared rules');
   assert.ok(bg.includes('MPShapes.subtractPixelKind'),
     'subtraction uses the shared classification');
   assert.ok(bg.includes('MPShapes.SUBTRACT_DILATE_PX'),
     'subtraction dilates by the shared radius');
   const shapes = fs.readFileSync(
-    path.join(__dirname, '..', 'shapes.js'), 'utf8');
+    path.join(__dirname, '..', 'src/lib/shapes.js'), 'utf8');
   assert.ok(!shapes.includes('0.9 * baseAlpha'),
     'label background is opaque');
 });
@@ -334,7 +334,7 @@ check('subtraction treats near-opaque pixels as opaque', () => {
 check('usage help is headings and short bullets', () => {
   // One long paragraph read as a wall of text (2026-12-26).
   const html = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.html'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.html'), 'utf8');
   const hint = html.slice(html.indexOf('id="hint"'),
     html.indexOf('</section>', html.indexOf('id="hint"')));
   for (const heading of ['注釈を置く', '直す・消す', '画面の拡大']) {
@@ -343,7 +343,7 @@ check('usage help is headings and short bullets', () => {
   assert.ok((hint.match(/<li>/g) || []).length >= 10, 'bullets');
   assert.ok(!hint.includes('<p>'), 'no paragraph wall');
   const css = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.css'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.css'), 'utf8');
   assert.ok(css.includes('#hint h3'), 'heading style');
   assert.ok(/#hint \{[^}]*overflow: auto/.test(css),
     'panel scrolls internally');
@@ -405,13 +405,13 @@ check('sticky editing does not double-draw frame or text', () => {
   assert.strictEqual(MPShapes.stickyHeaderH(rect),
     Math.min(20, Math.max(14, rect.h * 0.16)));
   const participant = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.js'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.js'), 'utf8');
   assert.ok(participant.includes('hideStickyText'));
   assert.ok(participant.includes('MPShapes.stickyHeaderH'));
   assert.ok(!participant.includes('Math.max(140, obj.w'),
     'editor no longer larger than the sticky');
   const css = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.css'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.css'), 'utf8');
   const editorCss = css.slice(css.indexOf('#sticky-editor {'));
   assert.ok(editorCss.includes('background: transparent'));
   assert.ok(editorCss.includes('box-shadow: none'));
@@ -433,7 +433,7 @@ check('grouped lines carry one label, handed over on removal', () => {
   // Topmost line gone: the next line takes the label.
   assert.ok(MPShapes.labelBearerIds(lines.slice(1)).has('l2'));
   // Every screen computes bearers the same way.
-  for (const file of ['content.js', 'participant.js']) {
+  for (const file of ['src/content/content.js', 'src/participant/participant.js']) {
     const src = fs.readFileSync(
       path.join(__dirname, '..', file), 'utf8');
     assert.ok(src.includes('MPShapes.labelBearerIds'), file);
@@ -544,7 +544,7 @@ check('indicator labels name both sharing levels', () => {
   assert.strictEqual(sharedMany.stopLabel, 'このタブの共有を停止');
   // content.js actually uses the table.
   const content = fs.readFileSync(
-    path.join(__dirname, '..', 'content.js'), 'utf8');
+    path.join(__dirname, '..', 'src/content/content.js'), 'utf8');
   assert.ok(content.includes('MPShapes.indicatorLabels'));
   assert.ok(!content.includes("'このページは未共有'"));
   assert.match(suspended.labelTitle, /認証途中/);
@@ -553,7 +553,7 @@ check('indicator labels name both sharing levels', () => {
   // the host moved to an unshared page and what happens next,
   // not a bare 「移動済み」.
   const participant = fs.readFileSync(
-    path.join(__dirname, '..', 'participant.js'), 'utf8');
+    path.join(__dirname, '..', 'src/participant/participant.js'), 'utf8');
   assert.ok(participant.includes("'ホストは別ページ'"));
   assert.ok(!participant.includes("badge.textContent = '移動済み'"));
   assert.ok(participant.includes(

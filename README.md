@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.6.25-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.26-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">
@@ -34,7 +34,7 @@ traversal does not work.
 1. Clone this repository (or unzip the latest release).
 2. Open `chrome://extensions`, enable Developer mode, choose "Load
    unpacked", and select the repository root folder. No secret setup
-   is needed: `ghost-band-config.js` holds only public settings
+   is needed: `src/lib/ghost-band-config.js` holds only public settings
    (Pusher app key, cluster, auth endpoint URL). The Pusher secret
    lives only in the auth endpoint (`auth-worker/`), which registers
    meetings, verifies join codes, and signs channel subscriptions.
@@ -115,7 +115,7 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 2. `chrome://extensions` を開き、デベロッパーモードをONにして
    「パッケージ化されていない拡張機能を読み込む」でリポジトリの
    ルートフォルダを選ぶ。secretの設定は不要です。
-   `ghost-band-config.js` には公開設定（Pusher app key・cluster・
+   `src/lib/ghost-band-config.js` には公開設定（Pusher app key・cluster・
    認証サーバーURL）だけが入っています。Pusher secretは認証
    エンドポイント（`auth-worker/`）側だけにあり、会議登録・
    参加コード検証・チャネル認証署名を担います。

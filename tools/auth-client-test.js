@@ -12,7 +12,7 @@ globalThis.GHOST_BAND_CONFIG = {
   authEndpoint: 'https://auth.example.test',
   participantPageUrl: 'https://example.test/participant/',
 };
-require('../pusher-signaling.js');
+require('../src/lib/pusher-signaling.js');
 const sig = globalThis.MPPusherSignaling;
 
 let passed = 0;

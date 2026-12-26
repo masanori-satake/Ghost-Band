@@ -53,7 +53,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const target = await browser.newPage();
     await target.goto(pageUrl, { waitUntil: 'load' });
     const host = await browser.newPage();
-    await host.goto(`chrome-extension://${extId}/host.html?pusherMock=1`,
+    await host.goto(`chrome-extension://${extId}/src/host/host.html?pusherMock=1`,
       { waitUntil: 'load' });
     await sleep(800);
     const started = await host.evaluate(async (url) => {
@@ -67,7 +67,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
     const part = await browser.newPage();
     await part.setViewport({ width: 1400, height: 1200 });
-    await part.goto(`chrome-extension://${extId}/participant.html`, { waitUntil: 'load' });
+    await part.goto(`chrome-extension://${extId}/src/participant/participant.html`, { waitUntil: 'load' });
     await sleep(1000);
     // name gate
     const gateVisible = await part.evaluate(() =>
@@ -952,7 +952,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
     // ?code removal via manual WebRTC route
     const part2 = await browser.newPage();
-    await part2.goto(`chrome-extension://${extId}/participant.html?pusherMock=1&meeting=mock-meeting&code=123456`,
+    await part2.goto(`chrome-extension://${extId}/src/participant/participant.html?pusherMock=1&meeting=mock-meeting&code=123456`,
       { waitUntil: 'load' });
     await sleep(800);
     check('code present before connect', part2.url().includes('code=123456'), part2.url());

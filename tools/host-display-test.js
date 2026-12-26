@@ -7,7 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { selectPresentingPageId, followButtonState } =
-  require('../host-display.js');
+  require('../src/lib/host-display.js');
 
 let passed = 0;
 function check(name, fn) {
@@ -97,13 +97,13 @@ check('follow: ended disables with no status text', () => {
 
 const root = path.join(__dirname, '..');
 check('host page has exactly one stop-all button', () => {
-  const html = fs.readFileSync(path.join(root, 'host.html'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'src/host/host.html'), 'utf8');
   const count = (html.match(/id="stop-all-sharing-button"/g) || [])
     .length;
   assert.strictEqual(count, 1);
 });
 check('window summary can ellipsize inside the frame', () => {
-  const css = fs.readFileSync(path.join(root, 'host.css'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/host/host.css'), 'utf8');
   assert.ok(/\.shareable-window summary \{[^}]*min-width: 0/.test(css));
   assert.ok(/\.shareable-window summary \{[^}]*text-overflow: ellipsis/
     .test(css) || css.includes('text-overflow: ellipsis'));

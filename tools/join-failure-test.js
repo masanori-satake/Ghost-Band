@@ -30,12 +30,12 @@ function check(name, condition, detail) {
   }
 }
 
-const hostJs = read('host.js');
-const participantJs = read('participant.js');
-const participantHtml = read('participant.html');
-const participantCss = read('participant.css');
-const webrtcJs = read('webrtc.js');
-const shapesJs = read('shapes.js');
+const hostJs = read('src/host/host.js');
+const participantJs = read('src/participant/participant.js');
+const participantHtml = read('src/participant/participant.html');
+const participantCss = read('src/participant/participant.css');
+const webrtcJs = read('src/lib/webrtc.js');
+const shapesJs = read('src/lib/shapes.js');
 
 check('host rejects a same-browser second join explicitly',
   hostJs.includes("reason: 'already-joined'") &&

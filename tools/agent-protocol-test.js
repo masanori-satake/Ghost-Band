@@ -7,10 +7,10 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
 global.window = globalThis;
-const Protocol = require('../agent-protocol.js');
-const MPShapes = require('../shapes.js');
-require('../ghost-band-config.js');
-require('../pusher-signaling.js');
+const Protocol = require('../src/lib/agent-protocol.js');
+const MPShapes = require('../src/lib/shapes.js');
+require('../src/lib/ghost-band-config.js');
+require('../src/lib/pusher-signaling.js');
 const Signaling = globalThis.MPPusherSignaling;
 
 let passed = 0;
@@ -516,12 +516,12 @@ async function main() {
     // background acknowledges an identical re-send of a stored
     // annotation instead of rejecting it after a tab switch.
     const host = fs.readFileSync(
-      path.join(__dirname, '..', 'host.js'), 'utf8');
+      path.join(__dirname, '..', 'src/host/host.js'), 'utf8');
     assert.ok(host.includes('peer.agentAnchored'));
     assert.ok(host.includes('peer.agentQuoteInFlight'),
       'in-flight quote search is not duplicated by a retry');
     const bg = fs.readFileSync(
-      path.join(__dirname, '..', 'background.js'), 'utf8');
+      path.join(__dirname, '..', 'src/background/background.js'), 'utf8');
     assert.ok(bg.includes('identical re-send'));
   });
 
@@ -670,7 +670,7 @@ async function main() {
       const client = fs.readFileSync(script, 'utf8');
       assert.ok(client.includes('pagesDeadline'));
       const host = fs.readFileSync(
-        path.join(__dirname, '..', 'host.js'), 'utf8');
+        path.join(__dirname, '..', 'src/host/host.js'), 'utf8');
       assert.ok(host.includes('freshAgentPages'));
       assert.ok(host.includes('wordObjectsFromMatches'));
     });
@@ -718,15 +718,15 @@ async function main() {
     const fs = require('node:fs');
     const read = (name) => fs.readFileSync(
       path.join(__dirname, '..', name), 'utf8');
-    const host = read('host.js');
+    const host = read('src/host/host.js');
     assert.ok(host.includes('agent-participation-checkbox'));
     assert.ok(host.includes('disconnectAgentPeers'));
     assert.ok(host.includes("reason: 'agent-not-allowed'"));
     assert.ok(host.includes('agent-page-info-result'));
-    const background = read('background.js');
+    const background = read('src/background/background.js');
     assert.ok(background.includes('set-agent-participation'));
     assert.ok(background.includes('requestPageInfo'));
-    const content = read('content.js');
+    const content = read('src/content/content.js');
     assert.ok(content.includes('extractPageInfo'));
     const client = read(
       'skills/ghost-band-agent/scripts/agent-join.mjs');

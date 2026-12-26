@@ -7,6 +7,54 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.19] - 2026-12-26
+
+### English
+
+- The agent can now pick up every occurrence of a word on the
+  target page and mark each one ("find everywhere \"Mac\" is
+  written on this page and put a heart there"), with no quote:
+  `--target "Mac" --symbol heart --all`. In-view occurrences
+  are marked (at most 20 per request; more in view than that
+  places nothing and reports the count), off-view occurrences
+  are reported with their count and positions so the host can
+  scroll and the agent can ask again without duplicating the
+  symbols already placed. The result carries the total, placed
+  and off-view counts.
+- Symbol size can be requested (`--size`, a fraction of the
+  shared width, clamped to 0.02-0.12). Page-wide pickup
+  defaults to a smaller 0.04 because several symbols land at
+  once; "a small heart" is `--size 0.04` or below. Quote
+  anchoring keeps its 0.05 default and now honours `--size`.
+- The page list in an agent's join acknowledgement is fetched
+  fresh from the background instead of reusing the host page's
+  last broadcast, which could be empty if the host page missed
+  a state update and made the agent fail to find the target
+  page until a retry. The agent also waits briefly for a late
+  page list before giving up.
+
+### 日本語
+
+- エージェントが、引用なしで対象ページ全体から語の全出現
+  箇所を拾って記号を付けられるようになった（「このページの
+  中で"Mac"と書かれている箇所をピックアップして、そこに
+  ハートマークをつけて」）。表示範囲内の箇所すべてに置き
+  （1回の依頼で20個まで。表示範囲内にそれを超える場合は
+  置かずに総数を返す）、表示範囲外の箇所は数と位置を返す。
+  ホストがスクロールして再依頼すれば残りに置け、既に置いた
+  記号には重ならない。結果には総数・置いた数・表示範囲外の
+  数が含まれる。
+- 記号の大きさを依頼で指定できるようになった（`--size`、
+  共有画面の幅に対する割合、0.02〜0.12）。ページ全体
+  ピックアップの既定は、複数置くため小さめの0.04。
+  「小さなハート」は `--size 0.04` 以下を指定する。
+  引用吸着は既定0.05のまま `--size` を受け付ける。
+- エージェントの受付確認に含まれる共有ページ一覧を、背景
+  から取り直すようにした。受付画面が状態の配信を受け
+  損ねていると一覧が空で返り、対象ページを特定できずに
+  失敗して再試行が必要になっていた。エージェント側も、
+  一覧に対象が無ければ短く待って再取得する。
+
 ## [0.6.18] - 2026-12-26
 
 ### English

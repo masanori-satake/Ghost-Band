@@ -43,6 +43,7 @@ function parseArgs(argv) {
     else if (key === '--marker') args.marker = true;
     else if (key === '--line') args.line = true;
     else if (key === '--quote') args.quote = next();
+    else if (key === '--all') args.all = true;
     else if (key === '--occurrence') args.occurrence = Number(next());
     else if (key === '--target') {
       args.target = next();
@@ -99,7 +100,7 @@ function buildObjects(args) {
   }
   const x = args.x != null ? args.x : 0.5;
   const y = args.y != null ? args.y : 0.4;
-  if (args.symbol && !args.quote) {
+  if (args.symbol && !args.quote && !args.all) {
     const size = args.size || 0.08;
     objects.push({
       type: 'symbol', symbol: args.symbol,
@@ -118,12 +119,44 @@ function buildObjects(args) {
       w: args.w || 0.2, h: args.h || 0.05,
     });
   }
-  if (args.target && !args.quote) {
-    throw new Error('--target は --quote と一緒に指定してください');
+  if (args.target && !args.quote && !args.all) {
+    throw new Error(
+      '--target は --quote か --all と一緒に指定してください');
   }
   if (args.targetOccurrences && !args.target) {
     throw new Error(
       '--target-occurrence は --target と一緒に指定してください');
+  }
+  if (args.all) {
+    // Page-wide word pickup: every occurrence of --target on
+    // the page gets a symbol ("このページの中で"Mac"と書かれて
+    // いる箇所をピックアップして、そこにハートマークを
+    // つけて"). No quote: the word itself is searched.
+    if (args.quote) {
+      throw new Error(
+        '--all は引用なしでページ全体から探します。' +
+        '--quote とは一緒に指定しないでください');
+    }
+    if (!args.target) {
+      throw new Error('--all には --target に語を指定してください');
+    }
+    if (args.marker || args.line || args.sticky) {
+      throw new Error(
+        '--all は記号（--symbol）で使ってください');
+    }
+    if (args.targetOccurrences) {
+      throw new Error(
+        '--all では該当箇所すべてに置くため ' +
+        '--target-occurrence は指定しません');
+    }
+    objects.push({
+      type: 'symbol', all: true, target: args.target,
+      symbol: args.symbol || 'pin',
+      // Smaller by default than a single symbol: several land
+      // at once and must not hide the text. "小さなハート" is
+      // e.g. --size 0.04 (bounds 0.02-0.12, host clamps).
+      size: args.size || undefined,
+    });
   }
   if (args.quote) {
     // Quote anchoring: the host searches the target page for this
@@ -148,6 +181,7 @@ function buildObjects(args) {
       target: args.target || undefined,
       targetOccurrences: args.targetOccurrences || undefined,
       symbol: args.symbol || (type === 'symbol' ? 'pin' : undefined),
+      size: type === 'symbol' ? (args.size || undefined) : undefined,
       text: args.sticky || undefined,
     });
   }
@@ -165,7 +199,7 @@ async function main() {
   const objects = buildObjects(args);
   if (!objects.length) {
     throw new Error(
-      '--symbol / --sticky / --marker / --quote / ' +
+      '--symbol / --sticky / --marker / --quote / --all / ' +
       '--annotations の' +
       'どれかで注釈を指定してください');
   }
@@ -221,20 +255,33 @@ async function main() {
           if (Array.isArray(payload.objectIds)) {
             expansions.set(payload.id, payload.objectIds);
           }
-          if (payload.partial) {
-            details.set(payload.id, { partial: true });
+          const extra = {};
+          for (const key of ['partial', 'target', 'total',
+              'inViewCount', 'placedCount', 'outOfViewCount']) {
+            if (payload[key] != null) extra[key] = payload[key];
+          }
+          if (payload.candidates) {
+            candidates.set(payload.id, payload.candidates);
+          }
+          if (Object.keys(extra).length) {
+            details.set(payload.id, extra);
           }
         } else if (payload.event === 'quote-ambiguous' ||
             payload.event === 'quote-not-found' ||
             payload.event === 'quote-not-in-view' ||
-            payload.event === 'quote-target-not-found') {
+            payload.event === 'quote-target-not-found' ||
+            payload.event === 'word-not-found' ||
+            payload.event === 'word-not-in-view' ||
+            payload.event === 'word-too-many') {
           results.set(payload.id, payload.event);
           if (payload.candidates) {
             candidates.set(payload.id, payload.candidates);
           }
           const extra = {};
           for (const key of ['reason', 'targetCount',
-              'targetOccurrence']) {
+              'targetOccurrence', 'target', 'total',
+              'inViewCount', 'placedCount', 'outOfViewCount',
+              'partial']) {
             if (payload[key] != null) extra[key] = payload[key];
           }
           if (Object.keys(extra).length) {
@@ -298,14 +345,43 @@ async function main() {
 
     // 3. Aim at the requested page by pageId (authoritative even
     //    if the host switched tabs), URL only as a fallback.
-    const picked = Protocol.pickTargetPage(
+    let picked = Protocol.pickTargetPage(
       pages, args.pageId, args.url);
+    if (!picked.page) {
+      // The ack's page list can lag the meeting (host page missed
+      // a state broadcast); a pages event follows the hello
+      // broadcast. Wait briefly and re-pick instead of failing
+      // with an empty list and making the caller retry the whole
+      // join (real device 2026-12-26, several times).
+      const pagesDeadline = Math.min(
+        deadline, Date.now() + 5000);
+      while (!picked.page && Date.now() < pagesDeadline) {
+        await new Promise((r) => setTimeout(r, 200));
+        picked = Protocol.pickTargetPage(
+          pages, args.pageId, args.url);
+      }
+    }
     if (!picked.page) {
       throw new Error('対象ページが共有ページ一覧にありません。' +
         '共有中: ' + pages.map((p) =>
           p.title + ' (' + p.pageId + ')').join(' / '));
     }
     for (const obj of objects) obj.pageId = picked.page.pageId;
+    // A page-wide pickup re-asked after the host scrolls must
+    // not duplicate the symbols already placed: derive the
+    // request id from owner + page + word + symbol, so the
+    // expansion upserts the same object ids at their new
+    // positions instead of stacking copies.
+    for (const obj of objects) {
+      if (!obj.all) continue;
+      const seed = [ownerId, picked.page.pageId, obj.target,
+        obj.symbol].join('|');
+      let hash = 0;
+      for (let i = 0; i < seed.length; i++) {
+        hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
+      }
+      obj.id = 'w-' + (hash >>> 0).toString(36);
+    }
 
     // 4. Submit annotations; the host stamps ownership and the
     //    background accepts/rejects each one.
@@ -371,6 +447,8 @@ async function main() {
       annotations: objects.map((o) => ({
         id: o.id, type: o.type,
         symbol: o.symbol || undefined,
+        all: o.all || undefined,
+        size: o.size || undefined,
         target: o.target || undefined,
         targetOccurrences: o.targetOccurrences || undefined,
         result: outcomeOf(o),

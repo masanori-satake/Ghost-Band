@@ -1244,7 +1244,7 @@ let quoteSearchSeq = 0;
 // (shared, comments enabled, still the tab's current page) are
 // searched; anything else returns null so the host can refuse
 // without guessing.
-function requestQuoteSearch(pageId, quote, target) {
+function requestQuoteSearch(pageId, quote, target, limit) {
   const page = pages.get(pageId);
   if (!state.sharing || !page || !page.commentsEnabled ||
       page.tabClosed || page.shareStopped || !page.explicitShared ||
@@ -1259,13 +1259,17 @@ function requestQuoteSearch(pageId, quote, target) {
       pendingQuoteSearches.delete(requestId);
       resolve(null);
     }, 3000);
-    pendingQuoteSearches.set(requestId, (matches) => {
+    pendingQuoteSearches.set(requestId, (found) => {
       clearTimeout(timer);
-      resolve(Array.isArray(matches) ? matches : null);
+      resolve(found && Array.isArray(found.matches)
+        ? { matches: found.matches,
+            total: Number.isInteger(found.total)
+              ? found.total : found.matches.length }
+        : null);
     });
     try {
       port.postMessage({
-        type: 'find-quote', requestId, quote, target });
+        type: 'find-quote', requestId, quote, target, limit });
     } catch (e) {
       clearTimeout(timer);
       pendingQuoteSearches.delete(requestId);
@@ -2652,7 +2656,7 @@ function handleHostMessage(msg, tabId) {
     const resolve = pendingQuoteSearches.get(msg.requestId);
     if (resolve) {
       pendingQuoteSearches.delete(msg.requestId);
-      resolve(msg.matches);
+      resolve({ matches: msg.matches, total: msg.total });
     }
   } else if (msg.type === 'capture-snapshot') {
     const resolve = pendingCaptureSnapshots.get(msg.requestId);
@@ -3400,10 +3404,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         await setNameEntryMode(msg.mode);
         sendResponse({ ok: true, state: publicState() });
       } else if (msg.type === 'find-quote') {
-        const matches = await requestQuoteSearch(
+        const found = await requestQuoteSearch(
           msg.pageId, String(msg.quote || '').slice(0, 300),
-          String(msg.target || '').slice(0, 100));
-        sendResponse({ ok: matches !== null, matches });
+          String(msg.target || '').slice(0, 100),
+          Math.min(100, Math.max(1, Number(msg.limit) || 20)));
+        sendResponse(found
+          ? { ok: true, matches: found.matches, total: found.total }
+          : { ok: false, matches: null, total: 0 });
       } else if (msg.type === 'get-archive') {
         sendResponse({
           ok: true, archive: buildArchive(), archiveRev,

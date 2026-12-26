@@ -30,6 +30,12 @@
 //     at (several occurrences may be picked, e.g. [1, 3]). Line
 //     and marker span the whole quoted range, one object per
 //     visual line when the quote wraps.
+//     An object may instead carry {target, all:true} with no
+//     quote: the host finds every occurrence of the word on the
+//     page and marks each in-view one (capped, see
+//     MAX_WORD_PLACED); off-view occurrences are reported back
+//     with their count and positions so the host can scroll and
+//     the agent can ask again.
 //   host -> agent  agent-event    {event:'object-accepted'|
 //     'object-rejected'|'quote-ambiguous'|'quote-not-found'|
 //     'quote-not-in-view'|'quote-target-not-found'|
@@ -47,6 +53,27 @@
   const MAX_QUOTE_CANDIDATES = 20;
   const MAX_TARGET_LENGTH = 100;
   const MAX_TARGET_OCCURRENCES = 20;
+  // Page-wide word pickup: at most this many symbols placed per
+  // request, so a common word cannot bury the page in symbols.
+  // More in view than this refuses the whole request (the count
+  // is reported) instead of marking an arbitrary subset.
+  const MAX_WORD_PLACED = 20;
+  // Symbol size as a fraction of the shared width. The quote
+  // default (0.05) already covers a word; the page-wide default
+  // is smaller (0.04) because several symbols land at once and
+  // must not hide the text. "小さなハート" is --size 0.04 or
+  // below; the bounds keep a symbol visible yet not page-filling.
+  const MIN_SYMBOL_SIZE = 0.02;
+  const MAX_SYMBOL_SIZE = 0.12;
+  const DEFAULT_QUOTE_SYMBOL_SIZE = 0.05;
+  const DEFAULT_WORD_SYMBOL_SIZE = 0.04;
+
+  function clampSymbolSize(value, fallback) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return fallback;
+    return Math.min(MAX_SYMBOL_SIZE,
+      Math.max(MIN_SYMBOL_SIZE, n));
+  }
   const OBJECT_TYPES = ['symbol', 'sticky', 'marker', 'rect',
     'ellipse', 'line'];
   const SYMBOL_IDS = ['star', 'triangle', 'pin', 'check', 'cross',
@@ -194,6 +221,8 @@
     if (type === 'symbol') {
       request.symbol = SYMBOL_IDS.includes(raw.symbol)
         ? raw.symbol : 'pin';
+      request.size = clampSymbolSize(
+        raw.size, DEFAULT_QUOTE_SYMBOL_SIZE);
     }
     if (type === 'line') {
       request.lineStyle = LINE_STYLES.includes(raw.lineStyle)
@@ -303,7 +332,8 @@
         const id = derivedId(
           request.id, i, picked.length, reserved);
         if (request.type === 'symbol') {
-          const size = 0.05;
+          const size = clampSymbolSize(
+            request.size, DEFAULT_QUOTE_SYMBOL_SIZE);
           // Centre the symbol on the target word itself.
           objects.push(sanitizeAgentObject({
             ...base, id, symbol: request.symbol,
@@ -358,7 +388,8 @@
     const rect = rects.find(rectInView);
     if (!rect) return { objects: [], error: 'not-in-view' };
     if (request.type === 'symbol') {
-      const size = 0.05;
+      const size = clampSymbolSize(
+        request.size, DEFAULT_QUOTE_SYMBOL_SIZE);
       return { objects: [sanitizeAgentObject({
         ...base, id: request.id, symbol: request.symbol,
         x: rect.x - size / 2, y: rect.y - size / 2,
@@ -370,6 +401,90 @@
       x: rect.x, y: Math.min(0.84, rect.y + rect.h + 0.01),
       w: 0.22, h: 0.16,
     }, identity)].filter(Boolean), error: null };
+  }
+
+  // Validate a page-wide word pickup: {target, all:true} with no
+  // quote. "このページの中で"Mac"と書かれている箇所を
+  // ピックアップして、そこにハートマークをつけて" -- the host
+  // finds every occurrence of the word on the target page and
+  // marks each in-view one. Symbol only: a sticky/line per
+  // occurrence would bury the page. Returns the request or null.
+  function sanitizeWordRequest(raw, identity) {
+    if (!raw || typeof raw !== 'object' || !raw.all) return null;
+    const type = String(raw.type || 'symbol');
+    if (type !== 'symbol') return null;
+    const id = String(raw.id || '');
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(id)) return null;
+    const pageId = String(raw.pageId || '');
+    if (!pageId || pageId.length > 120) return null;
+    const target = normalizeQuoteText(raw.target);
+    if (target.length < 1 || target.length > MAX_TARGET_LENGTH) {
+      return null;
+    }
+    return {
+      id, pageId, type, all: true, target,
+      symbol: SYMBOL_IDS.includes(raw.symbol)
+        ? raw.symbol : 'pin',
+      size: clampSymbolSize(raw.size, DEFAULT_WORD_SYMBOL_SIZE),
+    };
+  }
+
+  // Build one symbol per in-view occurrence. `matches` is every
+  // occurrence the host could locate ({x,y,w,h,inView,context},
+  // viewport fractions, in page order); `total` counts all
+  // occurrences in the page text, including any beyond the
+  // host's locate cap. Returns {objects, error, total,
+  // inViewCount, outOfView, partial}:
+  //   error 'not-found'   -- the word is not on the page.
+  //   error 'not-in-view' -- occurrences exist, none on screen;
+  //     outOfView carries their positions for a scroll + retry.
+  //   error 'too-many'    -- more in view than MAX_WORD_PLACED;
+  //     nothing is placed rather than an arbitrary subset.
+  //   partial -- some occurrences are off-view and were skipped
+  //     (annotations do not follow scroll); outOfView says where.
+  function wordObjectsFromMatches(request, matches, identity,
+      options) {
+    const reserved = options && options.reservedIds
+      ? new Set(options.reservedIds) : null;
+    const list = (Array.isArray(matches) ? matches : [])
+      .filter((m) => m && m.w > 0 && m.h > 0);
+    const total = options && Number.isInteger(options.total)
+      ? options.total : list.length;
+    const inView = list.filter(rectInView);
+    const outOfView = list
+      .map((m, i) => ({ match: m, index: i + 1 }))
+      .filter(({ match }) => !rectInView(match))
+      .map(({ match, index }) => ({
+        index, x: match.x, y: match.y, inView: false,
+        context: match.context,
+      }));
+    const base = { total, inViewCount: inView.length,
+      outOfView, partial: outOfView.length > 0 ||
+        total > list.length };
+    if (!total) return { objects: [], error: 'not-found', ...base };
+    if (inView.length > MAX_WORD_PLACED) {
+      return { objects: [], error: 'too-many', ...base };
+    }
+    if (!inView.length) {
+      return { objects: [], error: 'not-in-view', ...base };
+    }
+    const size = clampSymbolSize(
+      request.size, DEFAULT_WORD_SYMBOL_SIZE);
+    const objects = inView.map((rect, i) => {
+      const id = derivedId(request.id, i, inView.length, reserved);
+      // One label for the whole pickup, not one per symbol over
+      // the text (same rule as a wrapped quote line).
+      const group = inView.length > 1
+        ? { groupId: request.id } : {};
+      return sanitizeAgentObject({
+        pageId: request.pageId, type: 'symbol', ...group, id,
+        symbol: request.symbol,
+        x: rect.x + rect.w / 2 - size / 2,
+        y: rect.y + rect.h / 2 - size / 2,
+        w: size, h: size,
+      }, identity);
+    }).filter(Boolean);
+    return { objects, error: null, ...base };
   }
 
   // Single-object form kept for callers/tests that anchor to one
@@ -529,9 +644,17 @@
     MAX_QUOTE_CANDIDATES,
     MAX_TARGET_LENGTH,
     MAX_TARGET_OCCURRENCES,
+    MAX_WORD_PLACED,
+    MIN_SYMBOL_SIZE,
+    MAX_SYMBOL_SIZE,
+    DEFAULT_QUOTE_SYMBOL_SIZE,
+    DEFAULT_WORD_SYMBOL_SIZE,
+    clampSymbolSize,
     normalizeQuoteText,
     findQuoteOccurrences,
     sanitizeQuoteRequest,
+    sanitizeWordRequest,
+    wordObjectsFromMatches,
     quoteObjectsFromMatch,
     mergeRectsByLine,
     quoteObjectFromRect,

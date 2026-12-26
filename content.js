@@ -1058,10 +1058,18 @@
   });
   const MAX_QUOTE_SEARCH_CHARS = 500000;
   const MAX_QUOTE_MATCHES = 20;
+  // Page-wide word pickup locates more occurrences (the host
+  // caps how many symbols it places); the total count is always
+  // reported, even past this locate cap.
+  const MAX_WORD_MATCHES = 100;
 
-  function findQuoteMatches(quote, target) {
+  function findQuoteMatches(quote, target, limit) {
     const needle = quote.replace(/\s+/g, ' ').trim();
-    if (needle.length < 2 || needle.length > 300) return [];
+    const matchCap = Math.min(MAX_WORD_MATCHES,
+      Math.max(1, Number(limit) || MAX_QUOTE_MATCHES));
+    if (needle.length < 1 || needle.length > 300) {
+      return { matches: [], total: 0 };
+    }
     // Optional target word inside the quote: its occurrences
     // within each match are reported so a symbol can point at
     // the word itself, not at the quote's start.
@@ -1118,11 +1126,17 @@
     }
     const size = captureSize();
     const matches = [];
+    let total = 0;
     let from = 0;
-    while (matches.length < MAX_QUOTE_MATCHES) {
+    while (true) {
       const at = text.indexOf(needle, from);
       if (at < 0) break;
       from = at + 1;
+      total++;
+      // Count every occurrence, but only locate rects up to the
+      // cap: a common word must not make the search walk the
+      // whole page building ranges.
+      if (matches.length >= matchCap) continue;
       const end = at + needle.length;
       const locate = (index, isEnd) => {
         for (let i = spans.length - 1; i >= 0; i--) {
@@ -1199,7 +1213,7 @@
         Math.max(0, at - 30), end + 30);
       matches.push(match);
     }
-    return matches;
+    return { matches, total };
   }
 
   port.onMessage.addListener((msg) => {
@@ -1220,17 +1234,18 @@
       // inView:false instead of being anchored off-screen, since
       // annotations do not follow page scroll.
       try {
+        const found = findQuoteMatches(String(msg.quote || ''),
+          String(msg.target || ''), msg.limit);
         port.postMessage({
           type: 'find-quote-result',
           requestId: msg.requestId,
-          matches: findQuoteMatches(String(msg.quote || ''),
-            String(msg.target || '')),
+          matches: found.matches, total: found.total,
         });
       } catch (e) {
         try {
           port.postMessage({
             type: 'find-quote-result',
-            requestId: msg.requestId, matches: [],
+            requestId: msg.requestId, matches: [], total: 0,
           });
         } catch (e2) { /* gone */ }
       }

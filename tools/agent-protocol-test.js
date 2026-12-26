@@ -520,6 +520,123 @@ async function main() {
     assert.ok(bg.includes('identical re-send'));
   });
 
+  await check('word pickup: every in-view occurrence marked',
+    () => {
+      const req = Protocol.sanitizeWordRequest({
+        id: 'w-1', pageId: 'pg-1', type: 'symbol',
+        symbol: 'heart', target: 'Mac', all: true,
+      }, identity);
+      assert.equal(req.symbol, 'heart');
+      // Smaller default than a single quote symbol: several land
+      // at once and must not hide the text.
+      assert.equal(req.size, Protocol.DEFAULT_WORD_SYMBOL_SIZE);
+      assert.ok(req.size < Protocol.DEFAULT_QUOTE_SYMBOL_SIZE);
+      const matches = [
+        { x: 0.3, y: 0.2, w: 0.03, h: 0.02, inView: true,
+          context: '左のウインドウにはMac miniの' },
+        { x: 0.4, y: 0.5, w: 0.03, h: 0.02, inView: true,
+          context: '文字は当時のMacの書体Genevaで' },
+        { x: 0.4, y: 4.5, w: 0.03, h: 0.02, inView: false,
+          context: '下の方のMac' },
+      ];
+      const placed = Protocol.wordObjectsFromMatches(
+        req, matches, identity, { total: 3 });
+      assert.equal(placed.error, null);
+      assert.equal(placed.objects.length, 2);
+      assert.equal(placed.total, 3);
+      assert.equal(placed.inViewCount, 2);
+      assert.equal(placed.outOfView.length, 1);
+      assert.equal(placed.outOfView[0].index, 3);
+      assert.equal(placed.partial, true);
+      // Centred on each word, one shared label group.
+      assert.ok(Math.abs(
+        placed.objects[0].x + placed.objects[0].w / 2 -
+        0.315) < 1e-9);
+      assert.equal(placed.objects[0].groupId, 'w-1');
+      assert.equal(placed.objects[1].groupId, 'w-1');
+      assert.equal(placed.objects[0].symbol, 'heart');
+      assert.equal(placed.objects[0].w, req.size);
+    });
+
+  await check('word pickup: none, off-view, too many, size',
+    () => {
+      const req = Protocol.sanitizeWordRequest({
+        id: 'w-1', pageId: 'pg-1', symbol: 'heart',
+        target: 'Mac', all: true, size: 0.04,
+      }, identity);
+      assert.equal(req.size, 0.04);
+      // Size bounds: visible, never page-filling.
+      assert.equal(Protocol.clampSymbolSize(0.001, 0.04),
+        Protocol.MIN_SYMBOL_SIZE);
+      assert.equal(Protocol.clampSymbolSize(1, 0.04),
+        Protocol.MAX_SYMBOL_SIZE);
+      assert.equal(Protocol.clampSymbolSize('x', 0.04), 0.04);
+      // Quote symbols take --size too (小さなハート).
+      assert.equal(Protocol.sanitizeQuoteRequest({
+        id: 'o-q', pageId: 'pg-1', type: 'symbol',
+        symbol: 'heart', quote: 'Mac miniのCPU使用率',
+        target: 'Mac', size: 0.04,
+      }, identity).size, 0.04);
+      const none = Protocol.wordObjectsFromMatches(
+        req, [], identity, { total: 0 });
+      assert.equal(none.error, 'not-found');
+      const offView = Protocol.wordObjectsFromMatches(req, [
+        { x: 0.4, y: 4.5, w: 0.03, h: 0.02, inView: false,
+          context: '下の方のMac' },
+      ], identity, { total: 1 });
+      assert.equal(offView.error, 'not-in-view');
+      assert.equal(offView.outOfView.length, 1);
+      assert.equal(offView.objects.length, 0);
+      // More in view than the cap: place none, report the count,
+      // rather than marking an arbitrary subset.
+      const many = Array.from(
+        { length: Protocol.MAX_WORD_PLACED + 1 }, (_, i) => ({
+          x: 0.1, y: i * 0.04, w: 0.03, h: 0.02,
+          inView: true, context: 'Mac',
+        }));
+      const tooMany = Protocol.wordObjectsFromMatches(
+        req, many, identity, { total: many.length });
+      assert.equal(tooMany.error, 'too-many');
+      assert.equal(tooMany.objects.length, 0);
+      assert.equal(tooMany.inViewCount, many.length);
+      // Validation: symbol only, target required, all required.
+      assert.equal(Protocol.sanitizeWordRequest({
+        id: 'w-1', pageId: 'pg-1', type: 'line',
+        target: 'Mac', all: true,
+      }, identity), null);
+      assert.equal(Protocol.sanitizeWordRequest({
+        id: 'w-1', pageId: 'pg-1', target: '', all: true,
+      }, identity), null);
+      assert.equal(Protocol.sanitizeWordRequest({
+        id: 'w-1', pageId: 'pg-1', target: 'Mac',
+      }, identity), null);
+    });
+
+  await check('agent script validates --all without network',
+    () => {
+      const script = path.join(__dirname, '..', 'skills',
+        'ghost-band-agent', 'scripts', 'agent-join.mjs');
+      const run = (extra) => execFileSync(process.execPath,
+        [script, '--code', '123456', '--name', 'x', ...extra],
+        { stdio: 'pipe' });
+      // --all needs --target, and takes no quote.
+      assert.throws(() => run(['--all', '--symbol', 'heart']));
+      assert.throws(() => run(
+        ['--all', '--target', 'Mac', '--quote', 'Mac mini']));
+      assert.throws(() => run(
+        ['--target', 'Mac', '--symbol', 'heart']));
+      // The client waits for a late pages event instead of
+      // failing on an empty list, and the host acks with a
+      // freshly fetched page list.
+      const fs = require('node:fs');
+      const client = fs.readFileSync(script, 'utf8');
+      assert.ok(client.includes('pagesDeadline'));
+      const host = fs.readFileSync(
+        path.join(__dirname, '..', 'host.js'), 'utf8');
+      assert.ok(host.includes('freshAgentPages'));
+      assert.ok(host.includes('wordObjectsFromMatches'));
+    });
+
   await check('agent script rejects a bad code without network', () => {
     const script = path.join(__dirname, '..', 'skills',
       'ghost-band-agent', 'scripts', 'agent-join.mjs');

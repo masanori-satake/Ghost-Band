@@ -8,5 +8,5 @@
     "test": "node tools/archive-test.js && node tools/auth-client-test.js && node tools/screenshot-transport-test.js && node tools/host-display-test.js && node tools/insurance-visibility-test.js && node tools/join-failure-test.js && node tools/annotation-shapes-test.js && node tools/agent-protocol-test.js && node --test \"auth-worker/test/*.test.js\"",
     "update-version": "python3 scripts/update_version.py"
   },
-  "version": "0.6.18"
+  "version": "0.6.19"
 }

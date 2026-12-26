@@ -7,6 +7,22 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.12] - 2026-12-26
+
+### English
+
+- Participant usage help rewritten: headings (place / fix and
+  delete / zoom) with short bullets instead of one long
+  paragraph, important operations first. The host's archive
+  note is bulleted the same way.
+
+### 日本語
+
+- 参加者側「使い方」を書き直した。長い一文の段落を、
+  見出し（注釈を置く／直す・消す／画面の拡大）と短い
+  箇条書きに分け、重要な操作を先に置いた。ホスト側の
+  保存・再開・破棄の説明も同じ形に揃えた。
+
 ## [0.6.11] - 2026-12-26
 
 ### English

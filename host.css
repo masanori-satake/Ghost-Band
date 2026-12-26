@@ -378,3 +378,5 @@ ul { margin: 4px 0; }
 .shareable-tab-row { min-width: 0; }
 .shareable-tab-row .shareable-tab-text { flex: 1 1 auto; min-width: 0; }
 .shareable-tab-row button { flex: none; }
+ul.note { padding-left: 1.2em; }
+ul.note li { margin: 2px 0; }

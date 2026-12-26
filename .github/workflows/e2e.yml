@@ -1,4 +1,4 @@
-name: '疑似ホスト・参加者E2E (Host/Participant E2E)'
+name: 'E2E（必須チェックではない）'
 
 on:
   push:
@@ -16,9 +16,9 @@ permissions:
 
 jobs:
   e2e:
-    name: '疑似ホスト・参加者E2E'
+    name: 'E2E（必須チェックではない）'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,3 +40,18 @@ jobs:
           export CHROME="$(awk '{print $2}' "$RUNNER_TEMP/chrome-path.txt" | tail -1)"
           echo "CHROME=$CHROME"
           timeout 240 node tools/host-participant-e2e.js
+      # Archive save/record/resume and layout stability. These back
+      # real-device-checks items marked こちら実施済み, so they run
+      # here (still not a required check; see AGENTS.md).
+      - name: Run archive E2E
+        env:
+          PUPPETEER_CORE: ${{ runner.temp }}/gb-e2e/node_modules/puppeteer-core
+        run: |
+          export CHROME="$(awk '{print $2}' "$RUNNER_TEMP/chrome-path.txt" | tail -1)"
+          timeout 420 node tools/archive-e2e.js
+      - name: Run layout check
+        env:
+          PUPPETEER_CORE: ${{ runner.temp }}/gb-e2e/node_modules/puppeteer-core
+        run: |
+          export CHROME="$(awk '{print $2}' "$RUNNER_TEMP/chrome-path.txt" | tail -1)"
+          timeout 180 node tools/layout-check.js

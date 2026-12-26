@@ -7,6 +7,58 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.24] - 2026-12-26
+
+### English
+
+- Removed `web_accessible_resources` from the manifest:
+  participant.html / host.html are no longer exposed to every
+  web page. Nothing opened them from a web page; the extension
+  itself opens both, so sharing, joining, annotating, and agent
+  participation are unchanged.
+- The release zip now bundles the agent skill
+  (`skills/ghost-band-agent/`), and the README documents agent
+  participation in English and Japanese, so a zip user can hand
+  the request text to an agent and it can actually run.
+- Deleted the trial-period development notes (986 lines, mostly
+  superseded or already absorbed into docs/mechanism.md). The
+  few still-current facts were kept: screen/design principles
+  in AGENTS.md, and the split-view detection hole, blank-name
+  re-entry, and Loop URL-identity scope in mechanism.md.
+- Deleted the figure PNGs and their render scripts; Mermaid in
+  mechanism.md is now the only figure source.
+- Brought archive-e2e and layout-check up to the current spec
+  (unshared-page label, mock acceptance on the host page, black
+  -area click point) and run them in CI alongside the
+  host-participant E2E (still not required checks). The host
+  presence history is now a fixed-height slot so the page height
+  no longer grows as presence lines accumulate.
+
+### 日本語
+
+- manifestの `web_accessible_resources` を削除した。
+  participant.html / host.html を全ウェブページへ公開しなく
+  なった。ウェブページ側から開く経路は無く、どちらも拡張
+  自身が開くため、共有・参加・注釈・エージェント参加は
+  変わらない。
+- リリースzipにエージェント用スキル
+  （`skills/ghost-band-agent/`）を同梱し、READMEに
+  エージェント参加の記載を日英で追加した。zip利用者が
+  依頼文を渡して相手が実行できる形になった。
+- 試作期の開発記録（986行、大半が現仕様に吸収済みか無効）を
+  削除した。現仕様として必要な情報だけ厳選して残した:
+  画面・意匠の原則はAGENTS.mdへ、分割表示検知の穴・
+  空欄方式の再入力・LoopのURL同一性判定の範囲は
+  mechanism.mdへ。
+- 図PNGと生成スクリプトを削除し、図はmechanism.mdの
+  Mermaidのみに一本化した。
+- archive-e2eとlayout-checkを現行仕様へ追随させ
+  （未共有ページのラベル、ホスト画面のモック受付、
+  黒領域クリックの位置）、host-participant E2Eと合わせて
+  CIで回すようにした（必須チェックではない）。ホストの
+  参加者履歴は固定高さの枠にし、行が増えてもページ高さが
+  伸びないようにした。
+
 ## [0.6.23] - 2026-12-26
 
 ### English

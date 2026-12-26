@@ -1271,22 +1271,21 @@
         el.style.display = savedDisplay[i];
       });
     }
-    if (!text) {
-      try {
-        const clone = document.body.cloneNode(true);
-        for (const el of clone.querySelectorAll(
-            '[id^="meeting-pointer-"], script, style, noscript')) {
-          el.remove();
-        }
-        text = (clone.textContent || '')
-          .replace(/[ \t]+/g, ' ').trim();
-      } catch (e) { text = ''; }
-    }
+    // No textContent fallback: an empty visible text means the
+    // page shows nothing, and textContent would hand over
+    // hidden elements' text the reader never saw.
     const links = [];
     try {
       for (const a of document.querySelectorAll('a[href]')) {
         if (links.length >= 200) break;
         if (a.closest('[id^="meeting-pointer-"]')) continue;
+        // Visible links only: a hidden link's destination is
+        // not something the reader sees on the page.
+        const visible = typeof a.checkVisibility === 'function'
+          ? a.checkVisibility(
+            { checkOpacity: true, checkVisibilityCSS: true })
+          : a.getClientRects().length > 0;
+        if (!visible) continue;
         const label = (a.innerText || a.textContent || '')
           .replace(/\s+/g, ' ').trim().slice(0, 120);
         const href = String(a.href || '').slice(0, 500);

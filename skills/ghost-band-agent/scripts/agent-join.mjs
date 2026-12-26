@@ -432,9 +432,10 @@ async function main() {
       pageInfo = {
         title: pageInfoMeta.title || '',
         url: pageInfoMeta.url || '',
+        // Seq 0 is meta only; text chunks follow from seq 1.
         text: Array.from(
-          { length: pageInfoMeta.total },
-          (_, i) => pageInfoChunks.get(i) || '').join(''),
+          { length: pageInfoMeta.total - 1 },
+          (_, i) => pageInfoChunks.get(i + 1) || '').join(''),
         totalChars: pageInfoMeta.totalChars,
         truncated: !!pageInfoMeta.truncated,
         links: pageInfoMeta.links || [],
@@ -493,7 +494,10 @@ async function main() {
     const outcomeOf = (o) =>
       Protocol.annotationOutcome(o, results, expansions);
     const summary = {
-      ok: objects.every((o) => outcomeOf(o) === 'accepted'),
+      ok: !agentNotAllowed &&
+        objects.every((o) => outcomeOf(o) === 'accepted'),
+      stoppedReason: agentNotAllowed
+        ? 'agent-not-allowed' : undefined,
       name: args.name,
       color: assignment.color || null,
       page: {

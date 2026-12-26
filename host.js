@@ -1020,6 +1020,10 @@
           agentParticipationCheckbox.disabled =
             agentParticipation == null;
         }
+        // Another host page may have flipped it off: this page's
+        // agent peers must disconnect too, not only the page
+        // whose checkbox was touched.
+        if (agentParticipation === false) disconnectAgentPeers();
         renderSharedTabs(s);
         renderArchive(s);
         renderShareableTabs();
@@ -1246,9 +1250,20 @@
         renderPusherDiagnostic();
       }
       try {
-        await chrome.runtime.sendMessage({
+        const res = await chrome.runtime.sendMessage({
           type: 'set-agent-participation', enabled,
         });
+        if (res && !res.ok) {
+          // Applied for this meeting, but not saved: say so,
+          // instead of letting the stored value silently win
+          // next time.
+          pusherStatusHoldUntil = Date.now() + 10000;
+          pusherStatus.textContent =
+            '「エージェントの参加」の設定を保存できませんでした。' +
+            '今回の会議には適用されていますが、次回も同じに' +
+            'するにはもう一度切り替えてください。';
+          renderPusherDiagnostic();
+        }
       } catch (e) { /* background will resync on reconnect */ }
     });
   }
@@ -2166,18 +2181,29 @@
         const info = res.info;
         const chunks = window.MPAgentProtocol
           .chunkPageInfoText(info.text);
-        for (let seq = 0; seq < chunks.length; seq++) {
+        // Seq 0 carries only the meta (title/url/links), text
+        // chunks follow from seq 1: meta plus a full text chunk
+        // could exceed the 10240-byte signaling payload cap
+        // after encryption, and that chunk would never arrive.
+        const total = chunks.length + 1;
+        for (let seq = 0; seq < total; seq++) {
+          // Re-check before every chunk: flipping the setting
+          // off (or the peer closing) mid-stream stops the
+          // hand-over instead of sending the rest.
+          if (agentParticipation === false ||
+              peer.status === 'closed' || peer.meetingEnded) {
+            return;
+          }
           await sendSignal({
             kind: 'agent-page-info-result',
             to: peer.participantId, attemptId: peer.attemptId,
-            requestId, seq, total: chunks.length,
-            text: chunks[seq],
+            requestId, seq, total,
+            text: seq === 0 ? '' : chunks[seq - 1],
             ...(seq === 0 ? {
-              title: info.title || '', url: info.url || '',
+              title: String(info.title || '').slice(0, 200),
+              url: String(info.url || '').slice(0, 500),
               totalChars: info.totalChars,
               truncated: !!info.truncated,
-              // Links ride the first chunk, so cap their total
-              // size well inside the signaling payload limit.
               links: (() => {
                 const kept = [];
                 let size = 0;
@@ -2653,6 +2679,20 @@
       // A newer attempt may have replaced this peer while the
       // reservation was in flight; only the current peer is acked.
       if (peers.get(peer.id) !== peer) return;
+      if (signalOnly && (agentParticipation === false ||
+          peer.status === 'closed')) {
+        // The setting flipped off while the colour reservation
+        // was in flight (the peer may already have been closed
+        // by the disconnect sweep, but it is still in `peers`,
+        // so the identity check above does not stop this join).
+        peers.delete(peer.id);
+        if (peer.cardEl) peer.cardEl.remove();
+        sendSignal({
+          kind: 'join-rejected', to: participantId, attemptId,
+          reason: 'agent-not-allowed',
+        }, matchedCode);
+        return;
+      }
       peer.identityAssignment = identityAssignment;
       if (signalOnly) {
         // No name gate and no offer: the name in the request is

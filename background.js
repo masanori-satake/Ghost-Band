@@ -138,7 +138,13 @@ async function persistSettings() {
     await chrome.storage.local.set({
       [SETTINGS_KEY]: { ...state.settings },
     });
-  } catch (e) { /* setting still applies for this worker's life */ }
+    return true;
+  } catch (e) {
+    // The setting still applies for this worker's life, but the
+    // caller must not report success: a stored "on" would come
+    // back next load after the host turned it off.
+    return false;
+  }
 }
 
 async function setNameEntryMode(mode) {
@@ -153,9 +159,9 @@ async function setAgentParticipation(enabled) {
   await loadSettings();
   state.settings.agentParticipation =
     MPAgentProtocol.normalizeAgentParticipation(enabled);
-  await persistSettings();
+  const persisted = await persistSettings();
   broadcastState();
-  return state.settings;
+  return { settings: state.settings, persisted };
 }
 
 loadSettings();
@@ -1336,7 +1342,21 @@ function requestPageInfo(pageId) {
     }, 5000);
     pendingPageInfos.set(requestId, (info) => {
       clearTimeout(timer);
-      resolve(info && typeof info.text === 'string'
+      // Re-check at reply time: the tab may have SPA-navigated
+      // to a never-shared page while the request was in flight,
+      // and only the explicitly shared page's content may be
+      // handed over. The reply URL must still be that page
+      // (canonical form, so allowed query rewrites survive).
+      const stillShared = state.sharing &&
+        state.settings.agentParticipation !== false &&
+        page.commentsEnabled && !page.tabClosed &&
+        !page.shareStopped && page.explicitShared &&
+        sharedTabs.has(page.tabId) && isTabCurrentPage(page);
+      const samePage = info && typeof info.url === 'string' &&
+        canonicalPageUrl(info.url) ===
+          (page.canonicalUrl || canonicalPageUrl(page.url || ''));
+      resolve(stillShared && samePage &&
+          typeof info.text === 'string'
         ? info : { error: 'page-unavailable' });
     });
     try {
@@ -3483,8 +3503,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         await setNameEntryMode(msg.mode);
         sendResponse({ ok: true, state: publicState() });
       } else if (msg.type === 'set-agent-participation') {
-        await setAgentParticipation(msg.enabled);
-        sendResponse({ ok: true, state: publicState() });
+        const result = await setAgentParticipation(msg.enabled);
+        sendResponse({
+          ok: result.persisted,
+          error: result.persisted ? undefined
+            : '設定を保存できませんでした',
+          state: publicState(),
+        });
       } else if (msg.type === 'get-page-info') {
         const info = await requestPageInfo(msg.pageId);
         sendResponse(info && !info.error

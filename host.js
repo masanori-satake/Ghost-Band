@@ -1854,7 +1854,10 @@
     const remainMs = acceptance.gate.expiresAt - Date.now();
     if (remainMs <= 0) {
       if (Date.now() >= pusherStatusHoldUntil) {
-        pusherStatus.textContent = '受付中（参加コード期限切れ・再発行してください）';
+        pusherStatus.textContent =
+          '受付中（参加コード期限切れ・再発行してください）' +
+          (agentParticipation === false
+            ? '（エージェントの参加はオフ）' : '');
         pusherStatus.title =
           '接続済みの参加者はそのまま使えます';
       }

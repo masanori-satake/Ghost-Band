@@ -2177,12 +2177,16 @@
       // left it retrying until its own timeout, blaming the code.
       if (payload.kind === 'join-request' &&
           payload.participantId && payload.attemptId) {
+        const endedAcceptance = acceptance;
         await sendSignal({
           kind: 'join-rejected',
           to: String(payload.participantId),
           attemptId: String(payload.attemptId),
           reason: 'meeting-ended',
         }, matchedCode);
+        // The host may have reopened acceptance while the reject
+        // was encrypting; only close the ended one.
+        if (acceptance !== endedAcceptance) return;
       }
       closeAcceptance('meeting-ended');
       return;
@@ -2502,7 +2506,8 @@
   // cap the status text tells the host to reopen acceptance.
   const MAX_ACCEPTANCE_RECONNECTS = 5;
   function scheduleAcceptanceReconnect(current) {
-    if (acceptance !== current || current.reconnectTimer) return;
+    if (acceptance !== current || current.reconnectTimer ||
+        current.reconnecting) return;
     if (current.reconnectAttempts >= MAX_ACCEPTANCE_RECONNECTS) {
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent =
@@ -2521,10 +2526,13 @@
     current.reconnectTimer = setTimeout(async () => {
       current.reconnectTimer = null;
       if (acceptance !== current) return;
+      current.reconnecting = true;
       try {
         const client = await makeAcceptanceClient(current);
         if (acceptance !== current) { client.close(); return; }
+        const previous = current.client;
         current.client = client;
+        if (previous && previous !== client) previous.close();
         for (const code of current.codes) {
           client.addCode(code, code === current.code);
         }
@@ -2533,13 +2541,17 @@
             null, client.channel);
         renderPusherDiagnostic();
       } catch (e) {
+        current.reconnecting = false;
         scheduleAcceptanceReconnect(current);
+        return;
       }
+      current.reconnecting = false;
     }, delay);
   }
 
   async function makeAcceptanceClient(current) {
-    return window.MPPusherSignaling.createClient({
+    let client = null;
+    client = await window.MPPusherSignaling.createClient({
       meetingId: current.meetingId,
       channel: current.channel,
       code: current.code,
@@ -2560,6 +2572,10 @@
       onMessage: onSignal,
       onStatus: (detail) => {
         if (acceptance !== current) return;
+        // A late fatal notice from a replaced socket must not
+        // schedule another reconnect over the healthy client.
+        if (detail && detail.fatal && client &&
+            current.client && current.client !== client) return;
         const type = detail && detail.type;
         if (type === 'subscribed') {
           current.diag.subscribed = true;
@@ -2598,6 +2614,7 @@
         renderPusherDiagnostic();
       },
     });
+    return client;
   }
 
   async function openAcceptanceOnce() {

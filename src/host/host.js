@@ -650,7 +650,10 @@
         btn === resumeSessionButton || btn === discardSessionButton;
       btn.disabled = isResumeOrDiscard ? !ended : !canSave;
       btn.title = (isResumeOrDiscard ? ended : canSave)
-        ? what : saveReason;
+        ? what
+        : isResumeOrDiscard && state.sessionActive
+          ? 'セッション終了後に操作できます'
+          : saveReason;
     }
     clearCarriedButton.disabled = !archive.carriedCount;
     clearCarriedButton.title = archive.carriedCount

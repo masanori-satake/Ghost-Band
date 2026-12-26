@@ -1982,9 +1982,9 @@ async function addSharedTab(tabId, options) {
   }
   sharedTabs.add(tabId);
   if (!state.sessionStartedAt) state.sessionStartedAt = Date.now();
-  const wasWaiting = state.phase === 'waiting';
+  const pageIsNew = !pages.has(pageIdFor(tab.id, tab.url || ''));
   const page = ensurePage(tab, { explicit: true });
-  if (wasWaiting) {
+  if (state.sessionActive && pageIsNew) {
     // Resharing the same page from a different tab: move its
     // annotations (and last screenshot) to the new page entry so
     // they show again, without marking them carried over.
@@ -2015,6 +2015,16 @@ async function addSharedTab(tabId, options) {
         generation: objectGeneration,
         state: publicState(),
       });
+      if (page.lastScreenshot) {
+        sendToParticipants({
+          type: 'screenshot',
+          pageId: page.pageId,
+          dataUrl: page.lastScreenshot,
+          rects: page.lastScreenshotRects || null,
+          viewport: page.screenshotViewport ||
+            page.hostViewport || null,
+        });
+      }
     }
   }
   if (!state.sharing && state.phase !== 'waiting') {

@@ -15,7 +15,7 @@ let html = read('participant.html');
 html = html.replace(
   '<link rel="stylesheet" href="participant.css">',
   () => '<style>\n' + read('participant.css') + '\n</style>');
-for (const name of ['material-icons.js', 'participant-identity.js', 'shapes.js', 'archive.js', 'webrtc.js', 'pusher-signaling.js', 'participant.js']) {
+for (const name of ['material-icons.js', 'participant-identity.js', 'host-display.js', 'shapes.js', 'archive.js', 'webrtc.js', 'pusher-signaling.js', 'participant.js']) {
   html = html.replace(
     '<script src="' + name + '"></script>',
     () => '<script>\n' + read(name) + '\n</script>');

@@ -529,6 +529,57 @@
     ctx.restore();
   }
 
+  // Host bar wording for the two sharing levels. A tab can be
+  // sharing (the meeting continues, participants see the last
+  // shared page) while the page now shown in that tab was never
+  // explicitly shared. Showing only 「このページは未共有」 next
+  // to 「このタブの共有を停止」 read as a contradiction (real
+  // device 2026-12-26), so the suspended label names both
+  // levels, the add button says "also share this page", and
+  // the stop button names the tab's sharing, not this page.
+  function indicatorLabels(state) {
+    const s = state || {};
+    const many = (s.sharedTabCount || 1) > 1;
+    if (s.suspended) {
+      return {
+        label: '会議は共有中・このページは未共有',
+        labelTitle: '共有中の会議は続いていますが、このページは' +
+          'まだ参加者に見えていません。「このページも共有する」' +
+          'でこのページも共有できます',
+        addVisible: true,
+        addLabel: 'このページも共有する',
+        inviteVisible: false,
+        stopLabel: s.stopArmed
+          ? (many ? '本当にこのタブの共有を停止？'
+            : '本当に共有を停止？')
+          : (many ? 'このタブの共有を停止' : '共有を停止'),
+        stopTitle: 'このページではなく、このタブで共有中の' +
+          'ページの共有を止めます。' + (many
+            ? '他のタブの共有は続きます。' : '') +
+          'もう一度押すと停止します',
+      };
+    }
+    const parts = [
+      s.overlayVisible ? '注釈表示' : '注釈を隠しています',
+      s.commentsEnabled ? 'コメント受付中' : 'コメント受付停止',
+    ];
+    return {
+      label: '● 共有中（' + parts.join('・') + '）',
+      labelTitle: 'クリックで、このタブのコメント受付を切り替えます',
+      addVisible: false,
+      addLabel: 'このページも共有する',
+      inviteVisible: true,
+      stopLabel: s.stopArmed
+        ? (many ? '本当にこのタブの共有を停止？'
+          : '本当に共有を停止？')
+        : (many ? 'このタブの共有を停止' : '共有を停止'),
+      stopTitle: (many
+        ? 'このタブの共有だけを止めます（他のタブの共有は' +
+          '続きます）。'
+        : '共有を停止します。') + 'もう一度押すと停止します',
+    };
+  }
+
   global.MPShapes = {
     drawObject, drawLaser, LASER_FADE_MS, normalizeLaserPoints,
     symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
@@ -536,6 +587,7 @@
     SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,
     DRAG_SEND_INTERVAL_MS, dragSendDue,
     SUBTRACT_OPAQUE_ALPHA, subtractPixelKind, SUBTRACT_DILATE_PX,
+    indicatorLabels,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPShapes;

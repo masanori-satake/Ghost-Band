@@ -306,7 +306,7 @@
     addPageButton = document.createElement('button');
     addPageButton.id = 'meeting-pointer-add-page-button';
     addPageButton.type = 'button';
-    addPageButton.textContent = 'このページを共有に追加';
+    addPageButton.textContent = 'このページも共有する';
     addPageButton.title =
       'このページも共有します。参加者側のページ一覧に加わります';
     Object.assign(addPageButton.style, {
@@ -331,7 +331,7 @@
         });
         if (!res || !res.ok) {
           addPageButton.disabled = false;
-          addPageButton.textContent = 'このページを共有に追加';
+          addPageButton.textContent = 'このページも共有する';
           addPageButton.title = '共有に追加できませんでした: ' +
             ((res && res.error) || '不明');
         }
@@ -339,7 +339,7 @@
         // state and the bar returns to the sharing form.
       } catch (err) {
         addPageButton.disabled = false;
-        addPageButton.textContent = 'このページを共有に追加';
+        addPageButton.textContent = 'このページも共有する';
       }
     });
     indicator.append(indicatorLabel, inviteButton, addPageButton,
@@ -631,37 +631,31 @@
 
   function updateIndicator() {
     if (!indicator || !indicatorLabel || !stopButton) return;
+    // Wording for the two sharing levels (tab vs page) lives in
+    // shapes.js indicatorLabels, tested as a table: while the
+    // tab's meeting continues on a never-shared page, the bar
+    // must say both, or 「未共有」 beside 「共有を停止」 reads
+    // as a contradiction.
+    const labels = window.MPShapes.indicatorLabels({
+      suspended, sharedTabCount, stopArmed,
+      overlayVisible, commentsEnabled,
+    });
     if (addPageButton) {
-      addPageButton.style.display = suspended ? '' : 'none';
+      addPageButton.style.display = labels.addVisible ? '' : 'none';
       if (!suspended) {
         addPageButton.disabled = false;
-        addPageButton.textContent = 'このページを共有に追加';
+        addPageButton.textContent = labels.addLabel;
       }
     }
-    if (inviteButton) inviteButton.style.display = suspended ? 'none' : '';
+    if (inviteButton) {
+      inviteButton.style.display = labels.inviteVisible ? '' : 'none';
+    }
     if (canvas) canvas.style.display = suspended ? 'none' : '';
     if (viewerPanel) viewerPanel.style.display = suspended ? 'none' : 'flex';
-    if (suspended) {
-      indicatorLabel.textContent = 'このページは未共有';
-      indicatorLabel.title =
-        '共有中の会議は続いています。このページはまだ参加者に' +
-        '見えていません';
-      indicatorLabel.style.cursor = 'default';
-    } else {
-      indicatorLabel.title =
-        'クリックで、このタブのコメント受付を切り替えます';
-      indicatorLabel.style.cursor = 'pointer';
-    }
-    const parts = [
-      overlayVisible ? '注釈表示' : '注釈を隠しています',
-      commentsEnabled ? 'コメント受付中' : 'コメント受付停止',
-    ];
-    if (!suspended) {
-      indicatorLabel.textContent = '● 共有中（' + parts.join('・') + '）';
-    }
-    const stopLabel = stopArmed
-      ? (sharedTabCount > 1 ? '本当にこのタブの共有を停止？' : '本当に共有を停止？')
-      : (sharedTabCount > 1 ? 'このタブの共有を停止' : '共有を停止');
+    indicatorLabel.textContent = labels.label;
+    indicatorLabel.title = labels.labelTitle;
+    indicatorLabel.style.cursor = suspended ? 'default' : 'pointer';
+    const stopLabel = labels.stopLabel;
     if (window.MPIcons) {
       window.MPIcons.setButton(stopButton, 'stop', stopLabel);
       const icon = stopButton.querySelector('.material-symbol');
@@ -684,13 +678,7 @@
     } else {
       stopButton.textContent = stopLabel;
     }
-    stopButton.title = (suspended
-      ? 'このページではなく、このタブで共有中のページの共有を' +
-        '止めます。'
-      : '') + (sharedTabCount > 1
-      ? 'このタブの共有だけを止めます（他のタブの共有は続きます）。' +
-        'もう一度押すと停止します'
-      : '共有を停止します。もう一度押すと停止します');
+    stopButton.title = labels.stopTitle;
     stopButton.style.background = stopArmed
       ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.16)';
     stopButton.style.color = stopArmed ? '#ba1a1a' : '#fff';

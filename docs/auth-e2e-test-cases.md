@@ -14,6 +14,7 @@ cd auth-worker && npm test   # 認証まわりだけ
 
 - `auth-worker/test/service.test.js` — サービス層単体（インメモリDO）
 - `auth-worker/test/http-e2e.test.js` — 実Worker入口＋フェイクDOのHTTP層E2E
+- `auth-worker/test/registry-review.test.js` — 登録DOの上限・追い出し・世代番号
 - `auth-worker/test/client-e2e.test.js` — `pusher-signaling.js` を
   ローカルHTTPサーバー越しに実Worker入口へつなぐクライアント統合E2E
 

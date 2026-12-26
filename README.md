@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.6.22-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.23-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">
@@ -57,9 +57,11 @@ connection-code exchange is available as a fallback.
 
 ## Development
 
-- `npm test` runs the unit tests (`tools/archive-test.js`).
-- E2E checks live in `tools/` and need puppeteer-core plus a Chromium
-  that can load extensions; see the header comment of each file.
+- `npm test` runs the unit tests (tools/*-test.js plus the auth-worker tests).
+- E2E checks live in `tools/` (`npm run e2e:host-participant` etc.)
+  and need puppeteer-core plus a Chromium that can load extensions;
+  see the header comment of each file. CI runs host-participant E2E
+  (not a required check).
 - Mechanism and design notes: [docs/mechanism.md](docs/mechanism.md) and
   [docs/development-notes.md](docs/development-notes.md) (Japanese).
 
@@ -117,9 +119,11 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 
 ## 開発
 
-- `npm test` で単体テスト（`tools/archive-test.js`）を実行します。
-- E2Eは `tools/` にあり、puppeteer-coreと拡張を読み込めるChromiumが
-  必要です。各ファイル冒頭のコメントを参照してください。
+- `npm test` で単体テスト（tools/*-test.js と auth-worker のテスト）を実行します。
+- E2Eは `tools/` にあり（`npm run e2e:host-participant` 等）、
+  puppeteer-coreと拡張を読み込めるChromiumが必要です。各ファイル冒頭の
+  コメントを参照してください。CIでは host-participant E2E が回ります
+  （必須チェックではありません）。
 - 仕組みと開発記録: [docs/mechanism.md](docs/mechanism.md)、
   [docs/development-notes.md](docs/development-notes.md)。
 

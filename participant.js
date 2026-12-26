@@ -408,8 +408,8 @@
   let pusherRawReceived = 0;
   let pusherHostPresence = 0;
   let pusherFingerprint = '';
-  const pusherConfigWarning =
-    document.getElementById('pusher-config-warning');
+  const signalingConfigWarning =
+    document.getElementById('signaling-config-warning');
   const pusherConfigComplete = !!(
     window.MPPusherSignaling &&
     window.MPPusherSignaling.isConfigComplete());
@@ -994,8 +994,8 @@
   }
 
   function applyPusherConfigState() {
-    if (pusherConfigWarning) {
-      pusherConfigWarning.hidden = pusherConfigComplete;
+    if (signalingConfigWarning) {
+      signalingConfigWarning.hidden = pusherConfigComplete;
     }
     if (!pusherConfigComplete) {
       const rescue = document.getElementById('pusher-config-rescue-link');
@@ -1130,14 +1130,6 @@
     pusherDiagnostic.textContent = text ? '情報: ' + text + suffix : '';
     pusherDiagnostic.hidden = !text;
   }
-  function pusherDetailText(detail) {
-    if (!detail || typeof detail !== 'object') return String(detail || '');
-    const parts = ['種別=' + (detail.type || 'unknown'),
-      '段階=' + (detail.stage || 'unknown')];
-    if (detail.code != null) parts.push('コード=' + detail.code);
-    if (detail.message) parts.push(detail.message);
-    return parts.join(' / ');
-  }
   function showJoinCodeHint(text) {
     if (!joinCodeHint) return;
     joinCodeHint.textContent = text;
@@ -1188,7 +1180,7 @@
         selfId: identity.ownerId,
         onStatus: (detail) => {
           const type = detail && detail.type;
-          showPusherDiagnostic(pusherDetailText(detail) +
+          showPusherDiagnostic(window.MPPusherSignaling.detailText(detail) +
             ' / 申し込み送信=' + pusherSendCount + '回');
           if (type === 'subscribed') {
             if (!acknowledged) {
@@ -1454,7 +1446,7 @@
         if (acknowledged || !pusherClient ||
             pusherAttemptId !== attemptId) return;
         pusherJoinStatus.textContent = friendlyJoinError(e);
-        showPusherDiagnostic(pusherDetailText({
+        showPusherDiagnostic(window.MPPusherSignaling.detailText({
           type: (e && e.code) || 'send-error',
           stage: 'sending',
           message: e && e.message,
@@ -2540,7 +2532,6 @@
     }
   }
 
-  let lastPaused = false;
   function updateStatus() {
     const page = viewingPage();
     const annotate = canAnnotate();
@@ -2727,7 +2718,6 @@
       setSessionStatus(pages.size ? 'ended' : 'idle');
       becameEnded = sessionStatus === 'ended';
     }
-    lastPaused = !!state.paused;
     renderCaptureDiagnostic(state.captureStats);
     hiddenBanner.hidden = state.overlayVisible;
     // Host name-entry setting: applies until this participant has
@@ -3061,12 +3051,6 @@
   }
 
   function updateDeleteButton() {
-    updateSelectionUi();
-  }
-
-  function clearSelection() {
-    selectedId = null;
-    inspectedOtherId = null;
     updateSelectionUi();
   }
 

@@ -24,45 +24,6 @@
   const PREFIX = 'MP1.';
   const CHUNK_SIZE = 12000; // chars per data-channel message
 
-  // --- SDP minification ---------------------------------------------------
-  function minifyDescription(desc, options) {
-    const sdp = desc.sdp || '';
-    const pick = (re) => {
-      const m = sdp.match(re);
-      return m ? m[1] : '';
-    };
-    const candidates = [];
-    for (const line of sdp.split(/\r?\n/)) {
-      // a=candidate:<foundation> <component> <transport> <priority>
-      //   <address> <port> typ <type> [extensions...]
-      // Keep the whole candidate (foundation, priority and extensions
-      // such as tcptype / network-cost), not just address/port/type:
-      // the earlier form rebuilt every priority in list order, which
-      // could promote an unreachable interface (VPN / virtual adapter
-      // / IPv6) above the working one. TCP candidates are kept too.
-      const m = line.match(
-        /^a=candidate:(\S+) (\d+) (\S+) (\d+) (\S+) (\d+) typ (\S+)(.*)$/);
-      if (!m) continue;
-      candidates.push([
-        m[1], Number(m[2]), m[3].toLowerCase(), Number(m[4]),
-        m[5], Number(m[6]), m[7], (m[8] || '').trim(),
-      ]);
-    }
-    return {
-      v: 2,
-      t: desc.type === 'offer' ? 'o' : 'a',
-      // Host's participant-name entry mode for offers: 'b' = blank
-      // (must type), anything else = default name prefilled. Carried
-      // in the invite code so the participant confirms their name
-      // before answering, i.e. before the host screen can appear.
-      n: options && options.nameEntryMode === 'blank' ? 'b' : 'd',
-      u: pick(/^a=ice-ufrag:(.+)$/m),
-      p: pick(/^a=ice-pwd:(.+)$/m),
-      f: pick(/^a=fingerprint:sha-256 (.+)$/m),
-      c: candidates,
-    };
-  }
-
   function expandDescription(data) {
     const type = data.t === 'o' ? 'offer' : 'answer';
     const lines = [
@@ -330,7 +291,6 @@
     candidateSummary,
     connectionDiagnostic,
     // Exposed for automated checks.
-    _minify: minifyDescription,
     _expand: expandDescription,
   };
 })();

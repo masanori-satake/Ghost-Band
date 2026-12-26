@@ -939,7 +939,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await sleep(800);
     check('code present before connect', part2.url().includes('code=123456'), part2.url());
     const cfgState = await part2.evaluate(() => {
-      const warn = document.getElementById('pusher-config-warning');
+      const warn = document.getElementById('signaling-config-warning');
       const rescue = document.getElementById('pusher-config-rescue-link');
       const rejoin = document.getElementById('rejoin-local-button');
       return {

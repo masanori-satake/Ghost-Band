@@ -34,8 +34,6 @@
   const inactiveTabsEmpty = document.getElementById('inactive-tabs-empty');
   const stopAllSharingButton =
     document.getElementById('stop-all-sharing-button');
-  const stopAllSharingNote =
-    document.getElementById('stop-all-sharing-note');
   const sharedTabsStatus = document.getElementById('shared-tabs-status');
   const shareableTabList =
     document.getElementById('shareable-tab-list');
@@ -199,8 +197,8 @@
   // it is the first moment anything talks to Pusher.
   const pusherStatus = document.getElementById('pusher-status');
   const pusherDiagnostic = document.getElementById('pusher-diagnostic');
-  const pusherConfigWarning =
-    document.getElementById('pusher-config-warning');
+  const signalingConfigWarning =
+    document.getElementById('signaling-config-warning');
   const pusherConfigComplete = !!(
     window.MPPusherSignaling &&
     window.MPPusherSignaling.isConfigComplete());
@@ -465,7 +463,6 @@
       ? '本当に全タブの共有を停止？'
       : '全タブの共有を停止');
     stopAllSharingButton.classList.toggle('armed', armedStopAll);
-    if (stopAllSharingNote) stopAllSharingNote.textContent = '';
   }
 
   // Window groups the host has opened in the shareable-tab list.
@@ -502,7 +499,7 @@
       if (archiveUnsaved && !window.confirm(
         '前回の会議の注釈が未保存です。新しい共有を始めると' +
         '前回の注釈は引き継がれず、まっさらな状態で始まります。' +
-        '再開・保存・破棄は 4.「会議の保存と再開」で選べます。続けますか？')) {
+        '再開・保存・破棄は 4.「4. 保存・再開」で選べます。続けますか？')) {
         return;
       }
       button.disabled = true;
@@ -1824,7 +1821,7 @@
       '拡張のインストールも不要です）:\n' +
       buildInviteLink() + '\n' +
       'リンクが開けない場合は、参加者ページ ' + PARTICIPANT_PAGE_URL +
-      ' を開いて、ページ上部の「ネットワーク接続」に6桁コード ' +
+      ' を開いて、ページ上部の「参加コードで接続」に6桁コード ' +
       acceptance.code + ' を入力してください。' +
       '（URLが開けない環境では、ホストから送られた ' +
       'participant-standalone.html をChromeで開いてください）。\n' +
@@ -1932,14 +1929,6 @@
     });
   }
 
-  function pusherDetailText(detail) {
-    if (!detail || typeof detail !== 'object') return String(detail || '');
-    const parts = ['種別=' + (detail.type || 'unknown'),
-      '段階=' + (detail.stage || 'unknown')];
-    if (detail.code != null) parts.push('コード=' + detail.code);
-    if (detail.message) parts.push(detail.message);
-    return parts.join(' / ');
-  }
   function timeText(at) {
     return at ? new Date(at).toLocaleTimeString('ja-JP') : 'なし';
   }
@@ -1975,8 +1964,8 @@
 
   function renderAcceptance() {
     const open = !!acceptance;
-    if (pusherConfigWarning) {
-      pusherConfigWarning.hidden = pusherConfigComplete;
+    if (signalingConfigWarning) {
+      signalingConfigWarning.hidden = pusherConfigComplete;
     }
     openAcceptanceButton.disabled = open || !pusherConfigComplete;
     reissueCodeButton.disabled = !open || !pusherConfigComplete;
@@ -2079,7 +2068,7 @@
       return true;
     } catch (e) {
       if (acceptance !== current) return false;
-      acceptance.diag.lastError = pusherDetailText({
+      acceptance.diag.lastError = window.MPPusherSignaling.detailText({
         type: (e && e.code) || 'send-error', stage: 'sending',
         message: e && e.message,
       });
@@ -2931,7 +2920,7 @@
           sendPresence();
           return;
         }
-        current.diag.lastError = pusherDetailText(detail);
+        current.diag.lastError = window.MPPusherSignaling.detailText(detail);
         if (type === 'auth-error' || type === 'subscription-error') {
           current.diag.subscribed = false;
           pusherStatusHoldUntil = Date.now() + 60000;

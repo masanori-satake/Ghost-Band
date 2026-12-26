@@ -4,9 +4,11 @@
 // so `npm run build` works with no dependencies installed.
 //
 // Included: manifest.json, root *.js/*.css/*.html, icons/**, README.md,
-// LICENSE, CHANGELOG.md. ghost-band-config.js holds only public
-// settings. Never included: the legacy pusher-config.js (held the
-// real secret) and the generated participant-standalone.html.
+// LICENSE, CHANGELOG.md, and the generated participant-standalone.html
+// (the host's participant-file download fetches it from the extension,
+// so the zip must carry it; `npm run build` generates it first).
+// ghost-band-config.js holds only public settings. Never included:
+// the legacy pusher-config.js (held the real secret).
 // Run: node tools/build-release.js
 'use strict';
 const fs = require('fs');
@@ -14,7 +16,7 @@ const path = require('path');
 const zlib = require('zlib');
 
 const root = path.join(__dirname, '..');
-const FORBIDDEN = new Set(['pusher-config.js', 'participant-standalone.html']);
+const FORBIDDEN = new Set(['pusher-config.js']);
 
 function collect() {
   const files = [];
@@ -109,8 +111,11 @@ for (const name of files) {
     throw new Error('refusing to package forbidden file: ' + name);
   }
 }
-if (!files.includes('manifest.json') || !files.includes('ghost-band-config.js')) {
-  throw new Error('release file list is missing manifest.json or ghost-band-config.js');
+if (!files.includes('manifest.json') || !files.includes('ghost-band-config.js') ||
+    !files.includes('participant-standalone.html')) {
+  throw new Error('release file list is missing manifest.json, ' +
+    'ghost-band-config.js, or participant-standalone.html ' +
+    '(run node tools/build-standalone.js first)');
 }
 const entries = files.map((name) => ({
   name,

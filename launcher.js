@@ -31,12 +31,6 @@
   let refreshSeq = 0;
   let healTimer = null;
 
-  function isAppWindow() {
-    return window.matchMedia('(display-mode: standalone)').matches ||
-      window.matchMedia('(display-mode: minimal-ui)').matches ||
-      window.matchMedia('(display-mode: fullscreen)').matches;
-  }
-
   function clampBottom(value) {
     const max = Math.max(16, window.innerHeight - 80);
     return Math.min(max, Math.max(16, Math.round(value)));
@@ -153,7 +147,6 @@
     try {
       state = await chrome.runtime.sendMessage({
         type: 'launcher-state',
-        appWindow: isAppWindow(),
       });
     } catch (e) {
       if (!contextAlive()) teardownOrphan();

@@ -8,7 +8,7 @@ import matplotlib.font_manager as fm, os, textwrap
 for f in ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"]:
     if os.path.exists(f): fm.fontManager.addfont(f)
 plt.rcParams["font.family"] = "Noto Sans CJK JP"
-OUT = os.path.expanduser("~/workspace/projects/meeting-pointer-prototype/docs/figures")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 C = dict(ink="#1c2333", sub="#4a5568", line="#5b6b82",
          host="#e8eaf6", hostb="#3949ab", part="#e0f2f1", partb="#00897b",
          core="#fff3e0", coreb="#e65100", ext="#f3e5f5", extb="#8e24aa",

@@ -31,6 +31,7 @@ ALLOWED_ROOT_ITEMS = {
     "tools",
     "node_modules",
     "releases",  # build output (release zip), git-ignored
+    ".agents", ".vscode", "dist", "build", "_site",  # local/generated
     # extension files (root = extension root)
     "manifest.json",
     "icons",

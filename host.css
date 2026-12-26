@@ -146,7 +146,7 @@ input[type="radio"] { accent-color:var(--md-primary); }
 #shared-tab-list .shared-tab-badge { background:#e7e4ef; color:var(--md-on-surface-variant); padding:2px 9px; }
 #shared-tab-list .shared-tab-badge.host-current { background:var(--md-primary-container); color:var(--md-on-primary-container); }
 #shared-tabs-status { color:var(--md-error); }
-.pusher-config-warning {
+.signaling-config-warning {
   background:#ffdad6; color:#410002; border:1px solid #ba1a1a;
   border-radius:16px; padding:12px 14px; font-size:14px;
   font-weight:600; line-height:1.7;

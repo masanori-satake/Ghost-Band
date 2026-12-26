@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, "/tmp/gbdocs")
+import sys; sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from draw import Fig
 
 # 05 annotation delivery

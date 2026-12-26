@@ -7,6 +7,41 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.23] - 2026-12-26
+
+### English
+
+- Inventory cleanup with no behaviour change intended: removed
+  dead code left from earlier forms (client-side MD5 signing,
+  SDP minification, an unused selection helper, a write-only
+  flag, a null DOM reference, an unread launcher field, three
+  unused icons, and a leave acknowledgement nobody read), and
+  merged the duplicated Pusher diagnostic text into
+  pusher-signaling.js.
+- The release zip now includes the generated
+  participant-standalone.html, so the host's participant-file
+  download works from a Release install (it previously only
+  worked where the file had been generated locally).
+- Added a syntax-check lint script, e2e:* npm scripts and a
+  Node >= 22 engines note; fixed stale wording/version notes
+  in the docs and removed the now-invalid secret-injection
+  procedure from the historical development notes.
+
+### 日本語
+
+- 棚卸し整理（挙動は変えない意図）: 旧方式の残骸である
+  デッドコードを削除した（クライアント側MD5署名、SDP短縮、
+  未使用の選択解除ヘルパー、書き込み専用フラグ、存在しない
+  DOM要素への参照、読まれていないランチャーの送信項目、
+  未使用アイコン3件、受信側のない退出確認）。重複していた
+  Pusher診断文の組み立ては pusher-signaling.js へ一本化した。
+- リリースzipに生成済み participant-standalone.html を含める
+  ようにした。Releaseから入れたホストでも参加者ファイルの
+  ダウンロードが動く（従来は手元で生成した環境でだけ動いた）。
+- 構文チェックのlint、e2e:* スクリプト、Node >= 22 の明記を
+  追加し、docsの古い文言・版表記を直し、歴史資料の開発記録
+  から現在は無効なsecret投入手順を削除した。
+
 ## [0.6.22] - 2026-12-26
 
 ### English

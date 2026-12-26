@@ -24,10 +24,19 @@
 //     host searches the target page for that exact text (the agent
 //     quotes a longer span including surrounding context) and
 //     anchors the annotation to the match. Ambiguous or missing
-//     quotes are never guessed.
+//     quotes are never guessed. A symbol/sticky may also carry
+//     {target, targetOccurrences?}: the quote identifies the
+//     passage, the target is the word inside it the symbol points
+//     at (several occurrences may be picked, e.g. [1, 3]). Line
+//     and marker span the whole quoted range, one object per
+//     visual line when the quote wraps.
 //   host -> agent  agent-event    {event:'object-accepted'|
 //     'object-rejected'|'quote-ambiguous'|'quote-not-found'|
-//     'quote-not-in-view', id, candidates?}
+//     'quote-not-in-view'|'quote-target-not-found'|
+//     'quote-anchored', id, candidates?, objectIds?}
+//     'quote-anchored' maps a request id to the object ids it
+//     expanded to (several target occurrences, or a wrapped
+//     line/marker), whose accept/reject then arrives per object.
 //   agent -> host  agent-heartbeat / agent-leave
 (function (global) {
   'use strict';
@@ -36,6 +45,8 @@
   const MAX_TEXT_LENGTH = 2000;
   const MAX_QUOTE_LENGTH = 300;
   const MAX_QUOTE_CANDIDATES = 20;
+  const MAX_TARGET_LENGTH = 100;
+  const MAX_TARGET_OCCURRENCES = 20;
   const OBJECT_TYPES = ['symbol', 'sticky', 'marker', 'rect',
     'ellipse', 'line'];
   const SYMBOL_IDS = ['star', 'triangle', 'pin', 'check', 'cross',
@@ -125,6 +136,13 @@
   // Validate a quote-anchored request. Returns the request or null.
   // Types: line (underline), marker (highlight), symbol (pin etc.
   // placed at the match), sticky (note beside the match).
+  // A symbol/sticky may carry `target`: the word inside the quote
+  // it points at, so a long contextual quote identifies the
+  // passage while the symbol lands on the word itself, not at the
+  // quote's start. `targetOccurrences` picks which occurrences of
+  // the target inside the quote to mark (e.g. [1, 3] of three);
+  // absent means the first. Line/marker span the whole quote, so
+  // a target there is a contradiction and is refused.
   function sanitizeQuoteRequest(raw, identity) {
     if (!raw || typeof raw !== 'object') return null;
     const type = String(raw.type || 'line');
@@ -142,6 +160,29 @@
     const occurrence = Number.isInteger(raw.occurrence) &&
       raw.occurrence >= 1 ? raw.occurrence : null;
     const request = { id, pageId, type, quote, occurrence };
+    if (raw.target != null && raw.target !== '') {
+      if (type !== 'symbol' && type !== 'sticky') return null;
+      const target = normalizeQuoteText(raw.target);
+      if (!target || target.length > MAX_TARGET_LENGTH ||
+          !quote.includes(target)) {
+        return null;
+      }
+      request.target = target;
+      const picked = [];
+      const list = Array.isArray(raw.targetOccurrences)
+        ? raw.targetOccurrences
+        : (Number.isInteger(raw.targetOccurrence)
+          ? [raw.targetOccurrence] : []);
+      for (const n of list) {
+        if (!Number.isInteger(n) || n < 1 ||
+            n > MAX_TARGET_OCCURRENCES) {
+          return null;
+        }
+        if (!picked.includes(n)) picked.push(n);
+      }
+      if (picked.length > MAX_TARGET_OCCURRENCES) return null;
+      request.targetOccurrences = picked.length ? picked : [1];
+    }
     if (type === 'symbol') {
       request.symbol = SYMBOL_IDS.includes(raw.symbol)
         ? raw.symbol : 'pin';
@@ -158,40 +199,173 @@
     return request;
   }
 
-  // Build the annotation object for a matched rect (viewport
-  // fractions). Line underlines the match, marker highlights it,
-  // symbol sits at its start, sticky goes just below it.
-  function quoteObjectFromRect(request, rect, identity) {
-    const base = {
-      id: request.id, pageId: request.pageId,
-      type: request.type,
-    };
-    if (request.type === 'line') {
-      const y = Math.min(0.999, rect.y + rect.h);
-      return sanitizeAgentObject({
-        ...base, x: rect.x, y, w: rect.w, h: 0.004,
-        lineStyle: request.lineStyle, arrow: request.arrow,
-        fx1: 0, fy1: 0.5, fx2: 1, fy2: 0.5,
-      }, identity);
+  // Id for the n-th object a request expands to. A single object
+  // keeps the request id, so the common case is unchanged.
+  // Derived ids avoid every id reserved by the same batch, so an
+  // expansion can never collide with another request's id and
+  // overwrite its outcome.
+  function derivedId(id, index, total, reserved) {
+    if (total <= 1) return id;
+    let candidate = id.slice(0, 74) + '-x' + (index + 1);
+    let salt = 2;
+    while (reserved && reserved.has(candidate)) {
+      candidate = id.slice(0, 72) + '-x' + (index + 1) +
+        '-' + salt++;
     }
-    if (request.type === 'marker') {
-      return sanitizeAgentObject({
-        ...base, x: rect.x, y: rect.y, w: rect.w, h: rect.h,
-      }, identity);
+    if (reserved) reserved.add(candidate);
+    return candidate;
+  }
+
+  // Merge rects that lie on the same visual line. A range over
+  // inline elements returns both the element box and its text
+  // fragments, which overlap; without merging, a line/marker
+  // would be drawn several times over the same line. Rects on
+  // one line but far apart horizontally (columns) stay apart.
+  function mergeRectsByLine(rects) {
+    const sorted = [...rects].sort(
+      (a, b) => (a.y - b.y) || (a.x - b.x));
+    const merged = [];
+    for (const rect of sorted) {
+      // Compare against every merged rect, not only the last:
+      // getClientRects() order is not sorted by line, so a
+      // containing rect can arrive after an unrelated one.
+      const host = merged.find((last) =>
+        rect.y < last.y + last.h * 0.5 &&
+        last.y < rect.y + rect.h * 0.5 &&
+        rect.x <= last.x + last.w + 0.02 &&
+        last.x <= rect.x + rect.w + 0.02);
+      if (host) {
+        const right = Math.max(host.x + host.w, rect.x + rect.w);
+        const bottom = Math.max(host.y + host.h, rect.y + rect.h);
+        host.x = Math.min(host.x, rect.x);
+        host.y = Math.min(host.y, rect.y);
+        host.w = right - host.x;
+        host.h = bottom - host.y;
+      } else {
+        merged.push({ ...rect });
+      }
     }
+    return merged.sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  }
+
+  function rectInView(rect) {
+    return rect && rect.y + rect.h > 0 && rect.y < 1 &&
+      rect.x + rect.w > 0 && rect.x < 1;
+  }
+
+  // Build the annotation objects for one matched quote. `match`
+  // is {x, y, w, h, inView, rects?, targets?} in viewport
+  // fractions: rects are the quote's visual lines (a wrapped
+  // quote has several), targets the occurrences of request.target
+  // inside the quote, in order. Returns {objects, error,
+  // targetCount, partial}:
+  //   error 'target-not-found' -- the target word is not in the
+  //     matched passage, or a picked occurrence does not exist.
+  //   error 'not-in-view' -- nothing anchorable is on screen.
+  //   partial -- a wrapped line/marker whose off-screen lines
+  //     were skipped (annotations do not follow scroll, so an
+  //     off-screen segment would land in the wrong place).
+  // Ambiguity is never guessed: the caller has already settled
+  // which quote match this is.
+  function quoteObjectsFromMatch(request, match, identity,
+      options) {
+    const reserved = options && options.reservedIds
+      ? new Set(options.reservedIds) : null;
+    const rects = (Array.isArray(match.rects) && match.rects.length
+      ? match.rects : [match]).filter(
+        (r) => r && r.w > 0 && r.h > 0);
+    const base = { pageId: request.pageId, type: request.type };
+    if (request.target) {
+      const targets = Array.isArray(match.targets)
+        ? match.targets : [];
+      const picked = request.targetOccurrences || [1];
+      const objects = [];
+      for (let i = 0; i < picked.length; i++) {
+        const rect = targets[picked[i] - 1];
+        if (!rect) {
+          return { objects: [], error: 'target-not-found',
+            targetCount: targets.length,
+            targetOccurrence: picked[i] };
+        }
+        if (!rectInView(rect)) {
+          return { objects: [], error: 'not-in-view',
+            targetCount: targets.length,
+            targetOccurrence: picked[i] };
+        }
+        const id = derivedId(
+          request.id, i, picked.length, reserved);
+        if (request.type === 'symbol') {
+          const size = 0.05;
+          // Centre the symbol on the target word itself.
+          objects.push(sanitizeAgentObject({
+            ...base, id, symbol: request.symbol,
+            x: rect.x + rect.w / 2 - size / 2,
+            y: rect.y + rect.h / 2 - size / 2,
+            w: size, h: size,
+          }, identity));
+        } else { // sticky below the target word
+          objects.push(sanitizeAgentObject({
+            ...base, id, text: request.text,
+            x: rect.x, y: Math.min(0.84, rect.y + rect.h + 0.01),
+            w: 0.22, h: 0.16,
+          }, identity));
+        }
+      }
+      return { objects: objects.filter(Boolean), error: null,
+        targetCount: targets.length };
+    }
+    if (request.type === 'line' || request.type === 'marker') {
+      // Span the whole quoted range: one object per visual line,
+      // so a wrapped quote is underlined/highlighted line by line
+      // instead of one line across the bounding box.
+      const lines = mergeRectsByLine(rects);
+      const visible = lines.filter(rectInView);
+      if (!visible.length) {
+        return { objects: [], error: 'not-in-view' };
+      }
+      const objects = visible.map((rect, i) => {
+        const id = derivedId(
+          request.id, i, visible.length, reserved);
+        if (request.type === 'line') {
+          return sanitizeAgentObject({
+            ...base, id, x: rect.x,
+            y: Math.min(0.999, rect.y + rect.h),
+            w: rect.w, h: 0.004,
+            lineStyle: request.lineStyle, arrow: request.arrow,
+            fx1: 0, fy1: 0.5, fx2: 1, fy2: 0.5,
+          }, identity);
+        }
+        return sanitizeAgentObject({
+          ...base, id, x: rect.x, y: rect.y, w: rect.w, h: rect.h,
+        }, identity);
+      }).filter(Boolean);
+      return { objects, error: null,
+        partial: visible.length < lines.length };
+    }
+    const rect = rects.find(rectInView);
+    if (!rect) return { objects: [], error: 'not-in-view' };
     if (request.type === 'symbol') {
       const size = 0.05;
-      return sanitizeAgentObject({
-        ...base, symbol: request.symbol,
+      return { objects: [sanitizeAgentObject({
+        ...base, id: request.id, symbol: request.symbol,
         x: rect.x - size / 2, y: rect.y - size / 2,
         w: size, h: size,
-      }, identity);
+      }, identity)].filter(Boolean), error: null };
     }
-    return sanitizeAgentObject({
-      ...base, text: request.text,
+    return { objects: [sanitizeAgentObject({
+      ...base, id: request.id, text: request.text,
       x: rect.x, y: Math.min(0.84, rect.y + rect.h + 0.01),
       w: 0.22, h: 0.16,
-    }, identity);
+    }, identity)].filter(Boolean), error: null };
+  }
+
+  // Single-object form kept for callers/tests that anchor to one
+  // rect. Line underlines the match, marker highlights it, symbol
+  // sits at its start, sticky goes just below it.
+  function quoteObjectFromRect(request, rect, identity) {
+    const { objects } = quoteObjectsFromMatch(
+      request, { ...rect, rects: [rect] }, identity);
+    return objects[0] || null;
   }
 
   function sanitizeAgentObjects(rawList, identity) {
@@ -308,9 +482,13 @@
     MAX_TEXT_LENGTH,
     MAX_QUOTE_LENGTH,
     MAX_QUOTE_CANDIDATES,
+    MAX_TARGET_LENGTH,
+    MAX_TARGET_OCCURRENCES,
     normalizeQuoteText,
     findQuoteOccurrences,
     sanitizeQuoteRequest,
+    quoteObjectsFromMatch,
+    mergeRectsByLine,
     quoteObjectFromRect,
     OBJECT_TYPES,
     SYMBOL_IDS,

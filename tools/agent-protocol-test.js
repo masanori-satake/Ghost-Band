@@ -228,6 +228,193 @@ async function main() {
     assert.ok(Math.abs(pin.x - 0.475) < 1e-9);
   });
 
+  await check('quote target: word position, several picks', () => {
+    const quote = 'スリコの筐体とスリコモニターと' +
+      '低解像度のスリコの自撮りモニター';
+    const req = Protocol.sanitizeQuoteRequest({
+      id: 'o-t', pageId: 'pg-1', type: 'symbol', symbol: 'pin',
+      quote, target: 'スリコ', targetOccurrences: [1, 3],
+    }, identity);
+    assert.deepEqual(req.targetOccurrences, [1, 3]);
+    // Default pick is the first occurrence; duplicates collapse.
+    assert.deepEqual(Protocol.sanitizeQuoteRequest({
+      id: 'o-t', pageId: 'pg-1', type: 'symbol',
+      quote, target: 'スリコ',
+    }, identity).targetOccurrences, [1]);
+    assert.deepEqual(Protocol.sanitizeQuoteRequest({
+      id: 'o-t', pageId: 'pg-1', type: 'symbol',
+      quote, target: 'スリコ', targetOccurrences: [2, 2],
+    }, identity).targetOccurrences, [2]);
+    const match = {
+      x: 0.1, y: 0.2, w: 0.8, h: 0.02, inView: true,
+      rects: [{ x: 0.1, y: 0.2, w: 0.8, h: 0.02 }],
+      targets: [
+        { x: 0.1, y: 0.2, w: 0.03, h: 0.02, inView: true },
+        { x: 0.4, y: 0.2, w: 0.03, h: 0.02, inView: true },
+        { x: 0.7, y: 0.2, w: 0.03, h: 0.02, inView: true },
+      ],
+    };
+    const anchored = Protocol.quoteObjectsFromMatch(
+      req, match, identity);
+    assert.equal(anchored.error, null);
+    assert.equal(anchored.objects.length, 2);
+    // 1st and 3rd occurrence, centred on the word, not the quote
+    // start; ids are derived per object.
+    assert.equal(anchored.objects[0].id, 'o-t-x1');
+    assert.ok(Math.abs(
+      anchored.objects[0].x + anchored.objects[0].w / 2 -
+      0.115) < 1e-9);
+    assert.equal(anchored.objects[1].id, 'o-t-x2');
+    assert.ok(Math.abs(
+      anchored.objects[1].x + anchored.objects[1].w / 2 -
+      0.715) < 1e-9);
+    assert.equal(anchored.targetCount, 3);
+  });
+
+  await check('quote target: missing word and bad picks', () => {
+    const quote = '文字は当時のMacの書体Genevaで、' +
+      'スリコモニターの画素と1対1で描くことで';
+    // Target not inside the quote: refused at validation.
+    assert.equal(Protocol.sanitizeQuoteRequest({
+      id: 'o-t', pageId: 'pg-1', type: 'symbol',
+      quote, target: '存在しない語',
+    }, identity), null);
+    // Target with line/marker is a contradiction: refused.
+    assert.equal(Protocol.sanitizeQuoteRequest({
+      id: 'o-t', pageId: 'pg-1', type: 'line',
+      quote, target: 'スリコ',
+    }, identity), null);
+    // Out-of-range and non-integer picks are refused.
+    for (const picks of [[0], [21], [1.5], ['1']]) {
+      assert.equal(Protocol.sanitizeQuoteRequest({
+        id: 'o-t', pageId: 'pg-1', type: 'symbol',
+        quote, target: 'スリコ', targetOccurrences: picks,
+      }, identity), null);
+    }
+    // Picked occurrence does not exist in the matched passage.
+    const req = Protocol.sanitizeQuoteRequest({
+      id: 'o-t', pageId: 'pg-1', type: 'symbol',
+      quote, target: 'スリコ', targetOccurrences: [2],
+    }, identity);
+    const missing = Protocol.quoteObjectsFromMatch(req, {
+      x: 0.1, y: 0.2, w: 0.8, h: 0.02, inView: true,
+      targets: [{ x: 0.4, y: 0.2, w: 0.03, h: 0.02,
+        inView: true }],
+    }, identity);
+    assert.equal(missing.error, 'target-not-found');
+    assert.equal(missing.targetCount, 1);
+    assert.equal(missing.targetOccurrence, 2);
+    assert.equal(missing.objects.length, 0);
+    // Target word off-screen: not anchored off-view.
+    const offView = Protocol.quoteObjectsFromMatch(
+      Protocol.sanitizeQuoteRequest({
+        id: 'o-t', pageId: 'pg-1', type: 'symbol',
+        quote, target: 'スリコ',
+      }, identity), {
+        x: 0.1, y: 4.5, w: 0.8, h: 0.02, inView: false,
+        targets: [{ x: 0.4, y: 4.5, w: 0.03, h: 0.02,
+          inView: false }],
+      }, identity);
+    assert.equal(offView.error, 'not-in-view');
+  });
+
+  await check('quote line/marker span wrapped range per line',
+    () => {
+      const match = {
+        x: 0.1, y: 0.2, w: 0.8, h: 0.06, inView: true,
+        rects: [
+          { x: 0.1, y: 0.2, w: 0.8, h: 0.02 },
+          { x: 0.1, y: 0.24, w: 0.5, h: 0.02 },
+        ],
+      };
+      const line = Protocol.quoteObjectsFromMatch(
+        Protocol.sanitizeQuoteRequest({
+          id: 'o-l', pageId: 'pg-1', type: 'line',
+          quote: '複数行にまたがる引用文です',
+        }, identity), match, identity);
+      assert.equal(line.objects.length, 2);
+      assert.equal(line.objects[0].id, 'o-l-x1');
+      assert.ok(Math.abs(line.objects[0].y - 0.22) < 1e-9);
+      assert.equal(line.objects[0].w, 0.8);
+      assert.equal(line.objects[1].id, 'o-l-x2');
+      assert.ok(Math.abs(line.objects[1].y - 0.26) < 1e-9);
+      assert.equal(line.objects[1].w, 0.5);
+      assert.ok(!line.partial);
+      const marker = Protocol.quoteObjectsFromMatch(
+        Protocol.sanitizeQuoteRequest({
+          id: 'o-m', pageId: 'pg-1', type: 'marker',
+          quote: '複数行にまたがる引用文です',
+        }, identity), match, identity);
+      assert.equal(marker.objects.length, 2);
+      assert.equal(marker.objects[1].h, 0.02);
+      // Off-screen lines are skipped, not clamped into view.
+      const partial = Protocol.quoteObjectsFromMatch(
+        Protocol.sanitizeQuoteRequest({
+          id: 'o-l', pageId: 'pg-1', type: 'line',
+          quote: '複数行にまたがる引用文です',
+        }, identity), {
+          ...match,
+          rects: [match.rects[0],
+            { x: 0.1, y: 1.2, w: 0.5, h: 0.02 }],
+        }, identity);
+      assert.equal(partial.objects.length, 1);
+      assert.equal(partial.objects[0].id, 'o-l');
+      assert.equal(partial.partial, true);
+      // Nothing on screen: reported, not anchored.
+      const none = Protocol.quoteObjectsFromMatch(
+        Protocol.sanitizeQuoteRequest({
+          id: 'o-l', pageId: 'pg-1', type: 'line',
+          quote: '複数行にまたがる引用文です',
+        }, identity), {
+          x: 0.1, y: 4.5, w: 0.8, h: 0.02, inView: false,
+          rects: [{ x: 0.1, y: 4.5, w: 0.8, h: 0.02 }],
+        }, identity);
+      assert.equal(none.error, 'not-in-view');
+    });
+
+  await check('derived ids avoid other request ids in batch',
+    () => {
+      const req = Protocol.sanitizeQuoteRequest({
+        id: 'q', pageId: 'pg-1', type: 'symbol',
+        quote: 'スリコとスリコ', target: 'スリコ',
+        targetOccurrences: [1, 2],
+      }, identity);
+      const anchored = Protocol.quoteObjectsFromMatch(req, {
+        x: 0.1, y: 0.2, w: 0.5, h: 0.02, inView: true,
+        targets: [
+          { x: 0.1, y: 0.2, w: 0.03, h: 0.02, inView: true },
+          { x: 0.3, y: 0.2, w: 0.03, h: 0.02, inView: true },
+        ],
+      }, identity, { reservedIds: ['q', 'q-x1', 'q-x2'] });
+      const ids = anchored.objects.map((o) => o.id);
+      assert.ok(!ids.includes('q-x1') && !ids.includes('q-x2'));
+      assert.equal(new Set(ids).size, 2);
+    });
+
+  await check('same-line rects merge, columns stay apart', () => {
+    // Element box + its text fragments on one line overlap.
+    const merged = Protocol.mergeRectsByLine([
+      { x: 0.1, y: 0.2, w: 0.8, h: 0.02 },
+      { x: 0.3, y: 0.2, w: 0.1, h: 0.02 },
+      { x: 0.41, y: 0.2, w: 0.49, h: 0.02 },
+      { x: 0.1, y: 0.24, w: 0.5, h: 0.02 },
+    ]);
+    assert.equal(merged.length, 2);
+    assert.equal(merged[0].w, 0.8);
+    // A containing rect arriving after an unrelated rect still
+    // merges with the fragment it contains.
+    assert.equal(Protocol.mergeRectsByLine([
+      { x: 0.1, y: 0.2, w: 0.2, h: 0.02 },
+      { x: 0.7, y: 0.2, w: 0.2, h: 0.02 },
+      { x: 0.05, y: 0.2, w: 0.4, h: 0.02 },
+    ]).length, 2);
+    // Same height, far apart horizontally: two columns.
+    assert.equal(Protocol.mergeRectsByLine([
+      { x: 0.05, y: 0.2, w: 0.2, h: 0.02 },
+      { x: 0.7, y: 0.2, w: 0.2, h: 0.02 },
+    ]).length, 2);
+  });
+
   await check('existing peer: agent rejoin replaces, human rejects',
     () => {
       const agentPeer = {

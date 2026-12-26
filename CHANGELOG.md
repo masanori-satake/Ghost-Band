@@ -7,6 +7,24 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.30] - 2026-12-27
+
+### English
+
+- Fixed the "Cannot create item with duplicate id" error shown
+  on the extensions page: context-menu creation is now
+  serialized, so the service-worker start, install and browser
+  startup triggers can no longer overlap and create the same
+  menu item twice.
+
+### Japanese
+
+- 拡張機能画面に表示されていた「Cannot create item with
+  duplicate id」エラーを修正しました。右クリックメニューの
+  作成を直列化し、サービスワーカー起動・インストール・
+  ブラウザ起動のきっかけが重なっても同じメニューを二重に
+  作らないようにしました。
+
 ## [0.6.29] - 2026-12-26
 
 ### English

@@ -204,9 +204,11 @@ check('owner label is not clamped to canvas top when scrolled out', () => {
     { type: 'marker', color: '#fb8c00', ownerName: '佐竹',
       resolved: false, carriedOver: false },
     { x: 10, y: -80, w: 120, h: 40 }, { label: true });
-  // Label background must sit above the shape (y=-98), off-canvas,
-  // not pinned at y=0 where it lingered after scroll-out.
-  assert.ok(rects.some((r) => r[1] === -98), JSON.stringify(rects));
+  // Marker labels sit beside the shape (right of the end here,
+  // vertically centred on it), off-canvas with it, not pinned at
+  // y=0 where it lingered after scroll-out.
+  assert.ok(rects.some((r) => r[0] === 134 && r[1] === -68),
+    JSON.stringify(rects));
   assert.ok(!rects.some((r) => r[1] === 0 && r[3] === 16),
     'no label pinned at top: ' + JSON.stringify(rects));
 });

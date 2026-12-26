@@ -7,6 +7,39 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.18] - 2026-12-26
+
+### English
+
+- Owner-name labels no longer bury the text under a wrapped
+  quote underline: the per-line objects share a group and only
+  one label is drawn, beside the line/marker start (or the end
+  near the left edge) instead of above it over the words. The
+  host overlay, participant page, PNG export, record HTML/PDF
+  and Markdown minutes all agree; grouped lines are also one
+  row/line in the record. The archive now keeps symbol, line
+  style and group fields it used to drop.
+- The agent client re-sends annotations whose acknowledgement
+  has not arrived (upserts are idempotent by id), so a lost ack
+  no longer reports a placed annotation as a failure. If
+  confirmation still does not arrive, the message says the
+  annotation may already be placed and asks for a screen check.
+
+### 日本語
+
+- 複数行の引用に線を引いたとき、行ごとの名前ラベルが本文に
+  重ならなくなった。行ごとの注釈は同じまとめとして扱い、
+  ラベルは全体で1つだけ、線・マーカーの左側（左端に近い
+  場合は右側）に出る。ホスト画面・参加者画面・PNG書き出し・
+  記録HTML／PDF・Markdownで同じ形になり、記録の表とメモ
+  でもまとめで1行になる。保存時に落ちていた記号・線種・
+  まとめの情報も残るようになった。
+- エージェント側は、受け付け確認が届いていない注釈だけを
+  再送するようになった（同じIDの再送は冪等）。確認の信号が
+  落ちても、置かれた注釈を失敗と報告しない。再送しても
+  確認が返らない場合は、置かれている可能性を明記して画面
+  確認を促す。
+
 ## [0.6.17] - 2026-12-26
 
 ### English

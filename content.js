@@ -902,9 +902,17 @@
     if (!ctx) return;
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     if (!overlayVisible) return;
-    for (const entry of anchored.values()) {
-      if (entry.obj.resolved && !showResolved) continue;
-      window.MPShapes.drawObject(ctx, entry.obj, currentRect(entry), { label: true });
+    const visible = Array.from(anchored.values())
+      .filter((entry) => !(entry.obj.resolved && !showResolved));
+    // One name label per grouped annotation (a wrapped quote's
+    // lines), not one per line over the text.
+    const bearers = window.MPShapes.labelBearerIds(
+      visible.map((entry) => entry.obj));
+    for (const entry of visible) {
+      window.MPShapes.drawObject(ctx, entry.obj, currentRect(entry), {
+        label: bearers.has(entry.obj.id),
+        canvasW: window.innerWidth,
+      });
     }
     const now = Date.now();
     laserTrails = laserTrails.filter(

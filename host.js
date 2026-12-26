@@ -2096,6 +2096,40 @@
         }, matchedCode);
         continue;
       }
+      // A re-sent request whose acknowledgement was lost: replay
+      // the original expansion instead of searching again. A
+      // fresh search could derive different ids (the retry batch
+      // reserves fewer ids) and overwrite a sibling, or report
+      // quote-not-in-view for an annotation already placed.
+      const prior = peer.agentAnchored &&
+        peer.agentAnchored.get(request.id);
+      if (prior) {
+        sendSignal({
+          kind: 'agent-event', to: peer.participantId,
+          attemptId: peer.attemptId, event: 'quote-anchored',
+          id: request.id,
+          objectIds: prior.objects.map((o) => o.id),
+          ...(prior.partial ? { partial: true } : {}),
+        }, matchedCode);
+        for (const object of prior.objects) {
+          notifyBackground({
+            type: 'remote-message', peerId: peer.id,
+            msg: { type: 'object-upsert', object },
+          });
+        }
+        continue;
+      }
+      // Same request still searching: do not start a second
+      // search. It would reserve fewer ids than the first batch
+      // and could derive an id that overwrites a sibling, leaving
+      // the first expansion as a duplicate. The in-flight search
+      // replies; if that ack is lost, the next retry replays the
+      // cached expansion above.
+      if (!peer.agentQuoteInFlight) {
+        peer.agentQuoteInFlight = new Set();
+      }
+      if (peer.agentQuoteInFlight.has(request.id)) continue;
+      peer.agentQuoteInFlight.add(request.id);
       chrome.runtime.sendMessage({
         type: 'find-quote',
         pageId: request.pageId, quote: request.quote,
@@ -2168,6 +2202,11 @@
           });
           return;
         }
+        if (!peer.agentAnchored) peer.agentAnchored = new Map();
+        peer.agentAnchored.set(request.id, {
+          objects: anchored.objects,
+          partial: !!anchored.partial,
+        });
         if (anchored.objects.length > 1 ||
             anchored.objects[0].id !== request.id ||
             anchored.partial) {
@@ -2189,6 +2228,8 @@
           event: 'quote-not-found', id: request.id,
           reason: 'page-unavailable',
         }, matchedCode);
+      }).finally(() => {
+        peer.agentQuoteInFlight.delete(request.id);
       });
     }
     const objects = window.MPAgentProtocol.sanitizeAgentObjects(

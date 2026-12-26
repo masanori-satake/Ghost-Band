@@ -315,31 +315,49 @@ async function main() {
         participantId: ownerId, attemptId,
       }).catch(() => {});
     }, 5000);
+    const submit = (list) => client.send({
+      kind: 'agent-annotations',
+      participantId: ownerId, attemptId, objects: list,
+    });
+    // An acknowledgement can be lost while the annotation itself
+    // lands (real device 2026-12-26: the underline was drawn, the
+    // client still timed out and reported failure). Re-send only
+    // what is unsettled -- upserts are idempotent by id, and a
+    // quote request re-expands to the same derived ids -- so a
+    // dropped ack is recovered instead of misreported.
+    const retry = setInterval(() => {
+      const pending = Protocol.unsettledAnnotations(
+        objects, results, expansions);
+      if (pending.length) submit(pending).catch(() => {});
+    }, 4000);
     try {
-      await client.send({
-        kind: 'agent-annotations',
-        participantId: ownerId, attemptId, objects,
-      });
-      const settled = (o) => {
-        if (results.has(o.id)) return true;
-        const expanded = expansions.get(o.id);
-        return !!expanded &&
-          expanded.every((id) => results.has(id));
-      };
+      await submit(objects);
       await waitFor(
-        () => objects.every(settled), '注釈の受け付け確認');
+        () => objects.every((o) =>
+          Protocol.annotationSettled(o, results, expansions)),
+        '注釈の受け付け確認',
+        () => {
+          const pending = Protocol.unsettledAnnotations(
+            objects, results, expansions);
+          const anchored = pending.filter(
+            (o) => expansions.has(o.id)).length;
+          return '注釈の受け付け確認が時間内に終わりません' +
+            'でした（未確認 ' + pending.length + '件' +
+            (anchored
+              ? '、うち配置先を特定できたもの ' + anchored + '件'
+              : '') +
+            '）。置かれている可能性もあるため、画面を確認して' +
+            'からもう一度依頼してください' +
+            (anchored ? '（同じ注釈が重なる場合があります）' : '') +
+            '。';
+        });
     } finally {
+      clearInterval(retry);
       clearInterval(heartbeat);
     }
 
-    const outcomeOf = (o) => {
-      if (results.has(o.id)) return results.get(o.id);
-      const expanded = expansions.get(o.id) || [];
-      const outcomes = expanded.map((id) => results.get(id));
-      return outcomes.every((r) => r === 'accepted')
-        ? 'accepted'
-        : outcomes.find((r) => r !== 'accepted');
-    };
+    const outcomeOf = (o) =>
+      Protocol.annotationOutcome(o, results, expansions);
     const summary = {
       ok: objects.every((o) => outcomeOf(o) === 'accepted'),
       name: args.name,

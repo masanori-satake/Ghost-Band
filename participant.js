@@ -2856,11 +2856,16 @@
   function draw() {
     const { w, h } = stageSize();
     ctx.clearRect(0, 0, w, h);
-    for (const obj of objects.values()) {
-      if (obj.pageId !== viewingPageId) continue;
-      if (obj.resolved && !showResolved) continue;
+    const visible = Array.from(objects.values()).filter((obj) =>
+      obj.pageId === viewingPageId &&
+      !(obj.resolved && !showResolved));
+    // One name label per grouped annotation (a wrapped quote's
+    // lines), not one per line over the text.
+    const bearers = window.MPShapes.labelBearerIds(visible);
+    for (const obj of visible) {
       window.MPShapes.drawObject(ctx, obj, toPx(obj), {
-        label: true,
+        label: bearers.has(obj.id),
+        canvasW: w,
         selected: obj.id === selectedId,
         selectedOther: obj.id === inspectedOtherId,
       });
@@ -4077,7 +4082,13 @@
         id: obj.id, pageId: obj.pageId, ownerId: obj.ownerId,
         ownerName: obj.ownerName, color: obj.color, type: obj.type,
         x: obj.x, y: obj.y, w: obj.w, h: obj.h,
-        text: obj.text || '', createdAt: obj.createdAt || null,
+        text: obj.text || '',
+        symbol: obj.symbol || null,
+        lineStyle: obj.lineStyle || null,
+        arrow: obj.arrow || null,
+        fx1: obj.fx1, fy1: obj.fy1, fx2: obj.fx2, fy2: obj.fy2,
+        groupId: obj.groupId || null,
+        createdAt: obj.createdAt || null,
         resolved: !!obj.resolved,
         resolvedBy: obj.resolvedBy || null,
         resolvedAt: obj.resolvedAt || null,
@@ -4127,11 +4138,13 @@
     octx.fillStyle = '#102027';
     octx.fillRect(0, 0, w, h);
     if (img.classList.contains('loaded')) octx.drawImage(img, 0, 0, w, h);
-    for (const obj of objects.values()) {
-      if (obj.pageId !== viewingPageId) continue;
+    const visible = Array.from(objects.values())
+      .filter((obj) => obj.pageId === viewingPageId);
+    const bearers = window.MPShapes.labelBearerIds(visible);
+    for (const obj of visible) {
       window.MPShapes.drawObject(octx, obj, {
         x: obj.x * w, y: obj.y * h, w: obj.w * w, h: obj.h * h,
-      }, { label: true });
+      }, { label: bearers.has(obj.id), canvasW: w });
     }
     out.toBlob((blob) => {
       if (blob) download(blob, 'ghost-band-' + timestamp() + '.png');

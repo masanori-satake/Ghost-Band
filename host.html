@@ -49,7 +49,7 @@
   <details class="help"><summary title="接続や画面取り込みの状態">ⓘ 困ったときの情報</summary><p id="pusher-diagnostic" class="pusher-diagnostic" hidden></p><p id="capture-diagnostic" class="pusher-diagnostic"></p></details>
   <div class="join-guide" id="participant-guide">
     <details>
-    <summary title="参加者の手順と、リンクが使えないときの予備">ⓘ 参加者の手順・予備</summary>
+    <summary title="参加者の手順">ⓘ 参加者の手順</summary>
     <ol>
       <li>招待リンクを送れば、参加者はリンクを押すだけで参加できます
         （コード入力は不要です）。参加者ページは
@@ -60,9 +60,10 @@
         （6桁揃うと自動で接続が始まります）</li>
       <li>参加コードの有効期限は10分です。期限後は使えません。
         コードを知っていることが参加の資格で、ホストの承認操作はありません</li>
-      <li>URLが開けない環境では、下のボタンで参加者ページの
-        ファイル <code>participant-standalone.html</code> をダウンロードし、
-        Teamsチャットなどで参加者へ送ってください</li>
+      <li>参加者ページは公開URLが正です。URLが開けない環境向けの
+        保険として、下のボタンで参加者ページのファイル
+        <code>participant-standalone.html</code> をダウンロードし、
+        Teamsチャットなどで参加者へ送ることもできます</li>
     </ol>
     <div class="row">
       <button id="download-participant-button" class="outlined"
@@ -163,7 +164,7 @@
   </details>
 </section>
 
-<section id="manual-section">
+<section id="manual-section" hidden>
   <details>
   <summary><h2>予備（手渡し）</h2></summary>
   <p class="note">

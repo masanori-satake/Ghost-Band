@@ -962,8 +962,18 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('host guide points at public participant page',
       guideHref === 'https://masanori-satake.github.io/Ghost-Band/',
       guideHref);
+    const manualHidden = await part2.evaluate(() =>
+      document.getElementById('manual-connect-panel').hidden);
+    check('hand-off panel hidden until needed', manualHidden === true,
+      String(manualHidden));
+    const hostManualHidden = await host.evaluate(() =>
+      document.getElementById('manual-section').hidden);
+    check('host hand-off section hidden until needed',
+      hostManualHidden === true, String(hostManualHidden));
     await part2.evaluate(() => {
-      document.getElementById('manual-connect-panel').open = true;
+      const panel = document.getElementById('manual-connect-panel');
+      panel.hidden = false;
+      panel.open = true;
       document.getElementById('make-answer-button').click();
     });
     await sleep(2500);

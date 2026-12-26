@@ -174,6 +174,15 @@
     }
   }
   const newInviteButton = document.getElementById('new-invite-button');
+  // The hand-off section is insurance, not a normal route: it stays
+  // hidden until the normal acceptance route fails.
+  function revealManualSection() {
+    const section = document.getElementById('manual-section');
+    if (!section) return;
+    section.hidden = false;
+    const details = section.querySelector('details');
+    if (details) details.open = true;
+  }
   if (window.MPIcons) window.MPIcons.decorate(document);
 
   const peers = new Map(); // peerId -> peer
@@ -2196,11 +2205,12 @@
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent = e && e.code === 'rate_limited'
         ? '受付の作成が上限に達しました。しばらく待ってから' +
-          '開き直してください。急ぐ場合は、下の「予備（手渡し）」を' +
+          '開き直してください。急ぐ場合は、下に表示した「予備（手渡し）」を' +
           '使ってください。'
         : '認証サーバーに届かないため、受付を開けませんでした。' +
           'ネットワークを確認して開き直してください。' +
-          '繰り返す場合は、下の「予備（手渡し）」を使ってください。';
+          '繰り返す場合は、下に表示した「予備（手渡し）」を使ってください。';
+      revealManualSection();
       renderAcceptance();
       return null;
     }
@@ -2261,6 +2271,7 @@
               '受付を開き直してください。繰り返す場合は、下の' +
               '「予備（手渡し）」を使ってください。' +
               '下の「困ったときの情報」も確認してください。';
+            revealManualSection();
           } else if (type === 'client-events-disabled') {
             pusherStatusHoldUntil = Date.now() + 60000;
             pusherStatus.textContent =
@@ -2355,7 +2366,8 @@
       pusherStatus.textContent =
         'コードを再発行できませんでした。ネットワークを確認して、' +
         'もう一度試してください。繰り返す場合は、受付を閉じて' +
-        '開き直すか、下の「予備（手渡し）」を使ってください。';
+        '開き直すか、下に表示した「予備（手渡し）」を使ってください。';
+      revealManualSection();
       renderAcceptance();
       return;
     }

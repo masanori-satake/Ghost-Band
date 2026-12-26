@@ -1002,6 +1002,10 @@
     closed: 'ホストが受付を閉じました。受付が開いたら、コードを入力し直してください。',
     'meeting-ended': '会議が終了したため、この参加コードは無効になりました。' +
       'ホストから新しい参加コードをもらってください。',
+    'already-joined': 'このブラウザは既にこの会議に参加しています。' +
+      '別の参加者として入る場合は、別のブラウザやプロファイルから' +
+      '参加してください。入り直す場合は、先に参加中のタブで' +
+      '退出してから、もう一度コードを入力してください。',
   };
 
   // Raw browser errors ("Failed to fetch") tell the participant
@@ -1046,6 +1050,17 @@
         '繰り返す場合は、下の「診断表示」を開いて、その内容をホストに伝えてください。';
     }
     if (/参加手続きが中断/.test(message)) return message;
+    if ((e && e.code === 'no-ice-candidates') ||
+        /接続候補を取得できません/.test(message)) {
+      // The code and the host were fine; this browser could not
+      // produce WebRTC candidates for the direct connection.
+      // Blaming the code here sent people re-typing a correct code.
+      return 'ホストの受付は確認できましたが、このブラウザで' +
+        '直接接続の候補を取得できませんでした。ネットワークや' +
+        'ブラウザの設定を確認するか、別のブラウザから参加して' +
+        'ください。繰り返す場合は、下の診断表示をホストに' +
+        '伝えてください。';
+    }
     return '接続できませんでした。コードが合っているか確認して、' +
       'もう一度入力してください。繰り返す場合は、ホストに伝えてください。';
   }
@@ -1241,6 +1256,14 @@
             acknowledged = true;
             if (payload.identityAssignment) {
               applyIdentityAssignment(payload.identityAssignment);
+            } else {
+              // The host could not reserve a color (its background
+              // worker did not answer). The name gate must not stay
+              // disabled forever waiting for an assignment that is
+              // not coming; hello after connecting assigns the color
+              // authoritatively and the sync updates it.
+              identityAssignmentKnown = true;
+              renderNameGate();
             }
             stopPusherWaiting();
             setConnectStatus('接続中…（Pusher方式）');
@@ -1289,6 +1312,9 @@
               startRtcConnectWatch('pusher');
             } catch (e) {
               pusherJoinStatus.textContent = friendlyJoinError(e);
+              showPusherDiagnostic(
+                'ホスト応答=あり（受付確認） / 接続準備で失敗: ' +
+                String(e && e.message || e).slice(0, 120));
               setConnectStatus('未接続');
               closePusherClient();
               resetJoinCodeEntry();

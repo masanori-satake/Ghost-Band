@@ -219,6 +219,13 @@
   let pusherStatusHoldUntil = 0;
   const invitePreview = document.getElementById('invite-preview');
   let acceptance = null; // {code, gate, client, joining: Map, timer}
+  // Opening/reissuing are async endpoint calls. Without in-flight
+  // guards, a double click (or the invite-link request racing the
+  // button) created a second meeting whose code/index then disagreed
+  // with the one on screen, and concurrent reissues could leave the
+  // screen showing a code the endpoint had already replaced.
+  let openingAcceptance = null;
+  let reissuingCode = false;
 
   function setHostStatus(text, detail) {
     hostStatus.textContent = text;
@@ -1908,7 +1915,7 @@
     });
   }
 
-  async function sendSignal(payload) {
+  async function sendSignal(payload, explicitCode) {
     if (!acceptance || !acceptance.client) return false;
     const current = acceptance;
     if (payload.kind === 'answer') {
@@ -1919,8 +1926,14 @@
     try {
       // Existing participants hold the code they joined with; after
       // a reissue, replies to them must stay encrypted under it.
-      let codeOverride = null;
-      if (payload.to) {
+      // Join replies are different: the requester holds the code its
+      // request decrypted under (matchedCode), which may be the new
+      // code while an existing peer with the same participantId
+      // still holds the old one. Callers pass that code explicitly;
+      // encrypting under the peer's code left the requester unable
+      // to decrypt the reply and waiting in silence.
+      let codeOverride = explicitCode || null;
+      if (!codeOverride && payload.to) {
         const peer = Array.from(peers.values()).find(
           (p) => p.participantId === payload.to);
         if (peer && peer.codeUsed) codeOverride = peer.codeUsed;
@@ -1986,7 +1999,7 @@
         sendSignal({
           kind: 'join-rejected', to: participantId, attemptId,
           reason: verdict.reason,
-        });
+        }, matchedCode);
         if (verdict.reason === 'attempts') {
           pusherStatus.textContent =
             '参加の試行回数が上限に達したため、このコードでは' +
@@ -2025,14 +2038,26 @@
             kind: 'join-accepted', to: participantId, attemptId,
             nameEntryMode: nameEntryMode || 'default',
             identityAssignment: existing.identityAssignment || null,
-          });
+          }, matchedCode);
           return;
         }
         if (existing.status === 'connected') {
+          // Same participantId means the same browser profile (the
+          // identity lives in localStorage), e.g. an agent joining
+          // from the host's own Chrome while that Chrome's
+          // participant tab is already in. Keeping the existing
+          // connection is right, but staying silent left the new
+          // tab retrying for two minutes and then blaming the code
+          // expiry. Reject explicitly so it can say what to do.
           pusherStatus.textContent =
-            '接続済みの参加者から新しい参加申し込みが届きました。' +
-            '既存の接続を維持します。';
+            '接続済みの参加者と同じブラウザから新しい参加申し込みが' +
+            '届きました。既存の接続を維持し、新しい申し込みは' +
+            '受け付けませんでした。';
           renderPusherDiagnostic();
+          sendSignal({
+            kind: 'join-rejected', to: participantId, attemptId,
+            reason: 'already-joined',
+          }, matchedCode);
           return;
         }
         // Same participant, new attempt: replace the stale peer.
@@ -2092,7 +2117,7 @@
         kind: 'join-accepted', to: participantId, attemptId,
         nameEntryMode: nameEntryMode || 'default',
         identityAssignment,
-      });
+      }, matchedCode);
     } else if (payload.kind !== 'offer') {
       // Never drop a signal silently: an unrecognised kind is
       // exactly how the join-request overwrite hid.
@@ -2174,10 +2199,14 @@
   // subscribed points at different Pusher settings/channel.
   function sendPresence() {
     if (!acceptance || !acceptance.client) return;
-    const codes = acceptance.codes && acceptance.codes.length
-      ? acceptance.codes : [acceptance.code];
-    Promise.all(codes.map((code) =>
-      acceptance.client.send({ kind: 'host-presence' }, code))).then(() => {
+    // Presence is a join diagnostic for people holding the current
+    // code. Sending it under every code ever issued made each
+    // joiner count the copies encrypted under codes it does not
+    // hold as decrypt failures, which read as a broken meeting.
+    // Participants who joined under an old code are already on the
+    // data channel and do not need presence.
+    acceptance.client.send(
+      { kind: 'host-presence' }, acceptance.code).then(() => {
       if (acceptance) {
         acceptance.diag.presenceSent =
           (acceptance.diag.presenceSent || 0) + 1;
@@ -2186,6 +2215,17 @@
   }
 
   async function openAcceptance() {
+    if (acceptance) return acceptance;
+    if (openingAcceptance) return openingAcceptance;
+    openingAcceptance = openAcceptanceOnce();
+    try {
+      return await openingAcceptance;
+    } finally {
+      openingAcceptance = null;
+    }
+  }
+
+  async function openAcceptanceOnce() {
     if (acceptance) return acceptance;
     if (!pusherConfigComplete) {
       pusherStatusHoldUntil = Date.now() + 60000;
@@ -2356,6 +2396,16 @@
 
   async function reissueCode() {
     if (!acceptance) { await openAcceptance(); return; }
+    if (reissuingCode) return;
+    reissuingCode = true;
+    try {
+      await reissueCodeOnce();
+    } finally {
+      reissuingCode = false;
+    }
+  }
+
+  async function reissueCodeOnce() {
     const current = acceptance;
     let result;
     try {

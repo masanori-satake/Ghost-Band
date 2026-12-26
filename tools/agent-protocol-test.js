@@ -401,6 +401,13 @@ async function main() {
     ]);
     assert.equal(merged.length, 2);
     assert.equal(merged[0].w, 0.8);
+    // A containing rect arriving after an unrelated rect still
+    // merges with the fragment it contains.
+    assert.equal(Protocol.mergeRectsByLine([
+      { x: 0.1, y: 0.2, w: 0.2, h: 0.02 },
+      { x: 0.7, y: 0.2, w: 0.2, h: 0.02 },
+      { x: 0.05, y: 0.2, w: 0.4, h: 0.02 },
+    ]).length, 2);
     // Same height, far apart horizontally: two columns.
     assert.equal(Protocol.mergeRectsByLine([
       { x: 0.05, y: 0.2, w: 0.2, h: 0.02 },

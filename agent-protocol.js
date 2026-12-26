@@ -226,25 +226,26 @@
       (a, b) => (a.y - b.y) || (a.x - b.x));
     const merged = [];
     for (const rect of sorted) {
-      const last = merged[merged.length - 1];
-      const sameLine = last &&
+      // Compare against every merged rect, not only the last:
+      // getClientRects() order is not sorted by line, so a
+      // containing rect can arrive after an unrelated one.
+      const host = merged.find((last) =>
         rect.y < last.y + last.h * 0.5 &&
-        last.y < rect.y + rect.h * 0.5;
-      const near = last &&
+        last.y < rect.y + rect.h * 0.5 &&
         rect.x <= last.x + last.w + 0.02 &&
-        last.x <= rect.x + rect.w + 0.02;
-      if (sameLine && near) {
-        const right = Math.max(last.x + last.w, rect.x + rect.w);
-        const bottom = Math.max(last.y + last.h, rect.y + rect.h);
-        last.x = Math.min(last.x, rect.x);
-        last.y = Math.min(last.y, rect.y);
-        last.w = right - last.x;
-        last.h = bottom - last.y;
+        last.x <= rect.x + rect.w + 0.02);
+      if (host) {
+        const right = Math.max(host.x + host.w, rect.x + rect.w);
+        const bottom = Math.max(host.y + host.h, rect.y + rect.h);
+        host.x = Math.min(host.x, rect.x);
+        host.y = Math.min(host.y, rect.y);
+        host.w = right - host.x;
+        host.h = bottom - host.y;
       } else {
         merged.push({ ...rect });
       }
     }
-    return merged;
+    return merged.sort((a, b) => (a.y - b.y) || (a.x - b.x));
   }
 
   function rectInView(rect) {

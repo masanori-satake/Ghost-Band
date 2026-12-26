@@ -24,16 +24,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 'lts/*'
-      # puppeteer-core only (no browser download): the runner's
-      # preinstalled Chrome loads the extension. Kept out of
-      # package.json so the shipped extension stays dependency
-      # free and npm test stays browserless.
-      - name: Install puppeteer-core
-        run: npm install --no-save --prefix "$RUNNER_TEMP/gb-e2e" puppeteer-core@23
+      # puppeteer-core plus Chrome for Testing: branded Chrome
+      # on the runner ignores --load-extension, so the extension
+      # cannot load there. Kept out of package.json so the
+      # shipped extension stays dependency free and npm test
+      # stays browserless.
+      - name: Install puppeteer-core and Chrome for Testing
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/gb-e2e" puppeteer-core@23
+          npx -y @puppeteer/browsers install chrome@stable --path "$RUNNER_TEMP/browsers" | tee "$RUNNER_TEMP/chrome-path.txt"
       - name: Run host/participant E2E
         env:
           PUPPETEER_CORE: ${{ runner.temp }}/gb-e2e/node_modules/puppeteer-core
         run: |
-          export CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          export CHROME="$(awk '{print $2}' "$RUNNER_TEMP/chrome-path.txt" | tail -1)"
           echo "CHROME=$CHROME"
           timeout 240 node tools/host-participant-e2e.js

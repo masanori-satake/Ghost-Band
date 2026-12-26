@@ -839,10 +839,12 @@ function noteTabOnUnsharedPage(tabId) {
   const wasCurrent = hostTabPage.delete(tabId);
   if (!hostTabOnUnsharedPage.has(tabId)) {
     hostTabOnUnsharedPage.add(tabId);
-    sendToHostTab(tabId, { type: 'suspend' });
+    sendToHostTab(tabId, { type: 'suspend',
+      sharedTabCount: sharedTabs.size });
     refreshLaunchers();
   } else if (wasCurrent) {
-    sendToHostTab(tabId, { type: 'suspend' });
+    sendToHostTab(tabId, { type: 'suspend',
+      sharedTabCount: sharedTabs.size });
   }
 }
 
@@ -1193,6 +1195,16 @@ function broadcastState() {
 }
 
 function syncHost(tabId) {
+  // A tab sitting on a page that was never explicitly shared
+  // gets the unshared-page bar (add/stop), not a sync with no
+  // page. After a full navigation (auth redirect) the overlay
+  // script is freshly injected and connects here; without this
+  // the bar never appeared on the landed page.
+  if (hostTabOnUnsharedPage.has(tabId)) {
+    sendToHostTab(tabId, { type: 'suspend',
+      sharedTabCount: sharedTabs.size });
+    return;
+  }
   const pageId = hostTabPage.get(tabId);
   const page = pageId ? pages.get(pageId) : null;
   sendToHostTab(tabId, {
@@ -3661,6 +3673,15 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (!page) {
     noteTabOnUnsharedPage(tabId);
     if (state.sharing && tab.active) refreshHostDisplay();
+    if (changeInfo.status === 'complete' && state.sharing) {
+      // Full navigation destroyed the old document and its
+      // overlay: inject into the landed page so the unshared
+      // bar (add this page / stop) is there. Its connect sync
+      // answers with the suspend form; the page itself stays
+      // unshared and nothing of it is sent to participants.
+      await injectOverlay(tabId);
+      setTimeout(() => syncHost(tabId), 300);
+    }
     broadcastState();
     return;
   }

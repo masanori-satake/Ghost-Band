@@ -308,7 +308,7 @@
     addPageButton.type = 'button';
     addPageButton.textContent = 'このページも共有する';
     addPageButton.title =
-      'このページも共有します。参加者側のページ一覧に加わります';
+      'このページも共有します。参加者側のページ一覧に加わります。認証途中のような一時的なページは追加せず、遷移が終わってから押してください';
     Object.assign(addPageButton.style, {
       font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
       lineHeight: '1', flex: 'none', width: 'auto',
@@ -1316,6 +1316,13 @@
       return;
     }
     if (msg.type === 'suspend') {
+      // Freshly injected after a full navigation, this overlay
+      // has not seen a state message yet: take the shared-tab
+      // count from here so the stop button's scope label and
+      // tooltip match how many tabs are actually shared.
+      if (typeof msg.sharedTabCount === 'number') {
+        sharedTabCount = msg.sharedTabCount;
+      }
       teardown(true);
       return;
     }

@@ -38,6 +38,9 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
 - 拡張の動作が変わる変更では版を上げる。
 - 単体テストは `npm test`。E2Eは `tools/`（puppeteer-coreと
   拡張を読み込めるChromiumが必要。各ファイル冒頭を参照）。
+  `tools/host-participant-e2e.js` は疑似ホスト・参加者で
+  共有〜認証遷移〜全終了を通し、CIの `e2e.yml` で回る
+  （必須チェックではない。安定したら必須化を検討）。
 - 参加者ページは main へのマージで `deploy-pages.yml` が単一HTMLを
   生成して自動公開する。マージ後に公開URLで反映を確認する。
   手動で出し直す場合は同ワークフローの workflow_dispatch（main

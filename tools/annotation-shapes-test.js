@@ -382,6 +382,37 @@ check('line/marker label sits beside, not over, the text', () => {
   assert.ok(text && text[2] < rect.x, 'label text left of the line');
 });
 
+check('sticky editing does not double-draw frame or text', () => {
+  const obj = { type: 'sticky', color: '#e53935',
+    ownerName: '佐竹', text: 'このページはやっぱり大事' };
+  const rect = { x: 100, y: 80, w: 220, h: 120 };
+  const shown = fakeCtx();
+  MPShapes.drawObject(shown, obj, rect, {});
+  assert.ok(shown.calls.some((c) => c[0] === 'fillText' &&
+    String(c[1]).includes('大事')), 'body drawn normally');
+  const editing = fakeCtx();
+  MPShapes.drawObject(editing, obj, rect, { hideStickyText: true });
+  assert.ok(!editing.calls.some((c) => c[0] === 'fillText' &&
+    String(c[1]).includes('大事')),
+    'stored text hidden while the editor overlays the body');
+  assert.ok(editing.calls.some((c) => c[0] === 'fillText' &&
+    c[1] === '佐竹'), 'header name still drawn');
+  // The editor geometry derives from the same header height.
+  assert.strictEqual(MPShapes.stickyHeaderH(rect),
+    Math.min(20, Math.max(14, rect.h * 0.16)));
+  const participant = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  assert.ok(participant.includes('hideStickyText'));
+  assert.ok(participant.includes('MPShapes.stickyHeaderH'));
+  assert.ok(!participant.includes('Math.max(140, obj.w'),
+    'editor no longer larger than the sticky');
+  const css = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.css'), 'utf8');
+  const editorCss = css.slice(css.indexOf('#sticky-editor {'));
+  assert.ok(editorCss.includes('background: transparent'));
+  assert.ok(editorCss.includes('box-shadow: none'));
+});
+
 check('grouped lines carry one label, handed over on removal', () => {
   const lines = [
     { id: 'l1', groupId: 'q1', ownerId: 'u1', ownerName: '赤',
@@ -512,6 +543,24 @@ check('indicator labels name both sharing levels', () => {
     path.join(__dirname, '..', 'content.js'), 'utf8');
   assert.ok(content.includes('MPShapes.indicatorLabels'));
   assert.ok(!content.includes("'このページは未共有'"));
+  assert.match(suspended.labelTitle, /認証途中/);
+  // Participant side of the same transition (auth page, then a
+  // new unshared page): the old page tab and banner must say
+  // the host moved to an unshared page and what happens next,
+  // not a bare 「移動済み」.
+  const participant = fs.readFileSync(
+    path.join(__dirname, '..', 'participant.js'), 'utf8');
+  assert.ok(participant.includes("'ホスト移動済み'"));
+  assert.ok(!participant.includes("badge.textContent = '移動済み'"));
+  assert.ok(participant.includes(
+    'ホストは未共有のページへ移動しました'));
+  assert.ok(participant.includes('ページを共有すると'));
+  // Only an actually unshared host page gets that wording,
+  // and a pinned participant is not promised an auto switch.
+  assert.ok(participant.includes(
+    "hostDisplayStatus === 'unshared'"));
+  assert.ok(participant.includes(
+    '追従ボタンでそちらへ切り替えられます'));
 });
 
 console.log(passed + ' passed');

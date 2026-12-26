@@ -201,7 +201,11 @@
   }
 
   // Sticky note: pastel background, owner header strip, wrapped text.
-  function drawSticky(ctx, obj, rect) {
+  function stickyHeaderH(rect) {
+    return Math.min(20, Math.max(14, rect.h * 0.16));
+  }
+
+  function drawSticky(ctx, obj, rect, opts) {
     const color = obj.color || '#f9a825';
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.35)';
@@ -214,7 +218,7 @@
     ctx.lineWidth = 1.5;
     ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
 
-    const headerH = Math.min(20, Math.max(14, rect.h * 0.16));
+    const headerH = stickyHeaderH(rect);
     ctx.fillStyle = color;
     ctx.fillRect(rect.x, rect.y, rect.w, headerH);
     ctx.fillStyle = '#fff';
@@ -223,6 +227,10 @@
     ctx.fillText(obj.ownerName || '', rect.x + 6, rect.y + headerH / 2 + 0.5,
       Math.max(10, rect.w - 12));
 
+    // While the participant edits this sticky, the textarea
+    // overlays the body area; drawing the stored text too would
+    // double it (real-device report 2026-12-26).
+    if (opts && opts.hideStickyText) { ctx.restore(); return; }
     const fontSize = Math.max(11, Math.min(16, rect.w / 13));
     const lineH = fontSize * 1.45;
     const pad = 8;
@@ -330,7 +338,7 @@
     ctx.lineJoin = 'round';
 
     if (obj.type === 'sticky') {
-      drawSticky(ctx, obj, rect);
+      drawSticky(ctx, obj, rect, options);
     } else if (obj.type === 'rect') {
       ctx.globalAlpha = 0.12 * baseAlpha;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
@@ -545,7 +553,8 @@
         label: '会議は共有中・このページは未共有',
         labelTitle: '共有中の会議は続いていますが、このページは' +
           'まだ参加者に見えていません。「このページも共有する」' +
-          'でこのページも共有できます',
+          'でこのページも共有できます。認証途中のような一時的な' +
+          'ページは追加せず、遷移が終わってから押してください',
         addVisible: true,
         addLabel: 'このページも共有する',
         inviteVisible: false,
@@ -581,7 +590,8 @@
   }
 
   global.MPShapes = {
-    drawObject, drawLaser, LASER_FADE_MS, normalizeLaserPoints,
+    drawObject,
+    stickyHeaderH, drawLaser, LASER_FADE_MS, normalizeLaserPoints,
     symbolSize, lineEndpoints, lineDash, MIN_DRAG_PX, meetsMinDrag,
     labelRect, labelBearerIds,
     SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,

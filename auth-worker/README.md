@@ -81,7 +81,9 @@ secret 実値をリポジトリやチャットへ書かないこと。
 
 前提: 新クライアント（0.6.0以降）と新参加者ページ
 （<https://masanori-satake.github.io/Ghost-Band/>）が配布済みで、
-実機で参加できることを確認済みであること。
+実機で参加できることを確認済みであること。会議中でない時に
+行うこと。再発行から新しいsecretの登録が反映されるまでの
+数分間は、新規参加が署名不一致でできない。
 
 1. Pusherダッシュボードで対象アプリ（`meeting-pointer`）を開き、
    App Keys の secret を再発行（regenerate）する。
@@ -101,11 +103,10 @@ secret 実値をリポジトリやチャットへ書かないこと。
    wrangler secret put PUSHER_SECRET
    ```
 
-3. 再デプロイする。
-
-   ```bash
-   wrangler deploy
-   ```
+3. `wrangler secret put` 自体が新しい版として反映されるため、
+   再デプロイは不要。`wrangler deploy` を実行すると、手元の
+   `auth-worker/` にある未デプロイのコード変更も同時に出て
+   しまうので、ローテーションだけの場合は実行しない。
 
 4. 動作確認: 会議登録が返り、新クライアントで参加できることを
    確かめる。

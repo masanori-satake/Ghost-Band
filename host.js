@@ -1205,12 +1205,12 @@
     // when the host window was large. At or under the cap the frame
     // goes as captured: re-encoding it anyway only added a third
     // JPEG generation of blur.
-    const targetWidth = window.MPScreenshotTransport.transportWidth(
-      img.naturalWidth, msg.viewport);
-    if (targetWidth >= img.naturalWidth) return msg.dataUrl;
-    const scale = targetWidth / img.naturalWidth;
-    downscaleCanvas.width = targetWidth;
-    downscaleCanvas.height = Math.round(img.naturalHeight * scale);
+    const target = window.MPScreenshotTransport.transportSize(
+      img.naturalWidth, img.naturalHeight, msg.viewport);
+    if (target.width >= img.naturalWidth &&
+        target.height >= img.naturalHeight) return msg.dataUrl;
+    downscaleCanvas.width = target.width;
+    downscaleCanvas.height = target.height;
     downscaleCanvas.getContext('2d')
       .drawImage(img, 0, 0, downscaleCanvas.width, downscaleCanvas.height);
     return downscaleCanvas.toDataURL('image/jpeg', SCREENSHOT_JPEG_QUALITY);

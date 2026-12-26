@@ -91,7 +91,7 @@ CI（必須チェック Validate & Build）はルートの `npm test` を実行�
 - 誤コードは `join_failed`、作成上限は `rate_limited`＋retryAfter、
   エンドポイント不達は `endpoint_unreachable` に変換される
   （手渡し方式への誘導表示そのものは画面側のため実機確認に残る）
-- ログとDO storageにコード・トークン・IP平文・会議ID平文が残らない
+- ログにコード・トークン・IP平文・会議ID平文が残らない。DO storageにもコード・トークン・IP平文は残らない（会議IDは秘密ではないため平文で入る）
 - DO再起動（インスタンス作り直し）後も参加・署名が継続する
 
 ## 実機確認20-1〜20-8との対応

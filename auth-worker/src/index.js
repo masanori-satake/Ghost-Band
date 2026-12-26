@@ -141,8 +141,14 @@ class CoreDurableObject {
       return Response.json({ ok: false, reason: "unknown_method" }, { status: 404 });
     }
     const args = await request.json();
+    const before = JSON.stringify(core.state);
     const result = core[method](args);
-    await this.ctx.storage.put("state", core.state);
+    // 無変更の呼び出し（読み取り専用メソッド等）と、存在しない
+    // 会議への問い合わせ（stateがnull）では書き戻さない。
+    // 後者は認証なしで会議DOのstorageを増やせる経路でもある。
+    if (core.state !== null && JSON.stringify(core.state) !== before) {
+      await this.ctx.storage.put("state", core.state);
+    }
     // 会議終了・期限切れ後の掃除用アラームは将来の最適化。
     // 現状は参照時の期限判定と登録DOの prune で失効を担保する。
     return Response.json(result ?? { ok: true });

@@ -7,6 +7,27 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.21] - 2026-12-26
+
+### English
+
+- The host bar on a never-shared page inside a sharing tab no
+  longer reads as a contradiction. It now says
+  「会議は共有中・このページは未共有」 (the meeting continues,
+  this page is not shared), the add button says
+  「このページも共有する」, and the stop button's tooltip
+  states it stops the tab's shared page, not this page. The
+  wording table is unit-tested for every state combination.
+
+### 日本語
+
+- 共有中のタブで未共有ページへ移動したときのバー表示が、
+  矛盾して見えない形になった。「会議は共有中・このページは
+  未共有」と両方の状態を示し、追加ボタンは「このページも
+  共有する」、停止ボタンはホバーで「このページではなく、
+  このタブで共有中のページの共有を止めます」と分かる。
+  状態の組み合わせは単体テストで固定した。
+
 ## [0.6.20] - 2026-12-26
 
 ### English

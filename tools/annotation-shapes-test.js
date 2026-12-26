@@ -468,4 +468,50 @@ check('record labels grouped lines once, beside the text', () => {
     'sticky label in figure and table');
 });
 
+check('indicator labels name both sharing levels', () => {
+  // Tab sharing, current page never shared: the bar must say
+  // the meeting continues AND this page is not shared, or
+  // 「未共有」 beside 「共有を停止」 reads as a contradiction
+  // (real device 2026-12-26).
+  const suspended = MPShapes.indicatorLabels({
+    suspended: true, sharedTabCount: 1,
+    overlayVisible: true, commentsEnabled: true,
+  });
+  assert.strictEqual(suspended.label,
+    '会議は共有中・このページは未共有');
+  assert.strictEqual(suspended.addVisible, true);
+  assert.strictEqual(suspended.addLabel, 'このページも共有する');
+  assert.strictEqual(suspended.inviteVisible, false);
+  assert.strictEqual(suspended.stopLabel, '共有を停止');
+  assert.match(suspended.stopTitle, /このページではなく/);
+  const suspendedMany = MPShapes.indicatorLabels({
+    suspended: true, sharedTabCount: 3, stopArmed: true,
+  });
+  assert.strictEqual(suspendedMany.stopLabel,
+    '本当にこのタブの共有を停止？');
+  assert.match(suspendedMany.stopTitle, /他のタブの共有は続きます/);
+  // Shared page: no add button, invite visible, sharing label.
+  const shared = MPShapes.indicatorLabels({
+    suspended: false, sharedTabCount: 1,
+    overlayVisible: true, commentsEnabled: true,
+  });
+  assert.strictEqual(shared.label,
+    '● 共有中（注釈表示・コメント受付中）');
+  assert.strictEqual(shared.addVisible, false);
+  assert.strictEqual(shared.inviteVisible, true);
+  assert.strictEqual(shared.stopLabel, '共有を停止');
+  const sharedMany = MPShapes.indicatorLabels({
+    suspended: false, sharedTabCount: 2,
+    overlayVisible: false, commentsEnabled: false,
+  });
+  assert.strictEqual(sharedMany.label,
+    '● 共有中（注釈を隠しています・コメント受付停止）');
+  assert.strictEqual(sharedMany.stopLabel, 'このタブの共有を停止');
+  // content.js actually uses the table.
+  const content = fs.readFileSync(
+    path.join(__dirname, '..', 'content.js'), 'utf8');
+  assert.ok(content.includes('MPShapes.indicatorLabels'));
+  assert.ok(!content.includes("'このページは未共有'"));
+});
+
 console.log(passed + ' passed');

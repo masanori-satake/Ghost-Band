@@ -49,7 +49,7 @@ test("IP記録は件数上限を超えたら古い順に追い出される", () 
   const limits = { ...LIMITS, maxIpRecords: 3 };
   const core = new RegistryCore(null, limits);
   for (let i = 0; i < 6; i += 1) {
-    core.recordJoinFailure({ ipKey: "ip" + i, now: 1000 + i });
+    core.recordJoinFailure({ ipKey: "ip" + i, now: i * 11 * MIN });
   }
   assert.equal(Object.keys(core.state.ips).length, 3);
   assert.ok(core.state.ips.ip5);

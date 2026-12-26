@@ -58,8 +58,18 @@ export class RegistryCore {
       // 超えたら、ロック中でない古い記録から追い出す。
       const keys = Object.keys(this.state.ips);
       if (keys.length >= this.limits.maxIpRecords) {
+        // 期限内の制限履歴（作成24時間・成功1時間・失敗10分）を
+        // 持つ記録は追い出さない。候補が無ければ上限超過を許容し、
+        // 制限履歴を守る側に倒す。
         const evictable = keys
-          .filter((key) => this.state.ips[key].lockUntil <= now)
+          .filter((key) => {
+            const r = this.state.ips[key];
+            return r.lockUntil <= now &&
+              !r.creations.some((at) => at > now - 24 * 60 * 60 * 1000) &&
+              !r.joinSuccesses.some((at) => at > now - 60 * 60 * 1000) &&
+              !r.failures.some(
+                (at) => at > now - this.limits.joinFailureWindowMs);
+          })
           .sort((a, b) => this.state.ips[a].updatedAt -
             this.state.ips[b].updatedAt);
         for (const key of evictable.slice(

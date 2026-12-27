@@ -66,7 +66,8 @@ function stable(name, a, b, ids) {
     }
     const HOST_IDS = ['open-acceptance-button', 'copy-invite-link-button',
       'stop-all-sharing-button', 'end-session-button', 'save-archive-button', 'resume-session-button',
-      'discard-session-button', 'archive-section', 'presence-section'];
+      'discard-session-button', 'annotation-section',
+      'archive-save-box', 'presence-section'];
     const POP_IDS = ['start-button', 'host-button', 'participant-button',
       'annotations-button', 'toggle-button', 'stop-all-button', 'stop-button', 'clear-button'];
     const PART_IDS = ['toolbar', 'disconnect-button', 'export-pdf-button',
@@ -127,32 +128,43 @@ function stable(name, a, b, ids) {
       JSON.stringify(narrow));
     await host.setViewport({ width: 1280, height: 900 });
     await sleep(400);
-    const drawer = await host.evaluate(async () => {
+    const drawerOpen = await host.evaluate(async () => {
       const sleepIn = (ms) => new Promise((r) => setTimeout(r, ms));
       window.scrollTo(0, 120);
       const before = window.scrollY;
       document.getElementById('open-settings').click();
       await sleepIn(350);
-      const opened = document.getElementById('settings-panel')
-        .classList.contains('open');
-      // Shift+Tab from the first control wraps inside the drawer
-      // instead of reaching the background.
       document.getElementById('close-settings').focus();
-      document.dispatchEvent(new KeyboardEvent('keydown',
-        { key: 'Tab', shiftKey: true, bubbles: true }));
-      const trapped = document.getElementById('settings-panel')
-        .contains(document.activeElement);
+      return {
+        before,
+        opened: document.getElementById('settings-panel')
+          .classList.contains('open'),
+      };
+    });
+    // Real Shift+Tab from the first control must wrap to the
+    // drawer's last control, not reach the background.
+    await host.keyboard.down('Shift');
+    await host.keyboard.press('Tab');
+    await host.keyboard.up('Shift');
+    await sleep(150);
+    const drawer = await host.evaluate(async (before) => {
+      const sleepIn = (ms) => new Promise((r) => setTimeout(r, ms));
+      const panel = document.getElementById('settings-panel');
+      const focusable = Array.from(panel.querySelectorAll(
+        'button, input, select, textarea, a[href], [tabindex]'))
+        .filter((el) => !el.disabled && el.checkVisibility());
+      const trapped = document.activeElement ===
+        focusable[focusable.length - 1];
       document.getElementById('close-settings').click();
       await sleepIn(350);
       return {
-        opened,
-        closed: !document.getElementById('settings-panel')
-          .classList.contains('open'),
+        closed: !panel.classList.contains('open'),
         scrollKept: Math.abs(window.scrollY - before) <= 2,
         focusBack: document.activeElement.id === 'open-settings',
         trapped,
       };
-    });
+    }, drawerOpen.before);
+    drawer.opened = drawerOpen.opened;
     check('settings drawer overlays and restores scroll/focus',
       drawer.opened && drawer.closed && drawer.scrollKept &&
         drawer.focusBack && drawer.trapped, JSON.stringify(drawer));

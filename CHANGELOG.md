@@ -25,11 +25,17 @@ All notable changes to Ghost-Band are documented here.
   other tabs fold away (開始 button, 注釈は保持 badge on
   stopped tabs), and 全ての共有を停止 sits at the frame's
   top right, at the end of the 共有 heading row (moved from
-  the mockup's bottom right on the host's 2026-12-27 note). The right column holds participants (info
-  mark for leave/disconnect, capped history) and save/resume
-  split into a save box and a resume box (discard renamed to
-  残っている注釈を破棄する), with the annotation list (count
-  in the heading) below. One 詳細・予備 fold at the bottom
+  the mockup's bottom right on the host's 2026-12-27 note).
+  The right column is participants (info mark for
+  leave/disconnect, capped history), then the annotation list
+  (count in the heading, show-resolved checkbox at the
+  heading row's right), then a save box and a resume box with
+  no outer save/resume frame (discard renamed to
+  残っている注釈を破棄する). The save/resume explanation is
+  split per box behind each box's info mark, including the
+  "cannot save while sharing" state note, which is no longer
+  always visible (the disabled buttons' tooltips still give
+  the reason). One 詳細・予備 fold at the bottom
   holds session info, the small stop-new-joins button, and
   the hand-off fallback. Settings overlay from the right as a
   drawer and restore scroll/focus on close. Step numbers are
@@ -58,11 +64,16 @@ All notable changes to Ghost-Band are documented here.
   折りたたみの中（「開始」ボタン、止めたタブは「注釈は保持」
   バッジ）、「全ての共有を停止」は共有枠右上（「共有」
   ラベルと添え文の行の右端。試作では右下でしたが、本人の
-  追加指示で移しました）です。右列は
-  参加者（iマークで退席／切断の説明、履歴は高さ上限）と
-  保存・再開（「保存」ボックスと「再開」ボックスに分割、
-  破棄は「残っている注釈を破棄する」に改名）で、注釈一覧
-  （件数を見出しに）がその下です。最下部に「詳細・予備」
+  追加指示で移しました）です。右列は参加者（iマークで
+  退席／切断の説明、履歴は高さ上限）→注釈一覧（件数を
+  見出しに、解決済みを表示は見出し行の右側）→「保存」
+  ボックス→「再開」ボックスの順で、「保存・再開」の外枠は
+  ありません（破棄は「残っている注釈を破棄する」に改名）。
+  保存・再開の説明は保存関係と再開関係に分け、それぞれの
+  ボックス見出し横のiマークに置きました。「共有中は保存
+  できません…」の状態文も保存ボックスのiマーク内に入れ、
+  常時表示はやめました（無効ボタンのツールチップでは理由が
+  分かります）。最下部に「詳細・予備」
   折りたたみ1つ（セッション情報＋小さな「新しい参加を
   締め切る」＋手渡し）を置きました。設定は右から重なる
   ドロワーで、閉じてもスクロール位置とフォーカスが戻ります。

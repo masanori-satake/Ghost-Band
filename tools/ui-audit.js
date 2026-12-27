@@ -154,7 +154,7 @@ function byId(m, id) { return m.buttons.find(b => b.id === id); }
       openToCopyInvitePx: dist(byId(h, 'open-acceptance-button'),
         byId(h, 'copy-invite-link-button')),
       stopAllY: byId(h, 'stop-all-sharing-button')?.y ?? null,
-      saveY: h.keyY['archive-section'] ?? null,
+      saveY: h.keyY['archive-save-box'] ?? null,
       stopAllToSavePx: dist(byId(h, 'stop-all-sharing-button'),
         byId(h, 'save-archive-button')),
     };

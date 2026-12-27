@@ -86,7 +86,7 @@
     let text; let detail;
     if (stage === 'resume') {
       text = '次にすること: 再開・保存・破棄のどれか';
-      detail = '「保存・再開」で「再開する」「保存する」' +
+      detail = '「再開」「保存」ボックスで「再開する」「保存する」' +
         '「残っている注釈を破棄する」のどれかを選んでください' +
         '（選ばずに新しい共有を始めても、前回の注釈は' +
         '引き継がれません）';
@@ -329,6 +329,14 @@
   let openingAcceptance = null;
   let reissuingCode = false;
 
+  // Status line under the share frame. (Calls existed without a
+  // definition, so these messages never showed; define it here.)
+  function setSharedTabsStatus(text, isError) {
+    if (!sharedTabsStatus) return;
+    sharedTabsStatus.textContent = text || '';
+    sharedTabsStatus.classList.toggle('error', !!isError);
+  }
+
   function setHostStatus(text, detail) {
     const clean = String(text).replace(/^●\s*/, '');
     const active = /共有中|セッション中/.test(clean);
@@ -525,11 +533,23 @@
       titleText.title = titleText.disabled
         ? '閉じたタブのため、表示できません（注釈は保持）'
         : 'このタブを表示します（共有は再開しません）';
-      titleText.addEventListener('click', () => {
-        chrome.runtime.sendMessage({
-          type: 'focus-shared-tab',
-          tabId: focusTabId, windowId: focusWindowId,
-        }).catch(() => {});
+      titleText.addEventListener('click', async () => {
+        setSharedTabsStatus('', false);
+        try {
+          const res = await chrome.runtime.sendMessage({
+            type: 'focus-shared-tab',
+            tabId: focusTabId, windowId: focusWindowId,
+          });
+          if (!res || !res.ok) {
+            setSharedTabsStatus(
+              'タブを表示できませんでした: ' +
+                ((res && res.error) || '不明'), true);
+          }
+        } catch (e) {
+          setSharedTabsStatus(
+            'タブを表示できませんでした: ' +
+              (e && e.message || e), true);
+        }
       });
     }
     text.appendChild(titleText);
@@ -582,7 +602,7 @@
             !window.confirm(
           '前回のセッションの注釈が未保存です。新しい共有を始めると' +
           '前回の注釈は引き継がれず、まっさらな状態で始まります。' +
-          '再開・保存・破棄は「保存・再開」で選べます。続けますか？')) {
+          '再開・保存・破棄は右列の「保存」「再開」ボックスで選べます。続けますか？')) {
           return;
         }
         button.disabled = true;
@@ -1235,7 +1255,7 @@
             s.archive.objectCount) {
           setHostStatus('前回が途中で終了（注釈 ' +
             s.archive.objectCount + ' 件）',
-            '「保存・再開」で再開・保存・破棄を選べます。選ばずに新しい共有を' +
+            '右列の「保存」「再開」ボックスで再開・保存・破棄を選べます。選ばずに新しい共有を' +
             '始めても、前回の注釈は引き継がれません');
         } else if (s.pages && s.pages.length) {
           setHostStatus('セッションは終了（注釈 ' + s.objectCount + ' 件）',

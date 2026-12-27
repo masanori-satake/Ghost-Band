@@ -387,15 +387,14 @@ button.info-button[aria-expanded="true"] {
 }
 
 /* Save / resume boxes */
-.archive-box { border-radius: 16px; padding: 10px 12px; margin: 4px 0; }
-.archive-box + .archive-box { margin-top: 8px; }
+.archive-box { border-radius: 16px; padding: 10px 12px; margin: 0; }
 #archive-save-box { background: var(--md-primary-container); }
 .archive-resume-box { background: #e9eef6; border: 1px solid #c3cfe0; }
 .archive-box-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .archive-box-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
 .archive-state { font-size: 13px; font-weight: 600; }
-.archive-state-note { min-height: 1.5em; margin: 2px 0 0; font-size: 12px; }
-.archive-state-note:empty { display: block; }
+.archive-state-note { margin: 2px 0 0; font-size: 13px; font-weight: 600; }
+.archive-state-note:empty { display: none; }
 .archive-box .row { margin-top: 6px; }
 .archive-box button { min-height: 40px; padding: 6px 11px; font-size: 13px; }
 .archive-cleanup-row { border-top: 1px dashed #b9c4d6; padding-top: 6px; }
@@ -414,7 +413,11 @@ button.info-button[aria-expanded="true"] {
 input[type="checkbox"], input[type="radio"] {
   width: 20px; height: 20px; accent-color: var(--md-primary); flex: none;
 }
-#archive-section h3 { margin: 6px 0 3px; font-size: 14px; }
+.annotation-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.annotation-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.annotation-head .check-label { margin-left: auto; }
 #annotation-list {
   list-style: none; margin: 4px 0; padding: 0 6px 0 0;
   display: grid; gap: 4px; align-content: start;

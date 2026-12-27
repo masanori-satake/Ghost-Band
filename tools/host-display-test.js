@@ -135,6 +135,29 @@ check('session screen layout v12 structure', () => {
     html.indexOf('class="frame-head share-head"'),
     html.indexOf('id="shareable-tabs-empty"'));
   assert.ok(shareHead.includes('id="stop-all-sharing-button"'));
+  // Right column: participants -> annotations -> save -> resume,
+  // with no 保存・再開 outer box; the resolved checkbox sits in
+  // the annotation heading row.
+  assert.ok(!html.includes('id="archive-section"'));
+  assert.ok(html.indexOf('id="presence-section"') <
+    html.indexOf('id="annotation-section"'));
+  assert.ok(html.indexOf('id="annotation-section"') <
+    html.indexOf('id="archive-save-box"'));
+  assert.ok(html.indexOf('id="archive-save-box"') <
+    html.indexOf('id="archive-resume-box"'));
+  const annotationHead = html.slice(
+    html.indexOf('class="annotation-head"'),
+    html.indexOf('id="annotation-list"'));
+  assert.ok(annotationHead.includes('id="annotation-list-title"'));
+  assert.ok(annotationHead.includes('id="show-resolved-checkbox"'));
+  // Save/resume explanations are split per box, and the dynamic
+  // save-state note lives inside the save info panel.
+  assert.ok(html.includes('data-info-toggle="archive-save-info"'));
+  assert.ok(html.includes('data-info-toggle="archive-resume-info"'));
+  const saveInfo = html.slice(
+    html.indexOf('id="archive-save-info"'),
+    html.indexOf('id="save-archive-button"'));
+  assert.ok(saveInfo.includes('id="archive-save-note"'));
   assert.ok(html.includes('id="annotation-list-title"'));
   // One unified window list: no separate shared/shareable lists.
   assert.ok(!html.includes('id="shared-tab-list"'));

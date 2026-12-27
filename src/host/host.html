@@ -136,9 +136,9 @@
 
         <!-- 注釈一覧は参加者のすぐ下。保存・再開の外枠は無く、
              保存／再開／注釈一覧の3ボックスに分ける（本人の指示） -->
-        <section id="annotation-section" class="inner-card" aria-labelledby="annotation-list-heading">
+        <section id="annotation-section" class="inner-card annotation-box" aria-labelledby="annotation-list-heading">
           <div class="annotation-head">
-            <h3 id="annotation-list-heading" title="解決済みはホストも付けられます"><span class="icon-slot" data-icon="checklist" aria-hidden="true"></span><span id="annotation-list-title">注釈一覧（0件）</span></h3>
+            <h2 id="annotation-list-heading" title="解決済みはホストも付けられます"><span class="icon-slot" data-icon="checklist" aria-hidden="true"></span><span id="annotation-list-title">注釈一覧（0件）</span></h2>
             <label class="check-label">
               <input type="checkbox" id="show-resolved-checkbox" checked>
               解決済みを表示
@@ -146,11 +146,12 @@
           </div>
           <ul id="annotation-list"></ul>
           <p class="note slot-note" id="annotation-list-empty">注釈はまだありません</p>
+          <p id="archive-status" class="status-line" role="status" aria-live="polite"></p>
         </section>
 
-        <div class="archive-box" id="archive-save-box">
+        <section class="archive-box" id="archive-save-box" aria-labelledby="h-save">
           <div class="archive-box-head">
-            <h3><span class="icon-slot" data-icon="save" aria-hidden="true"></span>保存</h3>
+            <h2 id="h-save"><span class="icon-slot" data-icon="save" aria-hidden="true"></span>保存</h2>
             <button type="button" class="info-button" data-info-toggle="archive-save-info"
               data-icon="info" aria-expanded="false" aria-controls="archive-save-info"
               title="保存の説明" aria-label="保存の説明"></button>
@@ -158,9 +159,7 @@
             <div class="info-panel" id="archive-save-info" hidden>
               <p class="note archive-state-note" id="archive-save-note"></p>
               <ul class="note">
-                <li>自動保存はしません。共有停止後に注釈が残ると保存できます。</li>
-                <li>保存すると、画面・注釈・参加者の一覧を含む保存ファイルがダウンロードされ、次回読み込んで再開できます。</li>
-                <li>記録HTML・PDF・Markdownは、会議の記録として書き出すものです。</li>
+                <li>共有停止後に注釈が残ると、保存を選べます。自動保存はしません。</li>
               </ul>
             </div>
           </div>
@@ -174,20 +173,19 @@
             <button id="export-markdown-button" class="tonal" data-icon="markdown"
               title="注釈を文章としてMarkdownで書き出します（セッションメモとして貼る用）">Markdown保存</button>
           </div>
-        </div>
+        </section>
 
-        <div class="archive-box archive-resume-box" id="archive-resume-box">
+        <section class="archive-box archive-resume-box" id="archive-resume-box" aria-labelledby="h-resume">
           <div class="archive-box-head">
-            <h3><span class="icon-slot" data-icon="restartAlt" aria-hidden="true"></span>再開</h3>
+            <h2 id="h-resume"><span class="icon-slot" data-icon="restartAlt" aria-hidden="true"></span>再開</h2>
             <button type="button" class="info-button" data-info-toggle="archive-resume-info"
               data-icon="info" aria-expanded="false" aria-controls="archive-resume-info"
-              title="再開・破棄の説明" aria-label="再開・破棄の説明"></button>
+              title="再開の説明" aria-label="再開の説明"></button>
             <div class="info-panel" id="archive-resume-info" hidden>
               <ul class="note">
-                <li>再開時は、対象ページを開いてから「再開する」または保存ファイルの読み込みをしてください。</li>
+                <li>再開時は、対象ページを開いてから読み込んでください。</li>
                 <li>注釈は保存時の位置に戻り、「前回以前」の印が付きます。</li>
-                <li>再開・保存・破棄を選ばずに新しい共有を始めると、前回の注釈は引き継がれません。</li>
-                <li>「残っている注釈を破棄する」は、保存せずに消してまっさらな状態で始めるためのものです。</li>
+                <li>選ばずに新しい共有を始めると、前回の注釈は引き継がれません。</li>
               </ul>
             </div>
           </div>
@@ -209,8 +207,7 @@
             <button id="clear-carried-button" class="danger-outlined" data-icon="deleteSweep"
               title="前回以前から引き継いだ注釈をまとめて消します" disabled>前回以前の注釈を消す</button>
           </div>
-          <p id="archive-status" class="status-line" role="status" aria-live="polite"></p>
-        </div>
+        </section>
       </div>
     </div>
 

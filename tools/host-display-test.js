@@ -111,7 +111,7 @@ check('window rows can ellipsize inside the frame', () => {
   assert.ok(/\.tab-text[^{]*\{[^}]*min-width: 0/.test(css));
 });
 
-check('session screen layout v12 structure', () => {
+check('session screen layout v13 structure', () => {
   const html = fs.readFileSync(path.join(root, 'src/host/host.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'src/host/host.css'), 'utf8');
   // Start/end are a same-size pair at the frame top corners.

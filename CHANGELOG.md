@@ -11,7 +11,7 @@ All notable changes to Ghost-Band are documented here.
 
 ### English
 
-- Rebuilt the session screen in the layout-mockup v12 shape
+- Rebuilt the session screen in the layout-mockup v13 shape
   (host-approved 2026-12-27). The whole screen is the session
   frame: start at the top left and a same-size end button at
   the top right (red outline, divider, warning note; the
@@ -51,7 +51,7 @@ All notable changes to Ghost-Band are documented here.
 
 ### 日本語
 
-- セッション画面をレイアウト試作第12版の形に組み替えました
+- セッション画面をレイアウト試作第13版の形に組み替えました
   （2026-12-27に本人が承認）。画面全体がセッションの枠で、
   左上に「セッションを開始する」、右上に同じ大きさの
   「セッションを終了する」（赤枠・縦区切り線・注意書き付き。

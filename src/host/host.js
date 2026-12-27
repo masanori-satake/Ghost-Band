@@ -507,7 +507,7 @@
     renderAcceptance();
   }
 
-  // One window list (layout v12): shared tabs are always visible
+  // One window list (layout v13): shared tabs are always visible
   // outside the fold; every other tab sits in that window's fold.
   // The list re-renders on every state broadcast, so the open
   // state must live outside the DOM or folds would snap shut.
@@ -2232,7 +2232,7 @@
       // the configured duration, capped by the server expiry;
       // see effectiveInviteExpiry). Tabular digits in a fixed
       // width chip; under 30s only the colour softens to pale
-      // yellow, no blinking and no red (layout v12).
+      // yellow, no blinking and no red (layout v13).
       const remaining =
         window.MPInviteCode.formatInviteRemaining(remainMs);
       joinCodeCountdown.textContent = remaining.text;

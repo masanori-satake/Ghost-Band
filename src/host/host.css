@@ -1,4 +1,4 @@
-/* Ghost-Band session screen, layout v12 (host decision
+/* Ghost-Band session screen, layout v13 (host decision
    2026-12-27): the whole screen is the session frame, sharing is
    a frame inside it, participants / save-resume sit in the right
    column, rarely-used items fold into 詳細・予備 at the bottom,
@@ -323,7 +323,9 @@ details[open] > summary .fold-chevron { transform: rotate(90deg); }
 }
 .share-statuses p:empty { display: block; }
 #shared-tabs-status.error { color: var(--md-error); }
-#stop-all-sharing-button { flex: none; margin-left: auto; }
+#stop-all-sharing-button {
+  flex: none; margin-left: auto; min-height: 38px; padding: 6px 14px;
+}
 
 /* ===== right column cards ===== */
 .right-col { display: grid; gap: 10px; min-width: 0; align-content: start; }
@@ -388,10 +390,16 @@ button.info-button[aria-expanded="true"] {
 
 /* Save / resume boxes */
 .archive-box { border-radius: 16px; padding: 10px 12px; margin: 0; }
-#archive-save-box { background: var(--md-primary-container); }
+#archive-save-box {
+  background: var(--md-primary-container);
+  border: 1px solid #c9c4f0;
+}
+.archive-box .info-panel {
+  background: rgba(255, 255, 255, .65); margin: 6px 0 0;
+}
 .archive-resume-box { background: #e9eef6; border: 1px solid #c3cfe0; }
 .archive-box-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.archive-box-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.archive-box-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
 .archive-state { font-size: 13px; font-weight: 600; }
 .archive-state-note { margin: 2px 0 0; font-size: 13px; font-weight: 600; }
 .archive-state-note:empty { display: none; }
@@ -416,7 +424,7 @@ input[type="checkbox"], input[type="radio"] {
 .annotation-head {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
-.annotation-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.annotation-head h2 { margin: 2px 0 4px; font-size: 15px; font-weight: 700; }
 .annotation-head .check-label { margin-left: auto; }
 #annotation-list {
   list-style: none; margin: 4px 0; padding: 0 6px 0 0;

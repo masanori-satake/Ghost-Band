@@ -731,6 +731,16 @@ async function waitFor(label, fn, timeoutMs) {
         st.sessionStatus === 'ended' && st;
     });
     check('ending the session reaches the participant', !!ended);
+    // A delayed screenshot of an unlisted (hidden) page must
+    // not be stored participant-side (Greptile 2026-12-27).
+    await part.evaluate((pid) => {
+      window.MPParticipant._handleMessage({
+        type: 'screenshot', pageId: pid,
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      });
+    }, pageBId);
+    check('delayed screenshot of hidden page is dropped',
+      !(await pState()).screenshotPageIds.includes(pageBId));
     check('ended participant does not get the hidden tab back',
       ended.pages.length === 0 && ended.objects.length === 0 &&
         ended.screenshotPageIds.length === 0);

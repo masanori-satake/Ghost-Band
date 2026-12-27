@@ -2095,6 +2095,11 @@
         showNameGate(msg.settings.nameEntryMode);
       }
     } else if (msg.type === 'screenshot') {
+      // A frame delayed on the host side can arrive after its
+      // page was hidden from participants (removed from the
+      // list): never store or show an unlisted page's image
+      // (Greptile review 2026-12-27).
+      if (msg.pageId && !pages.has(msg.pageId)) return;
       receivedFrames++;
       lastFrameAt = Date.now();
       // A frame delayed on the host side (shrinking for the data

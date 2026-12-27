@@ -118,7 +118,8 @@
       // is hidden; a visible sibling page means the tab is
       // still on the participant side.
       const anyVisiblePage = (state.pages || []).some(
-        (p) => p.tabId === page.tabId &&
+        (p) => (page.tabId >= 0 ? p.tabId === page.tabId
+            : p.pageId === page.pageId) &&
           !p.hiddenFromParticipants);
       const marks = window.MPShapes.sharedTabMarks(page, isActive)
         .filter((mark) =>
@@ -143,7 +144,8 @@
       // page of this tab is still visible to participants, even
       // if the representative page shown here is already hidden.
       const visiblePage = (state.pages || []).find(
-        (p) => p.tabId === page.tabId &&
+        (p) => (page.tabId >= 0 ? p.tabId === page.tabId
+            : p.pageId === page.pageId) &&
           !p.hiddenFromParticipants);
       if (visiblePage) {
         const hideButton = document.createElement('button');

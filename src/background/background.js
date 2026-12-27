@@ -2587,7 +2587,12 @@ function stopSharingTab(tabId, options) {
 // the tab and its annotations back (host decision 2026-12-27).
 function hideTabFromParticipants(pageId, tabId) {
   const target = pageId ? pages.get(pageId) : null;
-  const effectiveTabId = target ? target.tabId : tabId;
+  const rawTabId = target ? target.tabId : tabId;
+  // Restored pages carry tabId -1 (no real tab): they must be
+  // hidden one page at a time, never grouped by that -1
+  // (Greptile review 2026-12-27).
+  const effectiveTabId =
+    typeof rawTabId === 'number' && rawTabId >= 0 ? rawTabId : null;
   const targets = Array.from(pages.values()).filter((page) =>
     target && effectiveTabId == null
       ? page.pageId === target.pageId

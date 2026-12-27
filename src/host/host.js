@@ -236,7 +236,10 @@
   });
   if (window.MPIcons) window.MPIcons.decorate(document);
 
-  const peers = new Map(); // peerId -> peer
+  const peers = new Map();
+  // Pages hidden from participants (from state broadcasts):
+  // their screenshots must never go out, even in flight.
+  let hiddenPageIds = new Set(); // peerId -> peer
   let peerSeq = 0;
   let port = null;
 
@@ -743,8 +746,9 @@
       for (const page of win.inactivePages) {
         if (!mergedInactive.has(page.pageId)) {
           otherRows.push(otherTabRow(null, page, null,
-            (state.pages || []).filter(
-              (p) => p.tabId === page.tabId)));
+            (state.pages || []).filter((p) =>
+              page.tabId >= 0 ? p.tabId === page.tabId
+                : p.pageId === page.pageId)));
         }
       }
       if (otherRows.length) {
@@ -1223,6 +1227,17 @@
         }
       } else if (msg.type === 'state') {
         const s = msg.state;
+        hiddenPageIds = new Set((s.pages || [])
+          .filter((p) => p.hiddenFromParticipants)
+          .map((p) => p.pageId));
+        // Drop frames of newly hidden pages still waiting to go
+        // out (Greptile review 2026-12-27).
+        for (const peer of peers.values()) {
+          if (peer.pendingScreenshot &&
+              hiddenPageIds.has(peer.pendingScreenshot.pageId)) {
+            peer.pendingScreenshot = null;
+          }
+        }
         nameEntryMode = s.settings && s.settings.nameEntryMode || null;
         window.MPShapes.syncNameEntryInputs(
           nameEntryModeInputs, nameEntryMode);
@@ -1600,6 +1615,15 @@
     }
     if (!peer.dc || peer.dc.readyState !== 'open') return;
     if (msg.type === 'screenshot') {
+      // A page hidden from participants must not send its
+      // image, even if the frame was captured before the hide
+      // and only reached here afterwards.
+      if (hiddenPageIds.has(msg.pageId)) {
+        if (peer.pendingScreenshot === msg) {
+          peer.pendingScreenshot = null;
+        }
+        return;
+      }
       if (peer.shrinking || peer.dc.bufferedAmount > BACKPRESSURE_LIMIT) {
         // Keep only the newest frame for when the channel drains:
         // dropping it outright left a participant on an older image
@@ -1611,6 +1635,13 @@
       peer.shrinking = true;
       try {
         const dataUrl = await shrinkFrame(msg);
+        // The hide may have landed while shrinking.
+        if (hiddenPageIds.has(msg.pageId)) {
+          if (peer.pendingScreenshot === msg) {
+            peer.pendingScreenshot = null;
+          }
+          return;
+        }
         if (peer.dc.readyState === 'open' &&
             peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
           peer.send({ ...msg, dataUrl });

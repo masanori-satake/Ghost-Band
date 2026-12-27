@@ -540,6 +540,72 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
 }
 #page-list .page-tab.same-tab-page { flex-basis: auto; max-width: min(420px, 86vw); }
 #page-list .tab-title { flex: 0 1 auto; min-width: 0; max-width: 150px; }
+/* Copy-URL icon button inside each tab, beside the title
+   (2026-12-27): the wrap is the tab surface so title and
+   copy symbol read as one tab, not two. */
+#page-list .page-tab-wrap {
+  display: flex; align-items: center; flex: 0 0 auto;
+  min-width: 0; height: 44px; min-height: 44px;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  border-radius: 14px 14px 0 0;
+}
+#page-list .page-tab-wrap:hover { background: #36343b; }
+#page-list .page-tab-wrap.viewing {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+#page-list .page-tab-wrap.viewing:hover { background: #4a4668; }
+#page-list .page-tab-wrap.same-tab-page {
+  box-shadow: inset 3px 0 0 rgba(255,181,157,0.55);
+}
+#page-list .page-tab-wrap .page-tab,
+#page-list .page-tab-wrap .page-tab:hover,
+#page-list .page-tab-wrap .page-tab.viewing,
+#page-list .page-tab-wrap .page-tab.viewing:hover {
+  background: transparent; color: inherit; box-shadow: none;
+  border: none; border-radius: 14px 0 0 0;
+  height: 44px; min-height: 44px; padding-right: 8px;
+}
+/* No tab-like frame or rounding on the copy button itself:
+   the outer contour is the wrap's alone, continuous across
+   title and copy symbol, with only a thin vertical divider
+   between them (real-device feedback 2026-12-27). */
+#page-list .tab-copy-url {
+  /* Small symbol-only button inset at the tab's right end,
+     not reaching the top/bottom edges; the divider is a thin
+     vertical line that also stops short of both edges
+     (approved mockup v3, 2026-12-27). */
+  position: relative;
+  flex: none; width: 36px; min-width: 36px; height: 32px;
+  min-height: 32px; padding: 0; margin: 0 6px 0 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: inherit;
+  border: none; border-radius: 8px;
+}
+/* Hit area 44x44 while the visible symbol stays small and
+   inset (approved mockup v3): the pseudo-element extends
+   the clickable box without changing the tab's contour. */
+#page-list .tab-copy-url::after {
+  content: ''; position: absolute; top: -6px; bottom: -6px;
+  left: -4px; right: -4px;
+}
+#page-list .tab-copy-url::before {
+  content: ''; position: absolute; left: -2px; top: 6px; bottom: 6px;
+  width: 1px; background: rgba(255,255,255,0.18);
+}
+#page-list .page-tab-wrap.viewing .tab-copy-url::before {
+  background: rgba(38,50,56,0.18);
+}
+#page-list .tab-copy-url:not(:disabled):hover {
+  background: rgba(255,255,255,0.14);
+}
+#page-list .page-tab-wrap.viewing .tab-copy-url:not(:disabled):hover {
+  background: rgba(38,50,56,0.14);
+}
+#page-list .tab-copy-url .material-symbol {
+  width: 18px; height: 18px; flex: none;
+}
 #page-list .tab-badge, #page-list .tab-host-label { flex: none; }
 #follow-button { margin-bottom: 4px; min-width: 168px; }
 #follow-status { min-width: 0; flex: 0 1 220px; margin-bottom: 12px; }

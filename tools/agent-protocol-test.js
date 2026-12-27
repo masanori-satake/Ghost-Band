@@ -97,6 +97,14 @@ async function main() {
       'annotationsEnabled', 'isCurrent', 'pageId', 'shared',
       'title', 'url',
     ]);
+    // A page hidden from participants is hidden from agents
+    // too: no title/URL to aim at.
+    const visible = Protocol.summarizePages([
+      { pageId: 'pg-a', title: 'A', url: 'https://example.com/a' },
+      { pageId: 'pg-b', title: 'B', url: 'https://example.com/b',
+        hiddenFromParticipants: true },
+    ]);
+    assert.deepEqual(visible.map((p) => p.pageId), ['pg-a']);
   });
 
   await check('encrypted agent round-trip over mock transport', async () => {

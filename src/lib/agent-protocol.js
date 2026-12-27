@@ -574,14 +574,18 @@
   // screenshots, no tab/window internals beyond the pageId the
   // request text already carries.
   function summarizePages(pages) {
-    return (pages || []).map((page) => ({
-      pageId: page.pageId,
-      title: page.title || '',
-      url: page.url || '',
-      shared: !!page.shared,
-      annotationsEnabled: !!page.annotationsEnabled,
-      isCurrent: !!page.isCurrent,
-    }));
+    // A page hidden from participants is hidden from agents
+    // too: no title or URL in the list an agent aims with.
+    return (pages || [])
+      .filter((page) => !page.hiddenFromParticipants)
+      .map((page) => ({
+        pageId: page.pageId,
+        title: page.title || '',
+        url: page.url || '',
+        shared: !!page.shared,
+        annotationsEnabled: !!page.annotationsEnabled,
+        isCurrent: !!page.isCurrent,
+      }));
   }
 
   // Pick the page an agent request targets. The pageId from the

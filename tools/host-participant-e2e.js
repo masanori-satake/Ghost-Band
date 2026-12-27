@@ -7,8 +7,11 @@
 //   participant badge/banner must agree with the real state) ->
 //   add the landed page -> annotate it -> agent-kind join ->
 //   stop the last tab (session waits, participant stays) ->
-//   reshare (same participant, annotations kept) -> stop all ->
-//   end the session (disconnect).
+//   reshare (same participant, annotations kept) ->
+//   stopped-tab visibility (hide setting, keep setting,
+//   参加者側からも消す on stopped and shared tabs, annotations
+//   return on reshare) -> stop all -> end the session
+//   (disconnect, visible pages kept for export).
 // Visual checks are DOM geometry/computed style and canvas
 // pixels; what a human eye would call "looks doubled" beyond
 // that (shadow softness, colour taste) is not judged here.
@@ -433,19 +436,66 @@ async function waitFor(label, fn, timeoutMs) {
     check('agent-kind participant is admitted (setting on)',
       !!agentRes.assignment, JSON.stringify(agentRes));
 
-    // Place a symbol on page B so the stop/reshare check below
-    // compares a non-empty annotation set (0 -> 0 would pass
-    // vacuously).
+    // One annotation on page B, so the stop/hide/reshare checks
+    // below prove annotations really leave and return (not a
+    // vacuous zero).
     await part.bringToFront();
     await part.evaluate(() =>
-      document.querySelector('[data-tool="symbol"]').click());
+      document.querySelector('[data-tool="sticky"]').click());
     const boxB = await overlayBox();
     await part.mouse.click(boxB.x + boxB.w * 0.4, boxB.y + boxB.h * 0.4);
-    const symbolOnB = await waitFor('symbol placed on page B', async () => {
+    await waitFor('sticky editor on B', () => part.evaluate(() =>
+      !document.getElementById('sticky-editor').hidden));
+    await part.keyboard.type('停止しても戻る注釈');
+    await part.keyboard.down('Control');
+    await part.keyboard.press('Enter');
+    await part.keyboard.up('Control');
+    const stickyB = await waitFor('sticky on B committed', async () => {
       const st = await pState();
-      return st.objects.some(o => o.type === 'symbol') && st;
+      const obj = st.objects.find(o => o.type === 'sticky');
+      return obj && obj.text.includes('戻る注釈') && obj;
     });
-    check('symbol placed on page B before stop', !!symbolOnB);
+    check('annotation placed on page B before stop checks',
+      !!stickyB);
+    // Copy-URL icon button beside each participant tab title
+    // (2026-12-27): copies that page's URL, does not switch
+    // the viewed page, and gives visible feedback.
+    const copyButtons = await part.evaluate(() =>
+      Array.from(document.querySelectorAll('.tab-copy-url'))
+        .map(b => ({
+          pageId: b.dataset.copyPageId, title: b.title,
+          disabled: b.disabled,
+          label: b.getAttribute('aria-label'),
+          h: b.getBoundingClientRect().height,
+          inset: (() => {
+            const r = b.getBoundingClientRect();
+            const w = b.closest('.page-tab-wrap')
+              .getBoundingClientRect();
+            return r.top > w.top && r.bottom < w.bottom &&
+              r.right < w.right;
+          })(),
+        })));
+    check('copy-URL button on every participant tab',
+      copyButtons.length >= 2 &&
+        copyButtons.every(b => !b.disabled &&
+          b.title.includes('URLをコピー') && b.inset),
+      JSON.stringify(copyButtons));
+    const viewingBeforeCopy = (await pState()).viewingPageId;
+    await part.evaluate(() => {
+      const btns = document.querySelectorAll('.tab-copy-url');
+      btns[btns.length - 1].click();
+    });
+    const copyFeedback = await waitFor('copy feedback', () =>
+      part.evaluate(() => {
+        const toast = document.getElementById('copy-toast');
+        return toast && !toast.hidden &&
+          toast.textContent.includes('URLをコピーしました') &&
+          toast.textContent;
+      }));
+    check('copy-URL click gives feedback', !!copyFeedback,
+      String(copyFeedback));
+    check('copy-URL click does not switch the viewed page',
+      (await pState()).viewingPageId === viewingBeforeCopy);
 
     // --- stop the tab, then end everything ----------------------
     const stBefore = await bgState();
@@ -474,6 +524,7 @@ async function waitFor(label, fn, timeoutMs) {
       bgWaiting.phase === 'waiting');
     const objectIdsBefore = (await pState()).objects
       .map(o => o.id).sort();
+    const objectsBefore = objectIdsBefore.length;
     // Sharing again resumes for the same participant, no new code,
     // annotations preserved.
     const reshare = await bg({ type: 'start-sharing', tabId });
@@ -491,6 +542,163 @@ async function waitFor(label, fn, timeoutMs) {
         JSON.stringify(objectIdsAfter) ===
           JSON.stringify(objectIdsBefore),
       JSON.stringify({ objectIdsBefore, objectIdsAfter }));
+    // --- stopped-tab visibility (2026-12-27) --------------------
+    // Setting 'hide': stopping removes the tab from the
+    // participant list/screen (annotations and still image
+    // dropped participant-side), the host keeps everything, and
+    // resharing brings the tab and its annotations back.
+    const setHide = await bg({
+      type: 'set-stopped-tab-visibility', value: 'hide',
+    });
+    check('stopped-tab setting saved as hide',
+      !!(setHide && setHide.ok &&
+        setHide.state.settings.stoppedTabVisibility === 'hide'));
+    const hideRadio = await host.evaluate(() => {
+      const input = document.querySelector(
+        'input[name="stopped-tab-visibility"][value="hide"]');
+      return input && input.checked;
+    });
+    check('host settings drawer shows hide selected', !!hideRadio);
+    await bg({ type: 'stop-sharing-tab', tabId });
+    const hiddenFromPart = await waitFor('participant tab hidden',
+      async () => {
+        const st = await pState();
+        return st.sessionWaiting && st.pages.length === 0 &&
+          st.objects.length === 0 &&
+          st.screenshotPageIds.length === 0 && st;
+      });
+    check('hide setting: stop removes tab, image, annotations ' +
+      'from participant', !!hiddenFromPart);
+    const bgHidden = await bgState();
+    check('hide setting: host keeps pages and annotations',
+      bgHidden.pages.length > 0 &&
+        bgHidden.pages.every(p => p.hiddenFromParticipants) &&
+        bgHidden.objectCount === objectsBefore,
+      JSON.stringify(bgHidden.pages.map(
+        p => [p.url, p.hiddenFromParticipants])));
+    // A participant (re)joining while the tab is hidden must
+    // not receive its pages/annotations in the join sync.
+    const rejoinSync = await host.evaluate(async () => {
+      return await new Promise((resolve) => {
+        const port = chrome.runtime.connect({ name: 'participant' });
+        const identity = {
+          ownerId: 'p-e2e-rejoin', name: '再参加者',
+          color: '#00838f', nameCustom: true, kind: 'human',
+        };
+        let sync = null;
+        port.onMessage.addListener((msg) => {
+          if (msg.type === 'identity-assignment' && !sync) {
+            port.postMessage({ type: 'hello', identity });
+          } else if (msg.type === 'sync') {
+            sync = {
+              objects: (msg.objects || []).length,
+              pages: ((msg.state && msg.state.pages) || []).length,
+            };
+            try { port.disconnect(); } catch (e) { /* gone */ }
+            resolve(sync);
+          }
+        });
+        port.postMessage({ type: 'identity-claim', identity });
+        setTimeout(() => resolve(sync), 5000);
+      });
+    });
+    check('rejoining participant gets no hidden tab in sync',
+      !!rejoinSync && rejoinSync.objects === 0 &&
+        rejoinSync.pages === 0, JSON.stringify(rejoinSync));
+    await bg({ type: 'start-sharing', tabId });
+    const backAgain = await waitFor('reshare after hide', async () => {
+      const st = await pState();
+      return st.sharing && st.pages.some(p => p.url === urlB) &&
+        st.objects.length === objectsBefore && st;
+    });
+    check('reshare after hide brings tab and annotations back',
+      !!backAgain);
+    // Setting back to 'keep': stop leaves the tab visible, then
+    // the per-tab 「参加者側からも消す」 removes it anyway.
+    await bg({ type: 'set-stopped-tab-visibility', value: 'keep' });
+    await bg({ type: 'stop-sharing-tab', tabId });
+    const keptVisible = await waitFor('keep leaves tab visible',
+      async () => {
+        const st = await pState();
+        return st.sessionWaiting &&
+          st.pages.some(p => p.url === urlB && p.shareStopped) &&
+          st.objects.length === objectsBefore && st;
+      });
+    check('keep setting: stop leaves tab and annotations visible',
+      !!keptVisible);
+    const pageBId = (await bgState()).pages
+      .find(p => p.url === urlB).pageId;
+    await waitFor('hide button rendered for stopped tab', () =>
+      host.evaluate((id) => {
+        const btn = document.querySelector(
+          '.hide-one-tab[data-hide-page-id="' + id + '"]');
+        if (!btn) return false;
+        btn.click();
+        return true;
+      }, pageBId));
+    const hiddenByButton = await waitFor('hide button removes tab',
+      async () => {
+        const st = await pState();
+        return st.pages.length === 0 && st.objects.length === 0 &&
+          st.screenshotPageIds.length === 0 && st;
+      });
+    check('参加者側からも消す removes the stopped tab', !!hiddenByButton);
+    await bg({ type: 'start-sharing', tabId });
+    const backAgain2 = await waitFor('reshare after hide button',
+      async () => {
+        const st = await pState();
+        return st.sharing && st.pages.some(p => p.url === urlB) &&
+          st.objects.length === objectsBefore && st;
+      });
+    check('reshare after 参加者側からも消す restores annotations',
+      !!backAgain2);
+    // The same button on a still-shared tab stops and hides in
+    // one press (the mistaken-share escape hatch).
+    await host.evaluate(() => {
+      const btn = document.querySelector(
+        '.shared-tab-row .hide-one-tab');
+      if (btn) btn.click();
+    });
+    const hiddenWhileSharing = await waitFor(
+      'hide while sharing', async () => {
+        const st = await pState();
+        const bgSt = await bgState();
+        return st.sessionWaiting && st.pages.length === 0 &&
+          !bgSt.sharing && st;
+      });
+    check('参加者側からも消す on a shared tab stops and hides it',
+      !!hiddenWhileSharing);
+    await bg({ type: 'start-sharing', tabId });
+    const backAgain3 = await waitFor('reshare after shared hide',
+      async () => {
+        const st = await pState();
+        return st.sharing &&
+          st.objects.length === objectsBefore && st;
+      });
+    check('annotations return after shared-tab hide + reshare',
+      !!backAgain3);
+    // Stop-all follows the setting too: with 'hide' every tab
+    // leaves the participant side; back to 'keep' afterwards.
+    await bg({ type: 'set-stopped-tab-visibility', value: 'hide' });
+    await bg({ type: 'stop-all-sharing' });
+    const hiddenByStopAll = await waitFor('stop-all hides tabs',
+      async () => {
+        const st = await pState();
+        return st.sessionWaiting && st.pages.length === 0 &&
+          st.objects.length === 0 && st;
+      });
+    check('stop-all with hide setting removes tabs from participant',
+      !!hiddenByStopAll);
+    await bg({ type: 'set-stopped-tab-visibility', value: 'keep' });
+    await bg({ type: 'start-sharing', tabId });
+    const backAgain4 = await waitFor('reshare after stop-all hide',
+      async () => {
+        const st = await pState();
+        return st.sharing &&
+          st.objects.length === objectsBefore && st;
+      });
+    check('annotations return after stop-all hide + reshare',
+      !!backAgain4);
     // Stop all sharing: still waiting, still connected.
     await bg({ type: 'stop-all-sharing' });
     const waiting2 = await waitFor('participant waits again', async () => {
@@ -499,6 +707,22 @@ async function waitFor(label, fn, timeoutMs) {
         st.sessionStatus === 'active' && st;
     });
     check('stop-all keeps participant connected (waiting)', !!waiting2);
+    // Hide the tab, then end: the ended screen (export) must
+    // not bring the hidden tab back.
+    const pageBId2 = (await bgState()).pages
+      .find(p => p.url === urlB).pageId;
+    await waitFor('hide button before end', () =>
+      host.evaluate((id) => {
+        const btn = document.querySelector(
+          '.hide-one-tab[data-hide-page-id="' + id + '"]');
+        if (!btn) return false;
+        btn.click();
+        return true;
+      }, pageBId2));
+    await waitFor('hidden before end', async () => {
+      const st = await pState();
+      return st.pages.length === 0 && st;
+    });
     // Ending the session disconnects and invalidates acceptance.
     await bg({ type: 'end-session' });
     const ended = await waitFor('participant sees end', async () => {
@@ -507,6 +731,19 @@ async function waitFor(label, fn, timeoutMs) {
         st.sessionStatus === 'ended' && st;
     });
     check('ending the session reaches the participant', !!ended);
+    // A delayed screenshot of an unlisted (hidden) page must
+    // not be stored participant-side (Greptile 2026-12-27).
+    await part.evaluate((pid) => {
+      window.MPParticipant._handleMessage({
+        type: 'screenshot', pageId: pid,
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      });
+    }, pageBId);
+    check('delayed screenshot of hidden page is dropped',
+      !(await pState()).screenshotPageIds.includes(pageBId));
+    check('ended participant does not get the hidden tab back',
+      ended.pages.length === 0 && ended.objects.length === 0 &&
+        ended.screenshotPageIds.length === 0);
     const bgEnded = await bgState();
     check('session end clears sessionActive and acceptance',
       !bgEnded.sessionActive &&

@@ -92,6 +92,11 @@
   });
   const inviteCodeDurationInputs = Array.from(
     document.querySelectorAll('input[name="invite-code-duration"]'));
+  // Host setting 「共有を停止したタブの扱い」 ('keep' default /
+  // 'hide'). Null until the background state arrives.
+  let stoppedTabVisibility = null;
+  const stoppedTabVisibilityInputs = Array.from(document.querySelectorAll(
+    'input[name="stopped-tab-visibility"]'));
   let lastPresenceSeq = 0;
   let presenceBaselineSet = false; // first state sets baseline, no replay
   let presenceToastTimer = null;
@@ -231,7 +236,10 @@
   });
   if (window.MPIcons) window.MPIcons.decorate(document);
 
-  const peers = new Map(); // peerId -> peer
+  const peers = new Map();
+  // Pages hidden from participants (from state broadcasts):
+  // their screenshots must never go out, even in flight.
+  let hiddenPageIds = new Set(); // peerId -> peer
   let peerSeq = 0;
   let port = null;
 
@@ -317,8 +325,16 @@
       if (res && res.state) renderSharedTabs(res.state);
       setSharedTabsStatus(res && res.ok
         ? (activeCount > 1
-          ? 'このタブだけ共有を停止しました。注釈は残っています。'
-          : '共有を停止しました。セッションは続いていて、注釈は残っています。')
+          ? 'このタブだけ共有を停止しました。' +
+            (stoppedTabVisibility === 'hide'
+              ? '参加者側の一覧と画面からも消えました。'
+              : '') +
+            '注釈は残っています。'
+          : '共有を停止しました。セッションは続いていて、' +
+            (stoppedTabVisibility === 'hide'
+              ? '参加者側の一覧と画面からは消えました。'
+              : '') +
+            '注釈は残っています。')
         : '共有を停止できませんでした: ' + ((res && res.error) || '不明'),
         !(res && res.ok));
     } catch (e) {
@@ -335,13 +351,51 @@
       if (res && res.state) renderSharedTabs(res.state);
       setSharedTabsStatus(res && res.ok
         ? '全ての共有を停止しました。セッションは続いていて、' +
-          '参加者は接続したままです。注釈は残っています。'
+          '参加者は接続したままです。' +
+          (stoppedTabVisibility === 'hide'
+            ? 'タブは参加者側の一覧と画面から消えました。'
+            : '') +
+          '注釈は残っています。'
         : '共有を停止できませんでした: ' +
           ((res && res.error) || '不明'), !(res && res.ok));
     } catch (e) {
       setSharedTabsStatus(
         '共有を停止できませんでした: ' + (e && e.message || e), true);
     }
+  }
+
+  // 「参加者側からも消す」: the per-tab escape hatch for a tab
+  // shared by mistake, offered in both stopped-tab settings.
+  // On a shared tab it stops and hides in one press; on a
+  // stopped tab it just removes it from the participant side.
+  async function hideOneTab(page) {
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: 'hide-tab-from-participants',
+        pageId: page.pageId, tabId: page.tabId,
+      });
+      if (res && res.state) renderSharedTabs(res.state);
+      setSharedTabsStatus(res && res.ok
+        ? 'このタブを参加者側の一覧と画面から消しました。' +
+          '注釈は保持され、再び共有すると戻ります。'
+        : '参加者側から消せませんでした: ' +
+          ((res && res.error) || '不明'), !(res && res.ok));
+    } catch (e) {
+      setSharedTabsStatus(
+        '参加者側から消せませんでした: ' + (e && e.message || e),
+        true);
+    }
+  }
+
+  function hideTabButton(page, active) {
+    const button = document.createElement('button');
+    button.className = 'hide-one-tab outlined';
+    button.dataset.hidePageId = page.pageId;
+    window.MPIcons.setButton(button, 'visibilityOff',
+      window.MPShapes.hideTabButtonLabel());
+    button.title = window.MPShapes.hideTabButtonTitle(active);
+    button.addEventListener('click', () => hideOneTab(page));
+    return button;
   }
 
   function sharedTabRow(page, active, activeCount) {
@@ -414,6 +468,7 @@
       stopButton.addEventListener('click', () =>
         stopOneSharedTab(page, activeCount));
       row.appendChild(stopButton);
+      row.appendChild(hideTabButton(page, true));
     }
     return row;
   }
@@ -464,7 +519,17 @@
   const openShareableWindows = new Set();
   let lastShareableTabs = [];
 
-  function otherTabRow(tab, inactivePage, activePage) {
+  function otherTabRow(tab, inactivePage, activePage, tabPages) {
+    // A tab can hold several retained pages; the row shows one
+    // representative, but hiding acts on the whole tab. The
+    // button/badge therefore follow all of the tab's pages: if
+    // any page is still visible to participants the button
+    // stays, and the badge shows only when every page is hidden.
+    const pagesOfTab = tabPages && tabPages.length
+      ? tabPages : (inactivePage ? [inactivePage] : []);
+    const visiblePage = pagesOfTab.find(
+      (p) => !p.hiddenFromParticipants) || null;
+    const allHidden = pagesOfTab.length > 0 && !visiblePage;
     const row = document.createElement('div');
     row.className = 'tab-row shareable-tab-row';
     const text = document.createElement('span');
@@ -513,6 +578,9 @@
         badges.push(['注釈 ' + inactivePage.objectCount, '']);
       }
       if (inactivePage.tabClosed) badges.push(['閉じたタブ', 'inactive-badge']);
+      if (allHidden) {
+        badges.push(['参加者側では非表示', 'inactive-badge']);
+      }
     } else if (tab && tab.tabHasSharedPage) {
       badges.push(['別ページを共有中', '']);
     }
@@ -573,7 +641,11 @@
       });
     }
     window.MPIcons.setButton(button, 'screenShare', '開始');
-    row.append(text, button);
+    row.appendChild(text);
+    if (visiblePage && !activePage) {
+      row.appendChild(hideTabButton(visiblePage, false));
+    }
+    row.appendChild(button);
     return row;
   }
 
@@ -668,11 +740,15 @@
         const merged = inactivePage && inactivePage.url === tab.url
           ? inactivePage : null;
         if (merged) mergedInactive.add(merged.pageId);
-        otherRows.push(otherTabRow(tab, merged, activePage));
+        otherRows.push(otherTabRow(tab, merged, activePage,
+          (state.pages || []).filter((p) => p.tabId === tab.tabId)));
       }
       for (const page of win.inactivePages) {
         if (!mergedInactive.has(page.pageId)) {
-          otherRows.push(otherTabRow(null, page, null));
+          otherRows.push(otherTabRow(null, page, null,
+            (state.pages || []).filter((p) =>
+              page.tabId >= 0 ? p.tabId === page.tabId
+                : p.pageId === page.pageId)));
         }
       }
       if (otherRows.length) {
@@ -1151,6 +1227,17 @@
         }
       } else if (msg.type === 'state') {
         const s = msg.state;
+        hiddenPageIds = new Set((s.pages || [])
+          .filter((p) => p.hiddenFromParticipants)
+          .map((p) => p.pageId));
+        // Drop frames of newly hidden pages still waiting to go
+        // out (Greptile review 2026-12-27).
+        for (const peer of peers.values()) {
+          if (peer.pendingScreenshot &&
+              hiddenPageIds.has(peer.pendingScreenshot.pageId)) {
+            peer.pendingScreenshot = null;
+          }
+        }
         nameEntryMode = s.settings && s.settings.nameEntryMode || null;
         window.MPShapes.syncNameEntryInputs(
           nameEntryModeInputs, nameEntryMode);
@@ -1167,6 +1254,10 @@
         }
         window.MPShapes.syncInviteCodeDurationInputs(
           inviteCodeDurationInputs, inviteCodeDurationMinutes);
+        stoppedTabVisibility = s.settings
+          ? s.settings.stoppedTabVisibility : null;
+        window.MPShapes.syncStoppedTabVisibilityInputs(
+          stoppedTabVisibilityInputs, stoppedTabVisibility);
         applyInviteCodeDuration();
         renderAcceptance();
         // Another host page may have flipped it off: this page's
@@ -1421,6 +1512,50 @@
     });
   }
 
+  for (const input of stoppedTabVisibilityInputs) {
+    input.disabled = true;
+    input.addEventListener('change', async () => {
+      if (!input.checked) return;
+      stoppedTabVisibility = input.value;
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: 'set-stopped-tab-visibility', value: input.value,
+        });
+        if (res && !res.ok) {
+          // Sync the radios from the background's confirmed
+          // value so the display never disagrees with it.
+          const confirmed = res.state && res.state.settings &&
+            res.state.settings.stoppedTabVisibility;
+          if (confirmed) {
+            stoppedTabVisibility = confirmed;
+            window.MPShapes.syncStoppedTabVisibilityInputs(
+              stoppedTabVisibilityInputs, confirmed);
+          }
+          pusherStatusHoldUntil = Date.now() + 10000;
+          pusherStatus.textContent =
+            '「共有を停止したタブの扱い」の設定を保存できませんでした。' +
+            '今回のセッションには適用されていますが、次回も同じに' +
+            'するにはもう一度選び直してください。';
+          renderPusherDiagnostic();
+        }
+      } catch (e) {
+        // No answer: re-read the confirmed value instead of
+        // leaving the radios on an unapplied choice.
+        try {
+          const res = await chrome.runtime.sendMessage(
+            { type: 'get-state' });
+          const confirmed = res && res.state && res.state.settings &&
+            res.state.settings.stoppedTabVisibility;
+          if (confirmed) {
+            stoppedTabVisibility = confirmed;
+            window.MPShapes.syncStoppedTabVisibilityInputs(
+              stoppedTabVisibilityInputs, confirmed);
+          }
+        } catch (e2) { /* next state broadcast resyncs */ }
+      }
+    });
+  }
+
   // Screenshots are downscaled/recompressed before they enter the data
   // channel; frames are dropped while the channel is backed up so latency
   // stays bounded. The local participant page still gets the original.
@@ -1503,6 +1638,15 @@
     }
     if (!peer.dc || peer.dc.readyState !== 'open') return;
     if (msg.type === 'screenshot') {
+      // A page hidden from participants must not send its
+      // image, even if the frame was captured before the hide
+      // and only reached here afterwards.
+      if (hiddenPageIds.has(msg.pageId)) {
+        if (peer.pendingScreenshot === msg) {
+          peer.pendingScreenshot = null;
+        }
+        return;
+      }
       if (peer.shrinking || peer.dc.bufferedAmount > BACKPRESSURE_LIMIT) {
         // Keep only the newest frame for when the channel drains:
         // dropping it outright left a participant on an older image
@@ -1514,6 +1658,13 @@
       peer.shrinking = true;
       try {
         const dataUrl = await shrinkFrame(msg);
+        // The hide may have landed while shrinking.
+        if (hiddenPageIds.has(msg.pageId)) {
+          if (peer.pendingScreenshot === msg) {
+            peer.pendingScreenshot = null;
+          }
+          return;
+        }
         if (peer.dc.readyState === 'open' &&
             peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
           peer.send({ ...msg, dataUrl });

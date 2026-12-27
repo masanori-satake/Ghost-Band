@@ -2095,6 +2095,11 @@
         showNameGate(msg.settings.nameEntryMode);
       }
     } else if (msg.type === 'screenshot') {
+      // A frame delayed on the host side can arrive after its
+      // page was hidden from participants (removed from the
+      // list): never store or show an unlisted page's image
+      // (Greptile review 2026-12-27).
+      if (msg.pageId && !pages.has(msg.pageId)) return;
       receivedFrames++;
       lastFrameAt = Date.now();
       // A frame delayed on the host side (shrinking for the data
@@ -2507,7 +2512,59 @@
         renderPageBar();
         updateStatus();
       });
-      pageList.appendChild(button);
+      // Copy-URL button beside the tab title (host idea
+      // 2026-12-27): icon only, so the tab strip stays compact.
+      // It copies this page's URL without switching the viewed
+      // page. Shown for every listed tab — sharing, stopped
+      // (kept visible), closed, navigated away, and after the
+      // session ends — because the URL is already visible in
+      // the tab tooltip; a tab hidden from participants is not
+      // listed at all, so nothing leaks. Without an http(s)
+      // URL the button stays, disabled, so the strip does not
+      // shift between tabs.
+      const wrap = document.createElement('div');
+      // The wrap carries the tab surface (background, frame,
+      // state colours) so title and copy symbol read as one
+      // tab, not two (real-device feedback 2026-12-27).
+      wrap.className = 'page-tab-wrap' +
+        (isViewing ? ' viewing' : '') +
+        (isHostCurrent ? ' host-current' : '') +
+        ((page.tabPageCount || 1) > 1 ? ' same-tab-page' : '');
+      const copyButton = document.createElement('button');
+      copyButton.className = 'tab-copy-url';
+      copyButton.dataset.copyPageId = page.pageId;
+      const copyable = /^https?:\/\//.test(page.url || '');
+      copyButton.disabled = !copyable;
+      copyButton.title = copyable
+        ? 'このページのURLをコピーします'
+        : 'コピーできるURLがありません';
+      copyButton.setAttribute('aria-label',
+        (page.title || 'このページ') + 'のURLをコピー');
+      copyButton.innerHTML =
+        window.MPIcons ? window.MPIcons.svg('copy') : '';
+      copyButton.addEventListener('click', async () => {
+        const ok = await window.MPShapes.copyText(page.url);
+        copyButton.innerHTML = window.MPIcons
+          ? window.MPIcons.svg(ok ? 'check' : 'copy') : '';
+        copyButton.title = ok
+          ? 'URLをコピーしました'
+          : 'コピーできませんでした。タブのホバーでURLを確認できます';
+        showCopyToast(ok
+          ? 'URLをコピーしました。'
+          : 'コピーできませんでした。ブラウザのクリップボード許可を確認してください。');
+        clearTimeout(copyButton._copyFlashTimer);
+        copyButton._copyFlashTimer = setTimeout(() => {
+          // The strip re-renders on state changes; only restore
+          // if this button is still the one on screen.
+          if (copyButton.isConnected) {
+            copyButton.innerHTML = window.MPIcons
+              ? window.MPIcons.svg('copy') : '';
+            copyButton.title = 'このページのURLをコピーします';
+          }
+        }, 1600);
+      });
+      wrap.append(button, copyButton);
+      pageList.appendChild(wrap);
     }
   }
 
@@ -2696,8 +2753,24 @@
     renderRoster();
     lastPresenceEvents = state.presenceEvents || [];
     renderPresenceNotice(state.presenceEvents);
-    pages.clear();
-    for (const page of state.pages || []) pages.set(page.pageId, page);
+    if (!state.pagesWithheld) {
+      pages.clear();
+      for (const page of state.pages || []) pages.set(page.pageId, page);
+    }
+    // A page that left the list — hidden from participants when
+    // sharing stopped, or removed by 「参加者側からも消す」 —
+    // leaves this screen completely: its annotations and last
+    // image are dropped here too, so they cannot surface in
+    // the export either. The host keeps them; sharing the tab
+    // again syncs them back.
+    if (!state.pagesWithheld) {
+      for (const [id, obj] of objects) {
+        if (!pages.has(obj.pageId)) objects.delete(id);
+      }
+      for (const pageId of screenshots.keys()) {
+        if (!pages.has(pageId)) screenshots.delete(pageId);
+      }
+    }
     currentPageId = state.currentPageId || null;
     hostDisplayStatus = state.hostDisplayStatus ||
       (currentPageId ? 'presenting' : 'none');
@@ -3923,6 +3996,7 @@
       viewingPageId,
       pages: Array.from(pages.values()),
       objects: Array.from(objects.values()),
+      screenshotPageIds: Array.from(screenshots.keys()),
       objectGeneration,
       remotePointerTrails: remotePointerTrails.map((trail) => ({
         ownerId: trail.ownerId, pageId: trail.pageId,

@@ -33,7 +33,7 @@
   <button id="clear-button" class="danger-outlined destructive" data-icon="deleteSweep" title="すべての注釈を消します">注釈を消す</button>
 </div>
 <details id="name-entry-details">
-  <summary>設定（エージェントの参加・招待コード・参加者名）</summary>
+  <summary>設定（エージェントの参加・招待コード・停止したタブ・参加者名）</summary>
   <fieldset class="setting-group">
     <legend>エージェントの参加</legend>
   <label class="check-label"
@@ -61,6 +61,18 @@
     <input type="radio" name="invite-code-duration" value="60">
     60分
   </label>
+  </fieldset>
+  <fieldset class="setting-group">
+    <legend>共有を停止したタブの扱い</legend>
+    <p class="note">「停止」や「全ての共有を停止」を押したとき、そのタブを参加者側にどうするかです。どちらの場合も注釈はホスト側に保持され、再び共有すると注釈が戻ります。次回も保持されます。</p>
+    <label>
+      <input type="radio" name="stopped-tab-visibility" value="keep">
+      参加者側に残す（最後の画面と注釈が見える）
+    </label>
+    <label>
+      <input type="radio" name="stopped-tab-visibility" value="hide">
+      参加者側から消す（タブ一覧と画面から消える。再び共有すると新しいタブとして出る）
+    </label>
   </fieldset>
   <fieldset id="name-entry-mode-setting" class="setting-group">
     <legend>参加者名の入力方式</legend>

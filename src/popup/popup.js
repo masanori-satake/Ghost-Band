@@ -27,6 +27,8 @@
     'agent-participation-checkbox');
   const inviteCodeDurationInputs = Array.from(
     document.querySelectorAll('input[name="invite-code-duration"]'));
+  const stoppedTabVisibilityInputs = Array.from(document.querySelectorAll(
+    'input[name="stopped-tab-visibility"]'));
 
   let activeTab = null;
   let lastState = null;
@@ -49,6 +51,13 @@
   // continues. Two-press confirm is only for ending the session.
   async function stopOneTab(page) {
     await call({ type: 'stop-sharing-tab', tabId: page.tabId });
+  }
+
+  async function hideOneTab(page) {
+    await call({
+      type: 'hide-tab-from-participants',
+      pageId: page.pageId, tabId: page.tabId,
+    });
   }
 
   async function stopAllTabs() {
@@ -123,6 +132,24 @@
         button.addEventListener('click', () => stopOneTab(page));
         li.appendChild(button);
       }
+      // Hiding acts on the whole tab: keep the button while any
+      // page of this tab is still visible to participants, even
+      // if the representative page shown here is already hidden.
+      const visiblePage = (state.pages || []).find(
+        (p) => p.tabId === page.tabId &&
+          !p.hiddenFromParticipants);
+      if (visiblePage) {
+        const hideButton = document.createElement('button');
+        hideButton.className = 'hide-one-tab outlined';
+        hideButton.dataset.hidePageId = visiblePage.pageId;
+        window.MPIcons.setButton(hideButton, 'visibilityOff',
+          window.MPShapes.hideTabButtonLabel());
+        hideButton.title =
+          window.MPShapes.hideTabButtonTitle(isActive);
+        hideButton.addEventListener('click',
+          () => hideOneTab(visiblePage));
+        li.appendChild(hideButton);
+      }
       (isActive ? pageList : inactivePageList).appendChild(li);
     };
     for (const page of active) appendRow(page, true);
@@ -196,6 +223,10 @@
       inviteCodeDurationInputs,
       state.settings ? state.settings.inviteCodeDurationMinutes
         : null);
+    window.MPShapes.syncStoppedTabVisibilityInputs(
+      stoppedTabVisibilityInputs,
+      state.settings ? state.settings.stoppedTabVisibility
+        : null);
   }
 
   async function call(msg) {
@@ -252,6 +283,16 @@
         call({
           type: 'set-invite-code-duration',
           minutes: Number(input.value),
+        });
+      }
+    });
+  }
+  for (const input of stoppedTabVisibilityInputs) {
+    input.disabled = true;
+    input.addEventListener('change', () => {
+      if (input.checked) {
+        call({
+          type: 'set-stopped-tab-visibility', value: input.value,
         });
       }
     });

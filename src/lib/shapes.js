@@ -722,6 +722,9 @@
     if (active && !page.annotationsEnabled) marks.push('注釈受付停止');
     if (page.tabClosed) marks.push('閉じたタブ');
     else if (!active) marks.push('共有停止済み');
+    if (!active && page.hiddenFromParticipants) {
+      marks.push('参加者側では非表示');
+    }
     else if (page.navigatedAway) marks.push('ホストは別ページ（未共有）');
     if (active && page.split) marks.push('分割表示');
     if ((page.tabPageCount || 1) > 1) {
@@ -843,6 +846,38 @@
       input.checked = Number(input.value) === Number(minutes);
       input.disabled = minutes == null;
     }
+  }
+
+  // Host setting 「共有を停止したタブの扱い」 (host decision
+  // 2026-12-27): 'keep' leaves a stopped tab on the participant
+  // screen with its last image and annotations (the default,
+  // previous behaviour); 'hide' removes it from the participant
+  // list and screen when sharing stops. Annotations stay on the
+  // host either way and return when the tab is shared again.
+  function normalizeStoppedTabVisibility(value) {
+    return value === 'hide' ? 'hide' : 'keep';
+  }
+
+  function syncStoppedTabVisibilityInputs(inputs, value) {
+    for (const input of inputs || []) {
+      input.checked = input.value === value;
+      input.disabled = !value;
+    }
+  }
+
+  // The per-tab escape hatch, offered in both settings: stop this
+  // tab (if still shared) and remove it from the participant side
+  // at once, for a tab shared by mistake. Annotations are kept.
+  function hideTabButtonLabel() {
+    return '参加者側からも消す';
+  }
+
+  function hideTabButtonTitle(active) {
+    return active
+      ? 'このタブの共有を停止し、参加者側の一覧と画面からも' +
+        '消します。注釈はホスト側に保持され、再び共有すると戻ります'
+      : 'このタブを参加者側の一覧と画面から消します。' +
+        '注釈はホスト側に保持され、再び共有すると戻ります';
   }
 
   function syncAgentParticipationCheckbox(checkbox, enabled) {
@@ -981,6 +1016,9 @@
     copyText, flashCopyResult, viewerGroups,
     syncNameEntryInputs, syncAgentParticipationCheckbox,
     syncInviteCodeDurationInputs,
+    normalizeStoppedTabVisibility,
+    syncStoppedTabVisibilityInputs,
+    hideTabButtonLabel, hideTabButtonTitle,
     captureDiagnosticText,
   };
   if (typeof module !== 'undefined' && module.exports) {

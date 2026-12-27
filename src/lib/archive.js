@@ -5,7 +5,8 @@
 //
 // Archive format v1 (single JSON, screenshots as base64 data URLs):
 // { format:'ghost-band-archive', version:1, startedAt, endedAt,
-//   pages:[{pageId,url,canonicalUrl,title,screenshot}],
+//   pages:[{pageId,url,canonicalUrl,title,screenshot,
+//           hiddenFromParticipants}],
 //   annotations:[{id,pageId,ownerId,ownerName,color,type,x,y,w,h,
 //                 text,createdAt,resolved,resolvedBy,resolvedAt,
 //                 carriedOver}],
@@ -384,7 +385,9 @@
         '</td></tr>').join('\n');
       return '<section><h2>' + (index + 1) + '. ' +
         escapeHtml(page.title || page.url || '') + '</h2>' +
-        '<p class="note">' + escapeHtml(page.url || '') + '</p>' +
+        '<p class="note">' + escapeHtml(page.url || '') +
+        (page.hiddenFromParticipants
+          ? '（参加者側では非表示でした）' : '') + '</p>' +
         figure +
         (objs.length
           ? '<table><thead><tr><th>付けた人</th><th>種類</th>' +
@@ -462,7 +465,9 @@
       lines.push('## ' + (index + 1) + '. ' +
         (page.title || page.url || ''));
       if (page.url) lines.push('');
-      if (page.url) lines.push(page.url);
+      if (page.url) lines.push(page.url +
+        (page.hiddenFromParticipants
+          ? '（参加者側では非表示でした）' : ''));
       lines.push('');
       const objs = byPage.get(page.pageId) || [];
       if (!objs.length) {

@@ -674,6 +674,53 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
   assert.deepStrictEqual(MPShapes.sharedTabMarks({}, false),
     ['共有停止済み']);
   assert.strictEqual(MPShapes.stopTabButtonLabel(), '停止');
+  // Stopped-tab visibility setting (2026-12-27): default keep,
+  // only an explicit 'hide' hides.
+  assert.strictEqual(
+    MPShapes.normalizeStoppedTabVisibility('hide'), 'hide');
+  assert.strictEqual(
+    MPShapes.normalizeStoppedTabVisibility('keep'), 'keep');
+  assert.strictEqual(
+    MPShapes.normalizeStoppedTabVisibility(undefined), 'keep');
+  assert.strictEqual(
+    MPShapes.normalizeStoppedTabVisibility('bogus'), 'keep');
+  const visInputs = [
+    { value: 'keep', checked: false, disabled: true },
+    { value: 'hide', checked: false, disabled: true },
+  ];
+  MPShapes.syncStoppedTabVisibilityInputs(visInputs, 'hide');
+  assert.deepStrictEqual(visInputs.map((i) => i.checked),
+    [false, true]);
+  assert.ok(visInputs.every((i) => !i.disabled));
+  MPShapes.syncStoppedTabVisibilityInputs(visInputs, null);
+  assert.ok(visInputs.every((i) => i.disabled && !i.checked));
+  assert.strictEqual(
+    MPShapes.hideTabButtonLabel(), '参加者側からも消す');
+  assert.match(MPShapes.hideTabButtonTitle(true),
+    /共有を停止し、参加者側の一覧と画面からも消します/);
+  assert.match(MPShapes.hideTabButtonTitle(false),
+    /注釈はホスト側に保持され、再び共有すると戻ります/);
+  assert.deepStrictEqual(MPShapes.sharedTabMarks(
+    { hiddenFromParticipants: true }, false),
+    ['共有停止済み', '参加者側では非表示']);
+  // The host record keeps a hidden page, marked as hidden from
+  // participants; its annotations stay in the record.
+  const hiddenArchive = {
+    format: 'ghost-band-archive', version: 1,
+    startedAt: 0, endedAt: 60000,
+    pages: [{ pageId: 'p1', url: 'https://example.com/secret',
+      title: '機密ページ', screenshot: null,
+      hiddenFromParticipants: true }],
+    annotations: [{ id: 'n1', pageId: 'p1', ownerId: 'u1',
+      ownerName: '佐竹', color: '#e53935', type: 'sticky',
+      text: 'メモ', x: 0.3, y: 0.2, w: 0.2, h: 0.16,
+      createdAt: 1000 }],
+    participants: [],
+  };
+  assert.ok(MPArchive.buildRecordHtml(hiddenArchive, {})
+    .includes('参加者側では非表示でした'));
+  assert.ok(MPArchive.buildMarkdown(hiddenArchive)
+    .includes('参加者側では非表示でした'));
   assert.match(MPShapes.stopTabButtonTitle(1), /セッションと参加者の接続は続きます/);
   assert.strictEqual(MPShapes.rosterStatusLabel('connected'), '接続中');
   assert.strictEqual(MPShapes.rosterStatusLabel('left', true), '（退席）');

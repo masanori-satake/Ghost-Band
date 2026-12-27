@@ -2698,6 +2698,18 @@
     renderPresenceNotice(state.presenceEvents);
     pages.clear();
     for (const page of state.pages || []) pages.set(page.pageId, page);
+    // A page that left the list — hidden from participants when
+    // sharing stopped, or removed by 「参加者側からも消す」 —
+    // leaves this screen completely: its annotations and last
+    // image are dropped here too, so they cannot surface in
+    // the export either. The host keeps them; sharing the tab
+    // again syncs them back.
+    for (const [id, obj] of objects) {
+      if (!pages.has(obj.pageId)) objects.delete(id);
+    }
+    for (const pageId of screenshots.keys()) {
+      if (!pages.has(pageId)) screenshots.delete(pageId);
+    }
     currentPageId = state.currentPageId || null;
     hostDisplayStatus = state.hostDisplayStatus ||
       (currentPageId ? 'presenting' : 'none');
@@ -3923,6 +3935,7 @@
       viewingPageId,
       pages: Array.from(pages.values()),
       objects: Array.from(objects.values()),
+      screenshotPageIds: Array.from(screenshots.keys()),
       objectGeneration,
       remotePointerTrails: remotePointerTrails.map((trail) => ({
         ownerId: trail.ownerId, pageId: trail.pageId,

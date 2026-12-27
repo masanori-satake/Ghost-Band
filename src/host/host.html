@@ -16,7 +16,7 @@
   <div class="spacer"></div>
   <button id="open-settings" class="outlined" aria-haspopup="dialog"
     aria-controls="settings-panel" data-icon="settings"
-    title="エージェントの参加・招待コードの持続期間・参加者名の設定を開きます">設定</button>
+    title="エージェントの参加・招待コードの持続期間・共有を停止したタブの扱い・参加者名の設定を開きます">設定</button>
 </header>
 <p id="capture-warning" hidden role="alert"></p>
 
@@ -100,7 +100,7 @@
         <p class="note slot-note" id="shareable-tabs-empty">共有できるタブがありません（http/httpsのページを開いてください）</p>
         <!-- ウィンドウ一覧1つに統一。共有中のタブだけ常に見え、他のタブは折りたたみ -->
         <div id="shareable-tab-list" class="window-list"></div>
-        <p class="retained-note">共有を止めたタブの注釈は保持されます。再び共有すると注釈が戻ります。</p>
+        <p class="retained-note">共有を止めたタブの注釈は保持されます。再び共有すると注釈が戻ります。停止したタブを参加者側に残すかどうかは、設定「共有を停止したタブの扱い」で選べます。</p>
         <details class="fold">
           <summary title="PWAウィンドウ内での開始方法"><span class="icon-slot" data-icon="info" aria-hidden="true"></span>他の開始方法</summary>
           <p class="note">PWAウィンドウの中では <strong>Alt+Shift+M</strong>（共有開始／停止）や
@@ -277,6 +277,22 @@
         <label><input type="radio" name="invite-code-duration" value="30">30分</label>
         <label><input type="radio" name="invite-code-duration" value="60">60分</label>
       </div>
+    </fieldset>
+    <fieldset class="setting-group">
+      <legend><span class="icon-slot" data-icon="visibilityOff" aria-hidden="true"></span>共有を停止したタブの扱い</legend>
+      <p class="note">
+        「停止」や「全ての共有を停止」を押したとき、そのタブを
+        参加者側にどうするかです。どちらの場合も注釈はホスト側に
+        保持され、再び共有すると注釈が戻ります。次回も保持されます。
+      </p>
+      <label>
+        <input type="radio" name="stopped-tab-visibility" value="keep">
+        参加者側に残す（最後の画面と注釈が見える）
+      </label>
+      <label>
+        <input type="radio" name="stopped-tab-visibility" value="hide">
+        参加者側から消す（タブ一覧と画面から消える。再び共有すると新しいタブとして出る）
+      </label>
     </fieldset>
     <fieldset class="setting-group">
       <legend><span class="icon-slot" data-icon="badge" aria-hidden="true"></span>参加者名の入力方式</legend>

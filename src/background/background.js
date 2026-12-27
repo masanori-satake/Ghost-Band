@@ -108,6 +108,13 @@ const state = {
     // 「招待コードの持続期間」 in minutes (5/10/30/60, default
     // 5; host decision 2026-12-27). Null until storage loads.
     inviteCodeDurationMinutes: null,
+    // 「共有を停止したタブの扱い」: 'keep' (default) leaves a
+    // stopped tab visible to participants with its last image
+    // and annotations; 'hide' removes it from the participant
+    // list and screen when sharing stops. Annotations stay on
+    // the host either way (host decision 2026-12-27). Null
+    // until storage loads.
+    stoppedTabVisibility: null,
   },
   // Session archive bookkeeping. startedAt is when sharing first
   // began in this worker's life (or an archive was resumed);
@@ -149,11 +156,15 @@ function loadSettings() {
         state.settings.inviteCodeDurationMinutes =
           MPInviteCode.normalizeInviteCodeDurationMinutes(
             settings && settings.inviteCodeDurationMinutes);
+        state.settings.stoppedTabVisibility =
+          MPShapes.normalizeStoppedTabVisibility(
+            settings && settings.stoppedTabVisibility);
       } catch (e) {
         state.settings.nameEntryMode = 'default';
         state.settings.agentParticipation = true;
         state.settings.inviteCodeDurationMinutes =
           MPInviteCode.DEFAULT_INVITE_CODE_DURATION_MINUTES;
+        state.settings.stoppedTabVisibility = 'keep';
       }
       broadcastState();
       return state.settings;
@@ -188,6 +199,15 @@ async function setInviteCodeDurationMinutes(minutes) {
   await loadSettings();
   state.settings.inviteCodeDurationMinutes =
     MPInviteCode.normalizeInviteCodeDurationMinutes(minutes);
+  const persisted = await persistSettings();
+  broadcastState();
+  return { settings: state.settings, persisted };
+}
+
+async function setStoppedTabVisibility(value) {
+  await loadSettings();
+  state.settings.stoppedTabVisibility =
+    MPShapes.normalizeStoppedTabVisibility(value);
   const persisted = await persistSettings();
   broadcastState();
   return { settings: state.settings, persisted };
@@ -920,6 +940,13 @@ function ensurePage(tab, options) {
       tabClosed: false,
       explicitShared: !!(options && options.explicit),
       shareStopped: !(options && options.explicit),
+      // Removed from the participant list/screen by the
+      // 「共有を停止したタブの扱い」 setting or the per-tab
+      // 「参加者側からも消す」 action. Host-side only: the page
+      // entry, its last image and its annotations are kept, and
+      // sharing the tab again clears this (host decision
+      // 2026-12-27: annotations return on reshare).
+      hiddenFromParticipants: false,
       lastScreenshot: null,
       hostViewport: null,
       screenshotViewport: null,
@@ -941,6 +968,7 @@ function ensurePage(tab, options) {
     if (options && options.explicit) {
       page.explicitShared = true;
       page.shareStopped = false;
+      page.hiddenFromParticipants = false;
     }
     page.splitViewId = splitViewIdOf(tab);
   }
@@ -990,6 +1018,7 @@ function publicPage(page) {
     tabShared: page.explicitShared && sharedTabs.has(page.tabId) &&
       !page.shareStopped,
     shareStopped: !!page.shareStopped,
+    hiddenFromParticipants: !!page.hiddenFromParticipants,
     isTabCurrent: tabCurrent,
     navigatedAway,
     tabGroupIndex: page.tabGroupIndex,
@@ -1131,12 +1160,42 @@ function objectsForPage(pageId) {
 // see, so they get a clean waiting state until sharing starts and
 // their epoch becomes current. An ungreeted connection (still at
 // the name gate) likewise gets no page titles or roster.
+// Pages removed from the participant side (stopped-tab setting
+// 'hide', or the per-tab 「参加者側からも消す」 action) must not
+// reach participants in any form: no list entry, no title/URL,
+// no annotations, no still image. The host keeps everything.
+function isHiddenFromParticipants(pageId) {
+  const page = pages.get(pageId);
+  return !!(page && page.hiddenFromParticipants);
+}
+
+function visibleObjects() {
+  return Array.from(objects.values())
+    .filter((obj) => !isHiddenFromParticipants(obj.pageId));
+}
+
 function participantPublicState(port) {
   const epoch = port && port._mpSourceKey
     ? participantSourceEpochs.get(port._mpSourceKey) : undefined;
   const greeted = !!port && greetedParticipantPorts.has(port);
   const waitingNext = epoch != null && epoch > state.meetingEpoch;
-  if (greeted && !waitingNext) return publicState();
+  if (greeted && !waitingNext) {
+    const full = publicState();
+    const visible = visibleObjects();
+    return {
+      ...full,
+      pages: full.pages.filter((p) => !p.hiddenFromParticipants),
+      viewing: (full.viewing || []).filter(
+        (entry) => !isHiddenFromParticipants(entry.pageId)),
+      objectCount: visible.length,
+      archive: {
+        ...full.archive,
+        objectCount: visible.length,
+        carriedCount: visible.filter((o) => o.carriedOver).length,
+        resolvedCount: visible.filter((o) => o.resolved).length,
+      },
+    };
+  }
   const full = publicState();
   return {
     ...full,
@@ -1175,9 +1234,53 @@ function sendToParticipants(msg, exceptPort, options) {
     if (!allowUngreeted && !greetedParticipantPorts.has(port)) return;
     // State-carrying messages are filtered per participant (see
     // participantPublicState); everything else is identical.
+    // A participant waiting for the next meeting receives no
+    // meeting content at all (state messages are sanitized by
+    // participantPublicState below).
+    const epoch = port._mpSourceKey
+      ? participantSourceEpochs.get(port._mpSourceKey) : undefined;
+    if (epoch != null && epoch > state.meetingEpoch &&
+        msg && msg.type !== 'state' &&
+        msg.type !== 'sharing-ended' &&
+        msg.type !== 'identity-assignment') return;
     let out = msg;
+    if (msg && Array.isArray(msg.viewing)) {
+      out = {
+        ...out,
+        viewing: msg.viewing.filter(
+          (entry) => !isHiddenFromParticipants(entry.pageId)),
+      };
+    }
+    // A hidden page's annotations / still image / pointer never
+    // go out, whichever path produced the message. A sync's
+    // object list is filtered the same way, so a participant
+    // joining (or rejoining) after the hide never receives them.
+    if (msg && (msg.type === 'screenshot' || msg.type === 'pointer') &&
+        isHiddenFromParticipants(msg.pageId)) return;
+    if (msg && msg.type === 'object-upsert' && msg.object &&
+        isHiddenFromParticipants(msg.object.pageId)) return;
+    if (msg && Array.isArray(msg.objects)) {
+      out = {
+        ...out,
+        objects: msg.objects.filter(
+          (obj) => !isHiddenFromParticipants(obj.pageId)),
+      };
+    }
     if (msg && msg.state && msg.type !== 'sharing-ended') {
-      out = { ...msg, state: participantPublicState(port) };
+      out = { ...out, state: participantPublicState(port) };
+    } else if (msg && msg.state && msg.type === 'sharing-ended') {
+      // The ended state still rides along for export; hidden
+      // pages stay hidden there too (other fields unchanged).
+      const visible = visibleObjects();
+      out = {
+        ...out,
+        state: {
+          ...msg.state,
+          pages: (msg.state.pages || [])
+            .filter((p) => !p.hiddenFromParticipants),
+          objectCount: visible.length,
+        },
+      };
     }
     try { port.postMessage(out); } catch (e) { /* port gone */ }
   };
@@ -1253,13 +1356,13 @@ function syncParticipant(port) {
       type: 'sync',
       // Waiting for the next meeting: no ended-meeting annotations
       // or still images leak into the new participant's screen.
-      objects: waitingNext ? [] : Array.from(objects.values()),
+      objects: waitingNext ? [] : visibleObjects(),
       generation: objectGeneration,
       state: participantPublicState(port),
     });
     if (waitingNext) return;
     for (const page of pages.values()) {
-      if (page.lastScreenshot) {
+      if (page.lastScreenshot && !page.hiddenFromParticipants) {
         port.postMessage({
           type: 'screenshot',
           pageId: page.pageId,
@@ -2215,6 +2318,27 @@ async function addSharedTab(tabId, options) {
   }
   startCaptureLoop();
   broadcastState();
+  // Sharing a tab again brings its annotations back on the
+  // participant side, including a tab that was hidden from
+  // participants while stopped (they dropped their copies when
+  // it disappeared). The still image rides along so the
+  // annotations are not floating on an empty screen until the
+  // next capture.
+  sendToParticipants({
+    type: 'sync',
+    objects: Array.from(objects.values()),
+    generation: objectGeneration,
+    state: publicState(),
+  });
+  if (page.lastScreenshot) {
+    sendToParticipants({
+      type: 'screenshot',
+      pageId: page.pageId,
+      dataUrl: page.lastScreenshot,
+      rects: page.lastScreenshotRects || null,
+      viewport: page.screenshotViewport || page.hostViewport || null,
+    });
+  }
   refreshLaunchers();
   // The added tab is presented only if its window is focused and not
   // minimized right now; refreshHostDisplay decides.
@@ -2303,8 +2427,18 @@ function disconnectAllParticipantsAfterMeetingEnd(reason) {
 // connected, the invite code stays valid, annotations stay, and
 // sharing again resumes for the same participants with no new
 // code. Ending the session is endSession below.
-function stopAllSharing() {
+// options.hideAllPages: the host pressed 「全ての共有を停止」
+// (or stopped the last tab) with the stopped-tab setting on
+// 'hide': every listed page leaves the participant side.
+// options.hidePageIds: only those pages (the per-tab
+// 「参加者側からも消す」 on the last shared tab). Closing a tab
+// or window and ending the session pass neither: those are not
+// the host's stop operation, so pages stay as they were and the
+// host can still hide one by hand afterwards.
+function stopAllSharing(options) {
   if (!state.sharing) return false;
+  const hideAll = !!(options && options.hideAllPages);
+  const hideIds = new Set((options && options.hidePageIds) || []);
   state.sharing = false;
   state.phase = 'waiting';
   state.paused = false;
@@ -2317,6 +2451,9 @@ function stopAllSharing() {
   for (const page of pages.values()) {
     page.shareStopped = true;
     page.explicitShared = false;
+    if (hideAll || hideIds.has(page.pageId)) {
+      page.hiddenFromParticipants = true;
+    }
   }
   stopCaptureLoop();
   sendToAllHosts({ type: 'stop' });
@@ -2398,10 +2535,27 @@ function endSession(reason) {
 // page stays listed as share-stopped with its annotations, and no
 // new annotations are accepted on it. Stopping the last shared tab
 // stops all sharing but keeps the session (see stopAllSharing).
-function stopSharingTab(tabId) {
+function stopSharingTab(tabId, options) {
   if (!sharedTabs.has(tabId)) return false;
+  // The stopped-tab setting applies to every host stop press,
+  // including the shared tab bar's 「共有を停止」. An explicit
+  // per-tab hide hides only that tab, whatever the setting.
+  const hideThisTab = !!(options && options.hideFromParticipants) ||
+    state.settings.stoppedTabVisibility === 'hide';
   if (sharedTabs.size <= 1) {
-    stopAllSharing();
+    // Stopping the last tab is stopping all sharing: with the
+    // setting on 'hide' every listed page leaves the
+    // participant side; an explicit hide of just this tab
+    // leaves the other retained pages as they were.
+    if (options && options.hideFromParticipants &&
+        state.settings.stoppedTabVisibility !== 'hide') {
+      const ids = Array.from(pages.values())
+        .filter((page) => page.tabId === tabId)
+        .map((page) => page.pageId);
+      stopAllSharing({ hidePageIds: ids });
+    } else {
+      stopAllSharing({ hideAllPages: hideThisTab });
+    }
     return true;
   }
   sharedTabs.delete(tabId);
@@ -2410,6 +2564,7 @@ function stopSharingTab(tabId) {
     if (page.tabId === tabId) {
       page.shareStopped = true;
       page.explicitShared = false;
+      if (hideThisTab) page.hiddenFromParticipants = true;
     }
   }
   const current = state.currentPageId ? pages.get(state.currentPageId) : null;
@@ -2421,6 +2576,30 @@ function stopSharingTab(tabId) {
   broadcastState();
   refreshLaunchers();
   refreshHostDisplay();
+  return true;
+}
+
+// 「参加者側からも消す」: remove one tab (all its pages) from
+// the participant list and screen right away, in either
+// setting — the escape hatch for a tab shared by mistake. If
+// the tab is still shared it stops first. Annotations and the
+// last image stay on the host; sharing the tab again brings
+// the tab and its annotations back (host decision 2026-12-27).
+function hideTabFromParticipants(pageId, tabId) {
+  const target = pageId ? pages.get(pageId) : null;
+  const effectiveTabId = target ? target.tabId : tabId;
+  const targets = Array.from(pages.values()).filter((page) =>
+    target && effectiveTabId == null
+      ? page.pageId === target.pageId
+      : page.tabId === effectiveTabId);
+  if (targets.length === 0) return false;
+  if (effectiveTabId != null && sharedTabs.has(effectiveTabId)) {
+    stopSharingTab(effectiveTabId, { hideFromParticipants: true });
+    return true;
+  }
+  for (const page of targets) page.hiddenFromParticipants = true;
+  broadcastState();
+  persistSessionSnapshot().catch(() => {});
   return true;
 }
 
@@ -3109,6 +3288,12 @@ function buildArchive() {
       canonicalUrl: page.canonicalUrl,
       title: page.title,
       screenshot: page.lastScreenshot || null,
+      // Host-side record only: this page was removed from the
+      // participant side while stopped. The host's save/record
+      // keeps it (with its annotations); a participant's own
+      // export never contains it, because their copies were
+      // dropped when it disappeared.
+      hiddenFromParticipants: !!page.hiddenFromParticipants,
     })),
     annotations: Array.from(objects.values())
       .map((obj) => MPArchive.archiveAnnotation(obj)),
@@ -3283,6 +3468,8 @@ function restoreSessionSnapshot() {
             tabClosed: true,
             shareStopped: true,
             explicitShared: false,
+            hiddenFromParticipants:
+              !!archivedPage.hiddenFromParticipants,
             lastScreenshot: archivedPage.screenshot || null,
             screenshotViewport: null,
             hostViewport: null,
@@ -3838,7 +4025,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const result = await addSharedTab(msg.tabId);
         sendResponse({ ...result, state: publicState() });
       } else if (msg.type === 'stop-all-sharing') {
-        stopAllSharing();
+        stopAllSharing({
+          hideAllPages:
+            state.settings.stoppedTabVisibility === 'hide',
+        });
         sendResponse({ ok: true, state: publicState() });
       } else if (msg.type === 'end-session') {
         endSession();
@@ -3848,6 +4038,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({
           ok: stopped,
           error: stopped ? undefined : 'そのタブは現在共有中ではありません',
+          state: publicState(),
+        });
+      } else if (msg.type === 'hide-tab-from-participants') {
+        const hidden = hideTabFromParticipants(msg.pageId, msg.tabId);
+        sendResponse({
+          ok: hidden,
+          error: hidden ? undefined
+            : 'そのタブは一覧にありません。画面を再読み込みしてください',
           state: publicState(),
         });
       } else if (msg.type === 'focus-shared-tab') {
@@ -3877,6 +4075,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         });
       } else if (msg.type === 'set-agent-participation') {
         const result = await setAgentParticipation(msg.enabled);
+        sendResponse({
+          ok: result.persisted,
+          error: result.persisted ? undefined
+            : '設定を保存できませんでした',
+          state: publicState(),
+        });
+      } else if (msg.type === 'set-stopped-tab-visibility') {
+        const result = await setStoppedTabVisibility(msg.value);
         sendResponse({
           ok: result.persisted,
           error: result.persisted ? undefined

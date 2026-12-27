@@ -7,6 +7,63 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.35] - 2026-12-27
+
+### English
+
+- New host setting 「共有を停止したタブの扱い」 (what happens
+  to a stopped tab on the participant side), in the session
+  screen's settings drawer and the popup settings, kept for
+  next time. 「参加者側に残す」 (the default) keeps the
+  previous behaviour: a stopped tab stays listed as
+  share-stopped with its last image and annotations visible.
+  「参加者側から消す」 removes the tab from the participant
+  list and screen when the host stops it (per tab, stop all,
+  or the shared tab bar's stop); sharing it again brings it
+  back as a new tab. Either way the annotations stay on the
+  host and return when the tab is shared again.
+- New per-tab 「参加者側からも消す」 button on the session
+  screen and popup tab rows, in both settings: on a shared
+  tab it stops and removes it from the participant side in
+  one press (for a tab shared by mistake); on a stopped tab
+  it just removes it. The host row then shows
+  「参加者側では非表示」. A hidden tab's title, URL,
+  annotations, and last image are not sent to participants
+  (including people joining while it is hidden and the agent
+  page list), the participant side drops its copies so its
+  exports do not contain it, and ending the session does not
+  bring it back. Closing a tab, navigating away, and ending
+  the session do not hide anything new. The host's save file
+  and records keep the hidden tab and its annotations,
+  marked 「参加者側では非表示でした」.
+
+### 日本語
+
+- ホスト設定「共有を停止したタブの扱い」を追加しました
+  （セッション画面の設定ドロワーとポップアップの設定。
+  次回も保持されます）。「参加者側に残す」（既定）は
+  従来どおりで、停止したタブが「共有停止中」のまま残り、
+  最後の画面と注釈が見えます。「参加者側から消す」では、
+  ホストが停止したとき（タブ単位・全ての共有を停止・
+  共有タブ上のバーの停止）にそのタブが参加者側の一覧と
+  画面から消え、再び共有すると新しいタブとして出ます。
+  どちらの場合も注釈はホスト側に保持され、再び共有
+  すると戻ります。
+- 設定によらず、そのタブだけを参加者側から消す
+  「参加者側からも消す」ボタンを、セッション画面と
+  ポップアップのタブ行に置きました。共有中のタブでは
+  停止と消去を1回押しで行い（誤って機密タブを共有した
+  とき用）、停止済みのタブではそのまま消します。消えた
+  タブはホスト側の行に「参加者側では非表示」と出ます。
+  隠したタブの題名・URL・注釈・最後の画面は参加者へ
+  送らず（隠れている間の参加・再参加や、エージェント
+  向けの共有ページ一覧も含みます）、参加者側は保持分も
+  落とすため書き出しにも出ず、セッションを終了しても
+  戻ってきません。タブを閉じる・別ページへ移動する・
+  セッションを終了することでは新たに消しません。ホスト
+  側の保存ファイルと記録には、隠したタブと注釈が
+  「参加者側では非表示でした」と付いて残ります。
+
 ## [0.6.34] - 2026-12-27
 
 ### English

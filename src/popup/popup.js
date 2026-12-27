@@ -53,9 +53,11 @@
     await call({ type: 'stop-sharing-tab', tabId: page.tabId });
   }
 
-  async function hideOneTab(page) {
+  async function toggleTabVisibility(page, hidden) {
     await call({
-      type: 'hide-tab-from-participants',
+      type: hidden
+        ? 'show-tab-to-participants'
+        : 'hide-tab-from-participants',
       pageId: page.pageId, tabId: page.tabId,
     });
   }
@@ -140,25 +142,28 @@
         button.addEventListener('click', () => stopOneTab(page));
         li.appendChild(button);
       }
-      // Hiding acts on the whole tab: keep the button while any
-      // page of this tab is still visible to participants, even
-      // if the representative page shown here is already hidden.
+      // Visibility acts on the whole tab: 「非表示」 while any
+      // page of this tab is still visible to participants, and
+      // 「表示」 once every page is hidden.
       const visiblePage = (state.pages || []).find(
         (p) => (page.tabId >= 0 ? p.tabId === page.tabId
             : p.pageId === page.pageId) &&
           !p.hiddenFromParticipants);
-      if (visiblePage) {
-        const hideButton = document.createElement('button');
-        hideButton.className = 'hide-one-tab outlined';
-        hideButton.dataset.hidePageId = visiblePage.pageId;
-        window.MPIcons.setButton(hideButton, 'visibilityOff',
-          window.MPShapes.hideTabButtonLabel());
-        hideButton.title =
-          window.MPShapes.hideTabButtonTitle(isActive);
-        hideButton.addEventListener('click',
-          () => hideOneTab(visiblePage));
-        li.appendChild(hideButton);
-      }
+      const allHidden = !visiblePage;
+      const hideButton = document.createElement('button');
+      hideButton.className = 'hide-one-tab outlined';
+      hideButton.dataset.hidePageId =
+        (visiblePage || page).pageId;
+      window.MPIcons.setButton(hideButton,
+        allHidden ? 'visibility' : 'visibilityOff',
+        window.MPShapes.hideTabButtonLabel(allHidden));
+      hideButton.title =
+        window.MPShapes.hideTabButtonTitle(isActive, allHidden);
+      hideButton.setAttribute('aria-pressed',
+        allHidden ? 'true' : 'false');
+      hideButton.addEventListener('click',
+        () => toggleTabVisibility(visiblePage || page, allHidden));
+      li.appendChild(hideButton);
       (isActive ? pageList : inactivePageList).appendChild(li);
     };
     for (const page of active) appendRow(page, true);

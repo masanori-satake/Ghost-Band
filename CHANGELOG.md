@@ -7,6 +7,45 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.36] - 2026-12-27
+
+### English
+
+- Session screen: the window list in the share frame now
+  takes the frame's full spare height instead of stopping at
+  a fixed height and leaving a large blank area under it.
+  The 「他の開始方法」 shortcut help (Alt+Shift+M,
+  Alt+Shift+H, context menu) moved from the share frame into
+  「詳細・予備」 as 「ショートカットと他の開始方法」, so
+  future shortcuts have one place to collect.
+- The per-tab 「参加者側からも消す」 button is now a short
+  「非表示」/「表示」 toggle with a stable width in both
+  states. 「表示」 brings a hidden stopped tab back to the
+  participant list and screen (last image and annotations)
+  without resuming the share.
+- The session screen header now lines up with the session
+  frame below it, so on a wide window the title and the
+  settings button stay within the frame's width instead of
+  drifting to the window edges.
+
+### 日本語
+
+- セッション画面: 共有枠のウィンドウ一覧が、固定の高さで
+  止まって下に大きな空白を残すのではなく、枠の余った
+  高さいっぱいに広がるようになりました。「他の開始方法」
+  のショートカット説明（Alt+Shift+M、Alt+Shift+H、
+  右クリックメニュー）は共有枠から「詳細・予備」の
+  「ショートカットと他の開始方法」へ移しました。今後
+  ショートカットが増えても、置き場所はここに集まります。
+- タブ行の「参加者側からも消す」ボタンは、短い
+  「非表示」／「表示」の切り替えになりました。どちらの
+  文言でもボタン幅は変わりません。「表示」は、消した
+  停止済みタブを共有を再開せずに参加者側の一覧と画面へ
+  戻します（最後の画面と注釈も戻ります）。
+- セッション画面のヘッダーが下のセッション枠の幅に
+  揃うようになりました。ウィンドウを大きくしても、
+  題名と設定ボタンが枠の外へ離れていきません。
+
 ## [0.6.35] - 2026-12-27
 
 ### English

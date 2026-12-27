@@ -364,37 +364,48 @@
     }
   }
 
-  // 「参加者側からも消す」: the per-tab escape hatch for a tab
-  // shared by mistake, offered in both stopped-tab settings.
-  // On a shared tab it stops and hides in one press; on a
-  // stopped tab it just removes it from the participant side.
-  async function hideOneTab(page) {
+  // 「非表示」/「表示」: the per-tab visibility toggle, offered
+  // in both stopped-tab settings. On a shared tab 「非表示」
+  // stops and hides in one press; on a stopped tab it just
+  // removes it from the participant side, and 「表示」 brings
+  // it back without resuming the share.
+  async function toggleTabVisibility(page, hidden) {
     try {
       const res = await chrome.runtime.sendMessage({
-        type: 'hide-tab-from-participants',
+        type: hidden
+          ? 'show-tab-to-participants'
+          : 'hide-tab-from-participants',
         pageId: page.pageId, tabId: page.tabId,
       });
       if (res && res.state) renderSharedTabs(res.state);
       setSharedTabsStatus(res && res.ok
-        ? 'このタブを参加者側の一覧と画面から消しました。' +
-          '注釈は保持され、再び共有すると戻ります。'
-        : '参加者側から消せませんでした: ' +
+        ? (hidden
+          ? 'このタブを参加者側の一覧と画面に再び表示しました。' +
+            '共有は再開していません。'
+          : 'このタブを参加者側の一覧と画面から消しました。' +
+            '注釈は保持され、「表示」で戻せます。')
+        : (hidden ? '参加者側に表示できませんでした: '
+          : '参加者側から消せませんでした: ') +
           ((res && res.error) || '不明'), !(res && res.ok));
     } catch (e) {
       setSharedTabsStatus(
-        '参加者側から消せませんでした: ' + (e && e.message || e),
-        true);
+        (hidden ? '参加者側に表示できませんでした: '
+          : '参加者側から消せませんでした: ') +
+          (e && e.message || e), true);
     }
   }
 
-  function hideTabButton(page, active) {
+  function hideTabButton(page, active, hidden) {
     const button = document.createElement('button');
     button.className = 'hide-one-tab outlined';
     button.dataset.hidePageId = page.pageId;
-    window.MPIcons.setButton(button, 'visibilityOff',
-      window.MPShapes.hideTabButtonLabel());
-    button.title = window.MPShapes.hideTabButtonTitle(active);
-    button.addEventListener('click', () => hideOneTab(page));
+    window.MPIcons.setButton(button,
+      hidden ? 'visibility' : 'visibilityOff',
+      window.MPShapes.hideTabButtonLabel(hidden));
+    button.title = window.MPShapes.hideTabButtonTitle(active, hidden);
+    button.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    button.addEventListener('click',
+      () => toggleTabVisibility(page, hidden));
     return button;
   }
 
@@ -642,8 +653,9 @@
     }
     window.MPIcons.setButton(button, 'screenShare', '開始');
     row.appendChild(text);
-    if (visiblePage && !activePage) {
-      row.appendChild(hideTabButton(visiblePage, false));
+    if (inactivePage && !activePage) {
+      row.appendChild(hideTabButton(
+        visiblePage || inactivePage, false, allHidden));
     }
     row.appendChild(button);
     return row;
@@ -1233,9 +1245,12 @@
         // Drop frames of newly hidden pages still waiting to go
         // out (Greptile review 2026-12-27).
         for (const peer of peers.values()) {
-          if (peer.pendingScreenshot &&
-              hiddenPageIds.has(peer.pendingScreenshot.pageId)) {
-            peer.pendingScreenshot = null;
+          if (peer.pendingScreenshots) {
+            for (const pageId of peer.pendingScreenshots.keys()) {
+              if (hiddenPageIds.has(pageId)) {
+                peer.pendingScreenshots.delete(pageId);
+              }
+            }
           }
         }
         nameEntryMode = s.settings && s.settings.nameEntryMode || null;
@@ -1642,17 +1657,24 @@
       // image, even if the frame was captured before the hide
       // and only reached here afterwards.
       if (hiddenPageIds.has(msg.pageId)) {
-        if (peer.pendingScreenshot === msg) {
-          peer.pendingScreenshot = null;
+        if (peer.pendingScreenshots &&
+            peer.pendingScreenshots.get(msg.pageId) === msg) {
+          peer.pendingScreenshots.delete(msg.pageId);
         }
         return;
       }
       if (peer.shrinking || peer.dc.bufferedAmount > BACKPRESSURE_LIMIT) {
-        // Keep only the newest frame for when the channel drains:
-        // dropping it outright left a participant on an older image
-        // after a scroll ended while their channel was backed up,
-        // with nothing newer ever coming on a static page.
-        peer.pendingScreenshot = msg;
+        // Keep only the newest frame per page for when the
+        // channel drains: dropping it outright left a participant
+        // on an older image after a scroll ended while their
+        // channel was backed up, with nothing newer ever coming
+        // on a static page. Per page, so re-showing a hidden
+        // stopped tab cannot lose its last image to another
+        // page's frame (HeyDeer review 2026-12-27).
+        if (!peer.pendingScreenshots) {
+          peer.pendingScreenshots = new Map();
+        }
+        peer.pendingScreenshots.set(msg.pageId, msg);
         return;
       }
       peer.shrinking = true;
@@ -1660,19 +1682,24 @@
         const dataUrl = await shrinkFrame(msg);
         // The hide may have landed while shrinking.
         if (hiddenPageIds.has(msg.pageId)) {
-          if (peer.pendingScreenshot === msg) {
-            peer.pendingScreenshot = null;
+          if (peer.pendingScreenshots &&
+              peer.pendingScreenshots.get(msg.pageId) === msg) {
+            peer.pendingScreenshots.delete(msg.pageId);
           }
           return;
         }
         if (peer.dc.readyState === 'open' &&
             peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
           peer.send({ ...msg, dataUrl });
-          if (peer.pendingScreenshot === msg) {
-            peer.pendingScreenshot = null;
+          if (peer.pendingScreenshots &&
+              peer.pendingScreenshots.get(msg.pageId) === msg) {
+            peer.pendingScreenshots.delete(msg.pageId);
           }
         } else if (peer.dc.readyState === 'open') {
-          peer.pendingScreenshot = msg;
+          if (!peer.pendingScreenshots) {
+            peer.pendingScreenshots = new Map();
+          }
+          peer.pendingScreenshots.set(msg.pageId, msg);
         }
       } catch (e) { /* drop the frame */ } finally {
         peer.shrinking = false;
@@ -1685,11 +1712,13 @@
   // Flush backed-up latest frames once their channels drain.
   setInterval(() => {
     for (const peer of peers.values()) {
-      if (peer.pendingScreenshot && !peer.shrinking &&
+      if (peer.pendingScreenshots && peer.pendingScreenshots.size &&
+          !peer.shrinking &&
           peer.dc && peer.dc.readyState === 'open' &&
           peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
-        const msg = peer.pendingScreenshot;
-        peer.pendingScreenshot = null;
+        const [pageId, msg] =
+          peer.pendingScreenshots.entries().next().value;
+        peer.pendingScreenshots.delete(pageId);
         sendToPeer(peer, msg);
       }
     }

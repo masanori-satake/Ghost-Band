@@ -117,6 +117,27 @@ function stable(name, a, b, ids) {
     check('host fits 1440x1080 without scrolling',
       fitHost.docH <= fitHost.innerH + 2 &&
         fitHost.docW <= fitHost.innerW + 2, JSON.stringify(fitHost));
+    // Wide window: header contents align with the session frame.
+    await host.setViewport({ width: 1920, height: 1080 });
+    await sleep(400);
+    const align = await host.evaluate(() => {
+      const frame = document.querySelector('.session-frame')
+        .getBoundingClientRect();
+      const logo = document.querySelector('.logo')
+        .getBoundingClientRect();
+      const settings = document.getElementById('open-settings')
+        .getBoundingClientRect();
+      return {
+        frameLeft: Math.round(frame.left),
+        frameRight: Math.round(frame.right),
+        logoLeft: Math.round(logo.left),
+        settingsRight: Math.round(settings.right),
+      };
+    });
+    check('header aligns with session frame on wide window',
+      Math.abs(align.logoLeft - align.frameLeft) <= 2 &&
+        Math.abs(align.settingsRight - align.frameRight) <= 2,
+      JSON.stringify(align));
     await host.setViewport({ width: 900, height: 1000 });
     await sleep(400);
     const narrow = await host.evaluate(() => {
@@ -216,6 +237,9 @@ function stable(name, a, b, ids) {
       fold.open = true; await sleepIn(80);
       const foldText = fold.textContent;
       fold.open = false;
+      const list = document.getElementById('shareable-tab-list');
+      const frame = document.getElementById('shared-tabs-section');
+      const retained = frame.querySelector('.retained-note');
       return {
         orderOk: order.every((v, i) => i === 0 || v > order[i - 1]),
         info,
@@ -223,6 +247,16 @@ function stable(name, a, b, ids) {
         foldHasCloseAcceptance: !!fold.querySelector(
           '#close-acceptance-button'),
         foldTextHasSessionInfo: foldText.includes('セッション情報'),
+        foldHasShortcuts: foldText.includes('ショートカットと他の開始方法') &&
+          foldText.includes('Alt+Shift+M') &&
+          foldText.includes('Alt+Shift+H'),
+        shareFrameHasNoShortcutHelp:
+          !frame.textContent.includes('他の開始方法'),
+        windowListHeight: Math.round(
+          list.getBoundingClientRect().height),
+        blankUnderRetainedNote: Math.round(
+          frame.getBoundingClientRect().bottom -
+          retained.getBoundingClientRect().bottom),
         showResolvedInAnnotationHeading: !!document.querySelector(
           '#annotation-section #show-resolved-checkbox'),
         countdownChip: !!document.getElementById('join-code-countdown'),
@@ -239,6 +273,13 @@ function stable(name, a, b, ids) {
     check('host has no next-step band', hostDom.noNextStep);
     check('details fold holds session info and close-acceptance',
       hostDom.foldHasCloseAcceptance && hostDom.foldTextHasSessionInfo);
+    check('shortcut help moved into details fold',
+      hostDom.foldHasShortcuts && hostDom.shareFrameHasNoShortcutHelp,
+      JSON.stringify(hostDom));
+    check('window list fills share frame spare height',
+      hostDom.windowListHeight > 216 &&
+        hostDom.blankUnderRetainedNote < 80,
+      JSON.stringify(hostDom));
     check('show-resolved checkbox sits in annotation section',
       hostDom.showResolvedInAnnotationHeading);
     check('invite countdown chip exists', hostDom.countdownChip);

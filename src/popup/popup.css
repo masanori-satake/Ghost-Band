@@ -110,7 +110,11 @@ button {
 /* UI整理 0.5.0: primary first, danger zone last, 44px targets. */
 button { min-height: 44px; }
 button.stop-one-tab { min-height: 36px; }
-button.hide-one-tab { min-height: 44px; }
+button.hide-one-tab {
+  min-height: 44px;
+  /* 「非表示」/「表示　」: same width in both states. */
+  min-width: 7em; justify-content: center;
+}
 #status { font-weight: 700; font-size: 14px; margin-bottom: 2px; }
 #remote-status { margin: 0 0 8px; }
 .danger-zone {

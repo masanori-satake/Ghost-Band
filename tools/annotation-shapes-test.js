@@ -694,12 +694,17 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
   assert.ok(visInputs.every((i) => !i.disabled));
   MPShapes.syncStoppedTabVisibilityInputs(visInputs, null);
   assert.ok(visInputs.every((i) => i.disabled && !i.checked));
+  assert.strictEqual(MPShapes.hideTabButtonLabel(false), '非表示');
+  assert.strictEqual(MPShapes.hideTabButtonLabel(true), '表示\u3000');
   assert.strictEqual(
-    MPShapes.hideTabButtonLabel(), '参加者側からも消す');
-  assert.match(MPShapes.hideTabButtonTitle(true),
+    MPShapes.hideTabButtonLabel(false).length,
+    MPShapes.hideTabButtonLabel(true).length);
+  assert.match(MPShapes.hideTabButtonTitle(true, false),
     /共有を停止し、参加者側の一覧と画面からも消します/);
-  assert.match(MPShapes.hideTabButtonTitle(false),
-    /注釈はホスト側に保持され、再び共有すると戻ります/);
+  assert.match(MPShapes.hideTabButtonTitle(false, false),
+    /注釈はホスト側に保持され、「表示」で戻せます/);
+  assert.match(MPShapes.hideTabButtonTitle(false, true),
+    /共有は再開せず、最後の画面と注釈が見える状態に戻ります/);
   assert.deepStrictEqual(MPShapes.sharedTabMarks(
     { hiddenFromParticipants: true }, false),
     ['共有停止済み', '参加者側では非表示']);

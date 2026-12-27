@@ -135,6 +135,13 @@ function stable(name, a, b, ids) {
       await sleepIn(350);
       const opened = document.getElementById('settings-panel')
         .classList.contains('open');
+      // Shift+Tab from the first control wraps inside the drawer
+      // instead of reaching the background.
+      document.getElementById('close-settings').focus();
+      document.dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'Tab', shiftKey: true, bubbles: true }));
+      const trapped = document.getElementById('settings-panel')
+        .contains(document.activeElement);
       document.getElementById('close-settings').click();
       await sleepIn(350);
       return {
@@ -143,11 +150,12 @@ function stable(name, a, b, ids) {
           .classList.contains('open'),
         scrollKept: Math.abs(window.scrollY - before) <= 2,
         focusBack: document.activeElement.id === 'open-settings',
+        trapped,
       };
     });
     check('settings drawer overlays and restores scroll/focus',
       drawer.opened && drawer.closed && drawer.scrollKept &&
-        drawer.focusBack, JSON.stringify(drawer));
+        drawer.focusBack && drawer.trapped, JSON.stringify(drawer));
     stable('popup sharing->ended', popSharing, popEnded, POP_IDS);
     stable('participant sharing->ended', partSharing, partEnded, PART_IDS);
     // 0.6.9: shared screen takes remaining height; the page

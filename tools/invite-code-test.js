@@ -177,11 +177,18 @@ async function check(name, fn) {
   const backgroundJs = fs.readFileSync(
     path.join(root, 'src/background/background.js'), 'utf8');
   await check('close-acceptance lives small in 詳細・予備', () => {
-    const fold = hostHtml.slice(hostHtml.indexOf('id="bottom-fold"'));
+    const fold = hostHtml.slice(
+      hostHtml.indexOf('id="bottom-fold"'),
+      hostHtml.indexOf('id="settings-scrim"'));
     assert.ok(fold.includes('セッション情報'), 'session info inside');
-    assert.ok(fold.includes('id="close-acceptance-button"'),
-      'button inside the bottom fold');
-    assert.ok(fold.includes('small-button'), 'small style');
+    const button = /<button[^>]*id="close-acceptance-button"[^>]*>/
+      .exec(fold);
+    assert.ok(button, 'button inside the bottom fold');
+    assert.ok(button[0].includes('small-button'),
+      'small style on the button itself');
+    assert.ok(fold.indexOf('セッション情報') <
+      fold.indexOf('id="close-acceptance-button"'),
+      'button under the session-info heading');
     const invite = hostHtml.slice(
       hostHtml.indexOf('class="invite-actions"'),
       hostHtml.indexOf('class="middle"'));

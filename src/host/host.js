@@ -222,6 +222,9 @@
   const openSettingsButton = document.getElementById('open-settings');
   const closeSettingsButton = document.getElementById('close-settings');
   let settingsLastFocus = null;
+  const settingsBackground = [
+    document.querySelector('.topbar'), document.querySelector('main'),
+  ].filter(Boolean);
   function openSettings() {
     settingsLastFocus = document.activeElement &&
         document.activeElement !== document.body
@@ -230,6 +233,7 @@
     settingsScrim.classList.add('open');
     settingsPanel.setAttribute('aria-hidden', 'false');
     settingsPanel.removeAttribute('inert');
+    for (const el of settingsBackground) el.inert = true;
     closeSettingsButton.focus();
   }
   function closeSettings() {
@@ -237,6 +241,7 @@
     settingsScrim.classList.remove('open');
     settingsPanel.setAttribute('aria-hidden', 'true');
     settingsPanel.setAttribute('inert', '');
+    for (const el of settingsBackground) el.inert = false;
     if (settingsLastFocus) settingsLastFocus.focus();
   }
   if (openSettingsButton) {
@@ -244,8 +249,22 @@
     closeSettingsButton.addEventListener('click', closeSettings);
     settingsScrim.addEventListener('click', closeSettings);
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' &&
-          settingsPanel.classList.contains('open')) closeSettings();
+      if (!settingsPanel.classList.contains('open')) return;
+      if (event.key === 'Escape') { closeSettings(); return; }
+      if (event.key !== 'Tab') return;
+      // Keep keyboard focus inside the drawer (aria-modal).
+      const focusable = Array.from(settingsPanel.querySelectorAll(
+        'button, input, select, textarea, a[href], [tabindex]'))
+        .filter((el) => !el.disabled && el.checkVisibility());
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey &&
+          document.activeElement === last) {
+        event.preventDefault(); first.focus();
+      }
     });
   }
 
@@ -492,9 +511,27 @@
     row.className = 'tab-row shareable-tab-row';
     const text = document.createElement('span');
     text.className = 'tab-text shareable-tab-text';
-    const titleText = document.createElement('span');
-    titleText.className = 'tab-title-text';
+    const titleText = document.createElement(
+      inactivePage ? 'button' : 'span');
+    titleText.className = 'tab-title-text' +
+      (inactivePage ? ' tab-title-button' : '');
     titleText.textContent = tab ? tab.title : inactivePage.title;
+    if (inactivePage) {
+      // A stopped tab can be shown again without resuming the
+      // share (the old inactive row's title did this).
+      const focusTabId = tab ? tab.tabId : inactivePage.tabId;
+      const focusWindowId = tab ? tab.windowId : inactivePage.windowId;
+      titleText.disabled = !tab || !!inactivePage.tabClosed;
+      titleText.title = titleText.disabled
+        ? '閉じたタブのため、表示できません（注釈は保持）'
+        : 'このタブを表示します（共有は再開しません）';
+      titleText.addEventListener('click', () => {
+        chrome.runtime.sendMessage({
+          type: 'focus-shared-tab',
+          tabId: focusTabId, windowId: focusWindowId,
+        }).catch(() => {});
+      });
+    }
     text.appendChild(titleText);
     const badges = [];
     if (tab && tab.windowFocused && tab.active) {
@@ -646,18 +683,25 @@
         box.appendChild(sharedTabRow(page, true, activeRows.length));
       }
 
-      const tabIds = new Set(win.tabs.map((t) => t.tabId));
       const otherRows = [];
+      const mergedInactive = new Set();
       for (const tab of win.tabs) {
         const activePage = activeByTab.get(tab.tabId);
         // The shared tab itself is already shown above; a shared
         // tab showing an unshared page still offers that page here.
         if (activePage && tab.shared) continue;
-        otherRows.push(otherTabRow(
-          tab, inactiveByTab.get(tab.tabId), activePage));
+        // Retained annotations belong to the page they were made
+        // on: merge only when the tab still shows that page. A
+        // tab that moved to another URL gets its own plain row,
+        // and the retained page stays as a separate row below.
+        const inactivePage = inactiveByTab.get(tab.tabId);
+        const merged = inactivePage && inactivePage.url === tab.url
+          ? inactivePage : null;
+        if (merged) mergedInactive.add(merged.pageId);
+        otherRows.push(otherTabRow(tab, merged, activePage));
       }
       for (const page of win.inactivePages) {
-        if (!tabIds.has(page.tabId)) {
+        if (!mergedInactive.has(page.pageId)) {
           otherRows.push(otherTabRow(null, page, null));
         }
       }

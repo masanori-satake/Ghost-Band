@@ -32,7 +32,9 @@ check('launcher sends launcher-start, not the sharing toggle', () => {
 
 check('background routes launcher-start to launcherStart', () => {
   assert.ok(background.includes("msg.type === 'launcher-start'"));
-  assert.ok(background.includes('await launcherStart(sender && sender.tab)'));
+  assert.ok(background.includes('await launcherStartOnce(sender && sender.tab)'));
+  assert.ok(background.includes('launcherStartsInFlight'),
+    'concurrent presses join one start');
 });
 
 check('session starts before sharing; failure shares nothing', () => {
@@ -45,9 +47,13 @@ check('session starts before sharing; failure shares nothing', () => {
   const failure = body.slice(body.indexOf('if (!invite.link)'), shareAt);
   assert.ok(failure.includes('共有は開始していません'));
   assert.ok(!failure.includes('addSharedTab'));
-  // The panel is shown on the shared page after sharing starts.
+  // The panel is shown on the shared page after sharing starts,
+  // held until the overlay port registers if needed.
   const panelAt = body.indexOf("type: 'invite-link-result'", shareAt);
   assert.ok(panelAt > shareAt);
+  assert.ok(body.includes('pendingInvitePanels.set(tab.id, panelMsg)'));
+  // A page change during the wait must not be shared.
+  assert.ok(body.includes('current.url !== startUrl'));
 });
 
 check('running session: press only adds sharing', () => {

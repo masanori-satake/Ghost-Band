@@ -31,6 +31,11 @@ const state = {
   // participants and invalidates the code (host decision
   // 2026-12-26).
   sessionActive: false,
+  // True only after the host actually started a session (invite
+  // code issued). Sharing alone does not set it: in the
+  // sharing-only state there is no session to end, so the
+  // end-session buttons stay disabled (real device 2026-12-27).
+  sessionStarted: false,
   // Incremented every time sharing starts after an end. Participants
   // carry the epoch they joined for; a connection from an ended
   // meeting can never silently become part of the next one.
@@ -548,6 +553,13 @@ const pendingInviteTabIds = new Set();
 // to the launcher flow (which shares first, then shows the panel)
 // instead of straight to the tab.
 const pendingInviteResolvers = new Map();
+// Invite panels waiting for the shared tab's overlay port to
+// register (the first share injects it; the panel result must
+// not be dropped just because the port is not there yet).
+const pendingInvitePanels = new Map(); // tabId -> message
+// One launcher start per tab at a time: a redrawn button pressed
+// again while waiting joins the same start instead of racing it.
+const launcherStartsInFlight = new Map(); // tabId -> promise
 
 // --- page identity ---------------------------------------------------
 // A page entry is one app page inside one tab. The identity is the
@@ -1025,6 +1037,7 @@ function publicState() {
   return {
     sharing: state.sharing,
     sessionActive: state.sessionActive,
+    sessionStarted: state.sessionStarted,
     meetingEpoch: state.meetingEpoch,
     phase: state.phase,
     endedReason: state.endedReason,
@@ -2187,6 +2200,7 @@ function endSession(reason) {
   const wasSharing = state.sharing || state.sessionActive;
   state.sharing = false;
   state.sessionActive = false;
+  state.sessionStarted = false;
   if (wasSharing) {
     state.sessionEndedAt = Date.now();
     if (objects.size > 0) touchArchive();
@@ -2428,6 +2442,11 @@ chrome.runtime.onConnect.addListener((port) => {
     const tabId = port.sender && port.sender.tab && port.sender.tab.id;
     if (tabId == null) return;
     hostPorts.set(tabId, port);
+    const pendingPanel = pendingInvitePanels.get(tabId);
+    if (pendingPanel) {
+      pendingInvitePanels.delete(tabId);
+      try { port.postMessage(pendingPanel); } catch (e) { /* gone */ }
+    }
     restoreSessionSnapshot().then(() => syncHost(tabId));
     port.onDisconnect.addListener(() => {
       if (hostPorts.get(tabId) === port) hostPorts.delete(tabId);
@@ -2487,13 +2506,15 @@ function handleRelayMessage(msg, relayPort) {
       joinAcceptanceByRelay.set(relayPort, msg.acceptance ||
         { open: false, code: null, expiresAt: null });
       refreshJoinAcceptance();
-      if (state.joinAcceptance.open) state.sessionActive = true;
+      if (state.joinAcceptance.open) {
+        state.sessionActive = true;
+        state.sessionStarted = true;
+      }
     }
     broadcastState();
   } else if (msg.type === 'invite-link-result') {
     const resolve = pendingInviteResolvers.get(msg.tabId);
     if (resolve) {
-      pendingInviteResolvers.delete(msg.tabId);
       resolve({ link: msg.link || null, error: msg.error || null });
     } else if (msg.tabId != null) {
       sendToHostTab(msg.tabId, {
@@ -2897,7 +2918,6 @@ function handleHostMessage(msg, tabId) {
           'セッション画面を開いて「セッションを開始する」を押してください。';
         const resolve = pendingInviteResolvers.get(tabId);
         if (resolve) {
-          pendingInviteResolvers.delete(tabId);
           resolve({ link: null, error });
         } else {
           sendToHostTab(tabId, {
@@ -3434,8 +3454,22 @@ function isShareableUrl(url) {
 // session or touching the clipboard. If the session cannot start,
 // sharing is not started either, so the host is never left
 // sharing with no way to invite.
+function launcherStartOnce(tab) {
+  if (!tab || tab.id == null) {
+    return Promise.resolve({ ok: false, error: 'タブがありません' });
+  }
+  const inFlight = launcherStartsInFlight.get(tab.id);
+  if (inFlight) return inFlight;
+  const promise = launcherStart(tab).finally(() => {
+    if (launcherStartsInFlight.get(tab.id) === promise) {
+      launcherStartsInFlight.delete(tab.id);
+    }
+  });
+  launcherStartsInFlight.set(tab.id, promise);
+  return promise;
+}
+
 async function launcherStart(tab) {
-  if (!tab || tab.id == null) return { ok: false, error: 'タブがありません' };
   if (explicitPageForTab(tab)) {
     return { ok: true, sharing: state.sharing, sessionStarted: false };
   }
@@ -3445,11 +3479,12 @@ async function launcherStart(tab) {
       error: 'このページは共有できません（http/httpsのページで使ってください）',
     };
   }
-  const sessionRunning = state.sessionActive || state.joinAcceptance.open;
+  const sessionRunning = state.sessionStarted || state.joinAcceptance.open;
   if (sessionRunning) {
     const result = await addSharedTab(tab.id);
     return { ...result, sessionStarted: false };
   }
+  const startUrl = tab.url;
   const invite = await requestInviteLink(tab.id);
   if (!invite.link) {
     return {
@@ -3458,6 +3493,19 @@ async function launcherStart(tab) {
       error: (invite.error || 'セッションを開始できませんでした。') +
         '共有は開始していません。もう一度ボタンを押すか、' +
         'セッション画面で「セッションを開始する」を押してください。',
+    };
+  }
+  // The wait can take seconds; if the tab moved to another page
+  // meanwhile, that page was never chosen for sharing. Do not
+  // share it (the session itself is started and stays usable).
+  const current = await chrome.tabs.get(tab.id).catch(() => null);
+  if (!current || current.url !== startUrl) {
+    return {
+      ok: false,
+      sessionStarted: true,
+      error: 'セッションは開始しましたが、待っている間にページが' +
+        '変わったため、共有は開始していません。共有したいページで' +
+        'もう一度ボタンを押してください。',
     };
   }
   const result = await addSharedTab(tab.id);
@@ -3470,9 +3518,14 @@ async function launcherStart(tab) {
         '。セッション画面の「2. 共有開始」から共有するタブを選んでください。',
     };
   }
-  sendToHostTab(tab.id, {
+  const panelMsg = {
     type: 'invite-link-result', link: invite.link, error: null,
-  });
+  };
+  if (hostPorts.has(tab.id)) {
+    sendToHostTab(tab.id, panelMsg);
+  } else {
+    pendingInvitePanels.set(tab.id, panelMsg);
+  }
   return { ...result, sessionStarted: true };
 }
 
@@ -3480,17 +3533,20 @@ async function launcherStart(tab) {
 // link, opening the session screen (inactive) when none is open.
 function requestInviteLink(tabId) {
   return new Promise((resolve) => {
+    const done = (result) => {
+      if (pendingInviteResolvers.get(tabId) === done) {
+        pendingInviteResolvers.delete(tabId);
+      }
+      clearTimeout(timer);
+      resolve(result);
+    };
     const timer = setTimeout(() => {
-      pendingInviteResolvers.delete(tabId);
-      resolve({
+      done({
         link: null,
         error: 'セッションを開始できませんでした（応答がありません）。',
       });
     }, 25000);
-    pendingInviteResolvers.set(tabId, (result) => {
-      clearTimeout(timer);
-      resolve(result);
-    });
+    pendingInviteResolvers.set(tabId, done);
     if (sendToOneRelay({ type: 'invite-link-request', tabId })) return;
     pendingInviteTabIds.add(tabId);
     chrome.tabs.create({
@@ -3498,15 +3554,11 @@ function requestInviteLink(tabId) {
       active: false,
     }).catch(() => {
       pendingInviteTabIds.delete(tabId);
-      const done = pendingInviteResolvers.get(tabId);
-      if (done) {
-        pendingInviteResolvers.delete(tabId);
-        done({
-          link: null,
-          error: 'セッション画面を開けませんでした。拡張アイコンから' +
-            'セッション画面を開いて「セッションを開始する」を押してください。',
-        });
-      }
+      done({
+        link: null,
+        error: 'セッション画面を開けませんでした。拡張アイコンから' +
+          'セッション画面を開いて「セッションを開始する」を押してください。',
+      });
     });
   });
 }
@@ -3639,7 +3691,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }).catch(() => {});
         sendResponse({ ok: true });
       } else if (msg.type === 'launcher-start') {
-        const result = await launcherStart(sender && sender.tab);
+        const result = await launcherStartOnce(sender && sender.tab);
         sendResponse({ ...result, state: publicState() });
       } else if (msg.type === 'toggle-sharing-current') {
         const result = await toggleSharingForTab(sender && sender.tab);

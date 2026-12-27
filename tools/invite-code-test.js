@@ -20,24 +20,36 @@ async function check(name, fn) {
   await check('ui state: valid code copies, no reissue button', () => {
     assert.deepStrictEqual(
       inviteCodeUiState({ open: true, expired: false }),
-      { copyEnabled: true, showReissueButton: false });
+      { copyEnabled: true, showReissueButton: false,
+        participantLimitReached: false });
   });
   await check('ui state: expired, auto-reissue pending', () => {
     assert.deepStrictEqual(
       inviteCodeUiState({ open: true, expired: true }),
-      { copyEnabled: false, showReissueButton: false });
+      { copyEnabled: false, showReissueButton: false,
+        participantLimitReached: false });
   });
   await check('ui state: auto-reissue failed shows fallback', () => {
     assert.deepStrictEqual(
       inviteCodeUiState({
         open: true, expired: true, autoReissueFailed: true }),
-      { copyEnabled: false, showReissueButton: true });
+      { copyEnabled: false, showReissueButton: true,
+        participantLimitReached: false });
   });
   await check('ui state: no session, nothing enabled', () => {
     assert.deepStrictEqual(
       inviteCodeUiState({ open: false, expired: true,
         autoReissueFailed: true }),
-      { copyEnabled: false, showReissueButton: false });
+      { copyEnabled: false, showReissueButton: false,
+        participantLimitReached: false });
+  });
+
+  await check('ui state: participant cap shows reissue', () => {
+    assert.deepStrictEqual(
+      inviteCodeUiState({
+        open: true, expired: false, participantLimitReached: true }),
+      { copyEnabled: true, showReissueButton: true,
+        participantLimitReached: true });
   });
 
   await check('expiry triggers one automatic replacement', async () => {

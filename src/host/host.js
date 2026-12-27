@@ -116,6 +116,7 @@
     nextStepEl.title = detail;
   }
   let lastSharedTabsState = null;
+  let participantCount = 0;
   const stopArmer = window.MPShapes.createStopArmer(() => {
     if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
   });
@@ -254,13 +255,11 @@
   // Clicking a title brings that tab (and its window) to the front;
   // a closed tab is shown but cannot be clicked.
   async function stopOneSharedTab(page, activeCount) {
-    if (!stopArmer.press('tab:' + page.tabId)) {
-      setSharedTabsStatus(activeCount > 1
-        ? 'このタブだけ共有を止めます。もう一度押すと停止します。'
-        : 'このタブが最後の共有タブです。もう一度押すと共有を停止します（セッションと参加者の接続は続きます）。', false);
-      if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
-      return;
-    }
+    // One press: stopping sharing is reversible (share again) and
+    // the session/participants continue, so no confirm step. The
+    // two-press confirm is only for ending the session, which
+    // disconnects participants (real device 2026-12-27: the
+    // armed first press read as "no reaction").
     try {
       const res = await chrome.runtime.sendMessage({
         type: 'stop-sharing-tab', tabId: page.tabId,
@@ -279,14 +278,7 @@
   }
 
   async function stopAllSharedTabs(activeCount) {
-    if (!stopArmer.press('all')) {
-      setSharedTabsStatus(
-        '現在共有中の' + activeCount +
-        'タブすべてを止めます。もう一度押すと全ての共有を停止します' +
-        '（セッションと参加者の接続は続きます）。', false);
-      if (lastSharedTabsState) renderSharedTabs(lastSharedTabsState);
-      return;
-    }
+    // One press, like stopOneSharedTab (reversible).
     try {
       const res = await chrome.runtime.sendMessage(
         { type: 'stop-all-sharing' });
@@ -358,13 +350,11 @@
     li.appendChild(button);
 
     if (active) {
-      const armed = stopArmer.isArmed('tab:' + page.tabId);
       const stopButton = document.createElement('button');
-      stopButton.className =
-        'stop-one-tab danger-outlined' + (armed ? ' armed' : '');
+      stopButton.className = 'stop-one-tab danger-outlined';
       stopButton.dataset.stopTabId = String(page.tabId);
       window.MPIcons.setButton(stopButton, 'stop',
-        window.MPShapes.stopTabButtonLabel(armed, activeCount));
+        window.MPShapes.stopTabButtonLabel());
       stopButton.title =
         window.MPShapes.stopTabButtonTitle(activeCount);
       stopButton.addEventListener('click', () =>
@@ -410,16 +400,16 @@
       : '共有中のタブが無いため、止めるものはありません';
     updateNextStep();
     window.MPIcons.setButton(stopAllSharingButton, 'stop',
-      stopArmer.isArmed('all')
-        ? '本当に全ての共有を停止？'
-        : '全ての共有を停止');
-    stopAllSharingButton.classList.toggle('armed', stopArmer.isArmed('all'));
+      '全ての共有を停止');
     if (endSessionButton) {
-      endSessionButton.disabled = !state.sessionActive;
-      endSessionButton.title = state.sessionActive
+      // Sharing alone is not a started session: nothing to end
+      // until an invite code has been issued (2026-12-27).
+      endSessionButton.disabled = !state.sessionStarted;
+      endSessionButton.title = state.sessionStarted
         ? 'セッションを終了します。参加者は切断され、招待コードは' +
           '無効になります'
-        : 'セッションが始まっていないため、終了するものはありません';
+        : 'セッションを開始していないため、終了するものは' +
+          'ありません（共有だけの状態です）';
       window.MPIcons.setButton(endSessionButton, 'close',
         stopArmer.isArmed('end')
           ? '本当にセッションを終了する？'
@@ -988,6 +978,8 @@
         renderArchive(s);
         renderShareableTabs();
         renderPresence(s.presenceEvents);
+        participantCount = (s.participants || []).filter(
+          (person) => person.status === 'connected').length;
         renderParticipantRoster(s.participants);
         const captureDiag = document.getElementById('capture-diagnostic');
         if (captureDiag && s.captureStats) {
@@ -1879,6 +1871,7 @@
       open,
       expired: codeExpired,
       autoReissueFailed: !!(acceptance && acceptance.autoReissueFailed),
+      participantLimitReached: open && participantCount >= 32,
     });
     openAcceptanceButton.disabled = open || !pusherConfigComplete;
     reissueCodeButton.hidden = !codeUi.showReissueButton;
@@ -1891,8 +1884,11 @@
       : !pusherConfigComplete
         ? '接続設定が未完了のため、セッションを開始できません'
         : '招待コードを発行してセッションを開始します';
-    reissueCodeButton.title =
-      '自動で再発行できなかった招待コードを発行し直します';
+    reissueCodeButton.title = codeUi.participantLimitReached &&
+        !codeExpired
+      ? '参加者が上限（32人）に達しています。再発行すると' +
+        '新しい招待コードで参加を受け付けられます'
+      : '自動で再発行できなかった招待コードを発行し直します';
     closeAcceptanceButton.title = open
       ? '新しい参加を締め切ります（参加中の人はそのままです。セッションは続きます）'
       : '新しい参加は既に締め切られています';
@@ -2944,7 +2940,13 @@
       if (tick % 15 === 0) sendPresence();
       renderAcceptance();
       if (acceptance === started && started.gate.isExpired()) {
-        notifyAcceptance();
+        // Notify the expiry once per code, not every second:
+        // each notify rebroadcasts state and rebuilds lists.
+        const expiryKey = started.meetingId + ':' + started.gate.expiresAt;
+        if (started.expiryNotifiedKey !== expiryKey) {
+          started.expiryNotifiedKey = expiryKey;
+          notifyAcceptance();
+        }
         autoReissuer.maybeAutoReissue({
           key: started.meetingId + ':' + started.gate.expiresAt,
           expired: true,

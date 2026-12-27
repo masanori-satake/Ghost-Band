@@ -559,8 +559,9 @@
       'ホストに新しい招待リンクをもらってください。',
     attempts: '参加の試行回数が上限に達しました。' +
       'ホストに招待コードを再発行してもらってください。',
-    closed: 'ホストが新しい参加を締め切っています。' +
-      'セッションが再び開始したら、招待コードを入力し直してください。',
+    closed: 'ホストが新しい参加を締め切っているか、' +
+      'セッションを終了しています。締め切りならホストに新しい参加の' +
+      '再開を、終了なら新しい招待コードを、ホストに確認してください。',
     'meeting-ended': 'セッションが終了したため、この招待コードは' +
       '無効になりました。ホストから新しい招待コードを' +
       'もらってください。',
@@ -640,12 +641,11 @@
     return marks;
   }
 
-  function stopTabButtonLabel(armed, activeCount) {
+  function stopTabButtonLabel() {
     // Per-row button: the row names the tab, so no demonstrative.
     // Scope (other tabs continue / whole sharing ends) is in title.
-    return armed
-      ? '本当に共有を停止？'
-      : '共有を停止';
+    // One press stops (reversible); no confirm step.
+    return '共有を停止';
   }
 
   function stopTabButtonTitle(activeCount) {
@@ -654,9 +654,9 @@
       : '最後の共有タブです。止めると共有中のタブが無くなりますが、セッションと参加者の接続は続きます';
   }
 
-  // Two-step stop: first press arms (label changes), second press
-  // within 3s confirms. One armer serves both the per-tab buttons
-  // and stop-all, so arming one disarms the other.
+  // Two-step confirm, used only for ending the session (which
+  // disconnects participants): first press arms (label changes),
+  // second press within 5s confirms.
   function createStopArmer(onExpire) {
     let armedKey = null;
     let timer = null;
@@ -676,7 +676,7 @@
         timer = setTimeout(() => {
           clear();
           if (onExpire) onExpire();
-        }, 3000);
+        }, 5000);
         return false;
       },
     };
@@ -835,11 +835,10 @@
         addVisible: true,
         addLabel: 'このページも共有する',
         inviteVisible: false,
-        stopLabel: s.stopArmed ? '本当に共有を停止？' : '共有を停止',
+        stopLabel: '共有を停止',
         stopTitle: 'このページではなく、このタブで共有中の' +
           'ページの共有を止めます。' + (many
-            ? '他のタブの共有は続きます。' : '') +
-          'もう一度押すと停止します',
+            ? '他のタブの共有は続きます。' : '')
       };
     }
     const parts = [
@@ -852,11 +851,11 @@
       addVisible: false,
       addLabel: 'このページも共有する',
       inviteVisible: true,
-      stopLabel: s.stopArmed ? '本当に共有を停止？' : '共有を停止',
+      stopLabel: '共有を停止',
       stopTitle: (many
         ? 'このタブの共有だけを止めます（他のタブの共有は' +
           '続きます）。'
-        : '共有を停止します。') + 'もう一度押すと停止します',
+        : '共有を停止します。セッションと参加者の接続は続きます。'),
     };
   }
 

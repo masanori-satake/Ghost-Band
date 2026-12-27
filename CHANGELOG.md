@@ -27,11 +27,13 @@ All notable changes to Ghost-Band are documented here.
   in one row with the same style, since all three copy invite
   information.
 - Invite codes now replace themselves automatically when they
-  expire while a session is running; the reissue button only
-  appears if that automatic replacement fails (copy buttons stay
-  disabled until a valid code exists). The remaining-time
-  countdown is gone, since the code no longer becomes unusable
-  at expiry.
+  expire while new joins are open; the reissue button only
+  appears if that automatic replacement fails, or when the
+  32-participant cap is reached (copy buttons stay disabled
+  until a valid code exists). A code already sent stops working
+  at its expiry; the host's current code is always the valid
+  one. The remaining-time countdown is gone, since the host no
+  longer has to act before expiry.
 - The floating button now follows the session-first order: with
   no session running, one press starts the session, shares the
   tab and shows the invite panel (the link is not copied
@@ -41,6 +43,12 @@ All notable changes to Ghost-Band are documented here.
   The session screen sections and next-step guidance now read
   1. start the session, 2. choose tabs to share, then send the
   invite link.
+- Button states were audited against a state table
+  (docs/button-states.md): stopping sharing is now a single
+  press everywhere (it is reversible and the session
+  continues), the two-press confirm remains only for ending
+  the session, and "セッションを終了する" stays disabled
+  while only sharing has started and no session exists yet.
 
 ### Japanese
 
@@ -59,11 +67,14 @@ All notable changes to Ghost-Band are documented here.
 - 招待リンク・招待文・招待コードの3つのコピーボタンを、
   いずれも招待するための情報をコピーするものとして、同じ
   見た目で横並びに揃えました。
-- 招待コードは、セッション中は期限切れのたびに自動で新しい
-  コードに替わるようになりました。再発行ボタンは自動再発行に
-  失敗したときだけ現れ、有効なコードが戻るまでコピーは
-  無効です。残り時間の表示は、期限で使えなくなるわけでは
-  なくなったため外しました。
+- 招待コードは、新しい参加を受け付けている間は期限切れの
+  たびに自動で新しいコードに替わるようになりました。
+  再発行ボタンは自動再発行に失敗したときと、参加者が上限
+  32人に達したときだけ現れ、有効なコードが戻るまでコピーは
+  無効です。送った古いコードは期限後に使えなくなります
+  （ホスト画面の現在のコードが有効なものです）。残り時間の
+  表示は、期限前にホストが操作する必要がなくなったため
+  外しました。
 - フローティングボタンの流れをセッション先行に揃えました。
   セッション未開始で押すと「セッション開始→このタブを共有→
   招待パネル表示」まで一気に進みます（招待リンクは自動で
@@ -74,6 +85,12 @@ All notable changes to Ghost-Band are documented here.
   セッション画面の節と「次にすること」も
   「1. セッションを開始する→2. 共有するタブを選ぶ→
   招待リンクを送る」の順に揃えました。
+- ボタンの状態を状態表（docs/button-states.md）と突き合わせて
+  整理しました。共有の停止はどこでも1回押しで効くようにし
+  （戻せる操作で、セッションは続きます）、二度押し確認は
+  参加者を切断する「セッションを終了する」だけに残しました。
+  共有だけ始めてセッション未開始の間は「セッションを
+  終了する」を無効にし、理由をホバーで示します。
 
 ## [0.6.30] - 2026-12-27
 

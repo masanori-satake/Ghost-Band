@@ -20,9 +20,14 @@
     const open = !!(state && state.open);
     const expired = !!(state && state.expired);
     const failed = !!(state && state.autoReissueFailed);
+    // The auth server refuses new joins after 32 participant
+    // tokens per code, even before expiry; reissuing resets the
+    // count, so the manual button also appears at the cap.
+    const capped = !!(state && state.participantLimitReached);
     return {
       copyEnabled: open && !expired,
-      showReissueButton: open && expired && failed,
+      showReissueButton: open && ((expired && failed) || capped),
+      participantLimitReached: capped,
     };
   }
 

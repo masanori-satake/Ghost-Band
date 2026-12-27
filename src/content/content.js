@@ -221,18 +221,8 @@
     stopButton.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      if (!stopArmed) {
-        stopArmed = true;
-        updateIndicator();
-        clearTimeout(stopArmTimer);
-        stopArmTimer = setTimeout(() => {
-          stopArmed = false;
-          updateIndicator();
-        }, 3000);
-        return;
-      }
-      clearTimeout(stopArmTimer);
-      stopArmed = false;
+      // One press: stopping this tab's sharing is reversible and
+      // the session continues (2026-12-27).
       try { port.postMessage({ type: 'stop-sharing-tab' }); } catch (err) { /* gone */ }
     });
     // Invite link from the shared screen itself: starting sharing
@@ -262,7 +252,7 @@
       e.stopPropagation();
       e.preventDefault();
       inviteButton.disabled = true;
-      inviteButton.textContent = 'セッションを開始しています…';
+      inviteButton.textContent = '招待リンクを取得しています…';
       clearTimeout(inviteRequestTimer);
       inviteRequestTimer = setTimeout(() => {
         inviteButton.disabled = false;

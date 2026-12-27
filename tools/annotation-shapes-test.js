@@ -529,10 +529,9 @@ check('indicator labels name both sharing levels', () => {
   assert.strictEqual(suspended.stopLabel, '共有を停止');
   assert.match(suspended.stopTitle, /このページではなく/);
   const suspendedMany = MPShapes.indicatorLabels({
-    suspended: true, sharedTabCount: 3, stopArmed: true,
+    suspended: true, sharedTabCount: 3,
   });
-  assert.strictEqual(suspendedMany.stopLabel,
-    '本当に共有を停止？');
+  assert.strictEqual(suspendedMany.stopLabel, '共有を停止');
   assert.match(suspendedMany.stopTitle, /他のタブの共有は続きます/);
   // Shared page: no add button, invite visible, sharing label.
   const shared = MPShapes.indicatorLabels({
@@ -599,14 +598,7 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
     { tabClosed: true }, false), ['閉じたタブ']);
   assert.deepStrictEqual(MPShapes.sharedTabMarks({}, false),
     ['共有停止済み']);
-  assert.strictEqual(MPShapes.stopTabButtonLabel(false, 2),
-    '共有を停止');
-  assert.strictEqual(MPShapes.stopTabButtonLabel(true, 2),
-    '本当に共有を停止？');
-  assert.strictEqual(MPShapes.stopTabButtonLabel(false, 1),
-    '共有を停止');
-  assert.strictEqual(MPShapes.stopTabButtonLabel(true, 1),
-    '本当に共有を停止？');
+  assert.strictEqual(MPShapes.stopTabButtonLabel(), '共有を停止');
   assert.match(MPShapes.stopTabButtonTitle(1), /セッションと参加者の接続は続きます/);
   assert.strictEqual(MPShapes.rosterStatusLabel('connected'), '接続中');
   assert.strictEqual(MPShapes.rosterStatusLabel('left', true), '（退席）');

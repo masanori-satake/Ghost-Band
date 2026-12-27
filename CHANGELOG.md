@@ -36,6 +36,14 @@ All notable changes to Ghost-Band are documented here.
   the session do not hide anything new. The host's save file
   and records keep the hidden tab and its annotations,
   marked 「参加者側では非表示でした」.
+- Participant page tabs now have a small copy-icon button
+  beside the title: pressing it copies that page's URL
+  (without switching the viewed page), with a check mark and
+  a 「URLをコピーしました」 notice as feedback. It works for
+  sharing, stopped, closed, navigated-away, and ended tabs
+  alike; a tab hidden from participants is not listed, so
+  its URL does not leak. Tabs without an http(s) URL keep
+  the button, disabled, with the reason in the tooltip.
 
 ### 日本語
 
@@ -63,6 +71,15 @@ All notable changes to Ghost-Band are documented here.
   セッションを終了することでは新たに消しません。ホスト
   側の保存ファイルと記録には、隠したタブと注釈が
   「参加者側では非表示でした」と付いて残ります。
+- 参加者ページのタブ題名の横に、コピー記号だけの小さな
+  ボタンを置きました。押すとそのページのURLをコピーし
+  （表示中のページは切り替わりません）、チェック記号と
+  「URLをコピーしました」で分かります。共有中・共有
+  停止中・閉じたタブ・別ページへ移動済み・セッション
+  終了後のタブでも同じくコピーできます。参加者側から
+  消したタブは一覧に出ないためURLも漏れません。
+  http(s)でない・URLが無いタブではボタンを残したまま
+  無効にし、ホバーで理由を示します。
 
 ## [0.6.34] - 2026-12-27
 

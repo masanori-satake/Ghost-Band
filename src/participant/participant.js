@@ -2507,7 +2507,53 @@
         renderPageBar();
         updateStatus();
       });
-      pageList.appendChild(button);
+      // Copy-URL button beside the tab title (host idea
+      // 2026-12-27): icon only, so the tab strip stays compact.
+      // It copies this page's URL without switching the viewed
+      // page. Shown for every listed tab — sharing, stopped
+      // (kept visible), closed, navigated away, and after the
+      // session ends — because the URL is already visible in
+      // the tab tooltip; a tab hidden from participants is not
+      // listed at all, so nothing leaks. Without an http(s)
+      // URL the button stays, disabled, so the strip does not
+      // shift between tabs.
+      const wrap = document.createElement('div');
+      wrap.className = 'page-tab-wrap';
+      const copyButton = document.createElement('button');
+      copyButton.className = 'tab-copy-url';
+      copyButton.dataset.copyPageId = page.pageId;
+      const copyable = /^https?:\/\//.test(page.url || '');
+      copyButton.disabled = !copyable;
+      copyButton.title = copyable
+        ? 'このページのURLをコピーします'
+        : 'コピーできるURLがありません';
+      copyButton.setAttribute('aria-label',
+        (page.title || 'このページ') + 'のURLをコピー');
+      copyButton.innerHTML =
+        window.MPIcons ? window.MPIcons.svg('copy') : '';
+      copyButton.addEventListener('click', async () => {
+        const ok = await window.MPShapes.copyText(page.url);
+        copyButton.innerHTML = window.MPIcons
+          ? window.MPIcons.svg(ok ? 'check' : 'copy') : '';
+        copyButton.title = ok
+          ? 'URLをコピーしました'
+          : 'コピーできませんでした。タブのホバーでURLを確認できます';
+        showCopyToast(ok
+          ? 'URLをコピーしました。'
+          : 'コピーできませんでした。ブラウザのクリップボード許可を確認してください。');
+        clearTimeout(copyButton._copyFlashTimer);
+        copyButton._copyFlashTimer = setTimeout(() => {
+          // The strip re-renders on state changes; only restore
+          // if this button is still the one on screen.
+          if (copyButton.isConnected) {
+            copyButton.innerHTML = window.MPIcons
+              ? window.MPIcons.svg('copy') : '';
+            copyButton.title = 'このページのURLをコピーします';
+          }
+        }, 1600);
+      });
+      wrap.append(button, copyButton);
+      pageList.appendChild(wrap);
     }
   }
 

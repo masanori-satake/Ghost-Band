@@ -540,6 +540,21 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
 }
 #page-list .page-tab.same-tab-page { flex-basis: auto; max-width: min(420px, 86vw); }
 #page-list .tab-title { flex: 0 1 auto; min-width: 0; max-width: 150px; }
+/* Copy-URL icon button beside each tab title (2026-12-27):
+   same 44px height as the tab, icon only. */
+#page-list .page-tab-wrap {
+  display: flex; align-items: flex-end; gap: 2px; flex: 0 0 auto;
+  min-width: 0;
+}
+#page-list .tab-copy-url {
+  flex: none; width: 40px; min-width: 40px; height: 44px;
+  min-height: 44px; padding: 0; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 10px 10px 0 0;
+}
+#page-list .tab-copy-url .material-symbol {
+  width: 18px; height: 18px; flex: none;
+}
 #page-list .tab-badge, #page-list .tab-host-label { flex: none; }
 #follow-button { margin-bottom: 4px; min-width: 168px; }
 #follow-status { min-width: 0; flex: 0 1 220px; margin-bottom: 12px; }

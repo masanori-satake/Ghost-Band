@@ -457,6 +457,38 @@ async function waitFor(label, fn, timeoutMs) {
     });
     check('annotation placed on page B before stop checks',
       !!stickyB);
+    // Copy-URL icon button beside each participant tab title
+    // (2026-12-27): copies that page's URL, does not switch
+    // the viewed page, and gives visible feedback.
+    const copyButtons = await part.evaluate(() =>
+      Array.from(document.querySelectorAll('.tab-copy-url'))
+        .map(b => ({
+          pageId: b.dataset.copyPageId, title: b.title,
+          disabled: b.disabled,
+          label: b.getAttribute('aria-label'),
+          h: b.getBoundingClientRect().height,
+        })));
+    check('copy-URL button on every participant tab',
+      copyButtons.length >= 2 &&
+        copyButtons.every(b => !b.disabled &&
+          b.title.includes('URLをコピー') && b.h >= 44),
+      JSON.stringify(copyButtons));
+    const viewingBeforeCopy = (await pState()).viewingPageId;
+    await part.evaluate(() => {
+      const btns = document.querySelectorAll('.tab-copy-url');
+      btns[btns.length - 1].click();
+    });
+    const copyFeedback = await waitFor('copy feedback', () =>
+      part.evaluate(() => {
+        const toast = document.getElementById('copy-toast');
+        return toast && !toast.hidden &&
+          toast.textContent.includes('URLをコピーしました') &&
+          toast.textContent;
+      }));
+    check('copy-URL click gives feedback', !!copyFeedback,
+      String(copyFeedback));
+    check('copy-URL click does not switch the viewed page',
+      (await pState()).viewingPageId === viewingBeforeCopy);
 
     // --- stop the tab, then end everything ----------------------
     const stBefore = await bgState();

@@ -18,6 +18,11 @@ All notable changes to Ghost-Band are documented here.
   Alt+Shift+H, context menu) moved from the share frame into
   「詳細・予備」 as 「ショートカットと他の開始方法」, so
   future shortcuts have one place to collect.
+- The per-tab 「参加者側からも消す」 button is now a short
+  「非表示」/「表示」 toggle with a stable width in both
+  states. 「表示」 brings a hidden stopped tab back to the
+  participant list and screen (last image and annotations)
+  without resuming the share.
 
 ### 日本語
 
@@ -28,6 +33,11 @@ All notable changes to Ghost-Band are documented here.
   右クリックメニュー）は共有枠から「詳細・予備」の
   「ショートカットと他の開始方法」へ移しました。今後
   ショートカットが増えても、置き場所はここに集まります。
+- タブ行の「参加者側からも消す」ボタンは、短い
+  「非表示」／「表示」の切り替えになりました。どちらの
+  文言でもボタン幅は変わりません。「表示」は、消した
+  停止済みタブを共有を再開せずに参加者側の一覧と画面へ
+  戻します（最後の画面と注釈も戻ります）。
 
 ## [0.6.35] - 2026-12-27
 

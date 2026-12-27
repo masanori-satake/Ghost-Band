@@ -642,7 +642,40 @@ async function waitFor(label, fn, timeoutMs) {
         return st.pages.length === 0 && st.objects.length === 0 &&
           st.screenshotPageIds.length === 0 && st;
       });
-    check('参加者側からも消す removes the stopped tab', !!hiddenByButton);
+    check('非表示 removes the stopped tab', !!hiddenByButton);
+    // 「表示」 brings the stopped tab back without resuming.
+    await waitFor('show button rendered for hidden tab', () =>
+      host.evaluate(() => {
+        const btn = Array.from(
+          document.querySelectorAll('.hide-one-tab')).find(
+          (b) => !b.textContent.includes('非表示') &&
+            b.textContent.includes('表示'));
+        if (!btn) return false;
+        btn.click();
+        return true;
+      }));
+    const shownAgain = await waitFor('show button restores tab',
+      async () => {
+        const st = await pState();
+        return st.sessionWaiting &&
+          st.pages.some(p => p.url === urlB && p.shareStopped) &&
+          st.objects.length === objectsBefore &&
+          st.screenshotPageIds.length > 0 && st;
+      });
+    check('表示 restores stopped tab and annotations', !!shownAgain);
+    await waitFor('hide button rendered again', () =>
+      host.evaluate(() => {
+        const btn = Array.from(
+          document.querySelectorAll('.hide-one-tab')).find(
+          (b) => b.textContent.includes('非表示'));
+        if (!btn) return false;
+        btn.click();
+        return true;
+      }));
+    await waitFor('hidden again before reshare', async () => {
+      const st = await pState();
+      return st.pages.length === 0 && st;
+    });
     await bg({ type: 'start-sharing', tabId });
     const backAgain2 = await waitFor('reshare after hide button',
       async () => {
@@ -650,7 +683,7 @@ async function waitFor(label, fn, timeoutMs) {
         return st.sharing && st.pages.some(p => p.url === urlB) &&
           st.objects.length === objectsBefore && st;
       });
-    check('reshare after 参加者側からも消す restores annotations',
+    check('reshare after 非表示 restores annotations',
       !!backAgain2);
     // The same button on a still-shared tab stops and hides in
     // one press (the mistaken-share escape hatch).
@@ -666,7 +699,7 @@ async function waitFor(label, fn, timeoutMs) {
         return st.sessionWaiting && st.pages.length === 0 &&
           !bgSt.sharing && st;
       });
-    check('参加者側からも消す on a shared tab stops and hides it',
+    check('非表示 on a shared tab stops and hides it',
       !!hiddenWhileSharing);
     await bg({ type: 'start-sharing', tabId });
     const backAgain3 = await waitFor('reshare after shared hide',

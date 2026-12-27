@@ -364,37 +364,48 @@
     }
   }
 
-  // 「参加者側からも消す」: the per-tab escape hatch for a tab
-  // shared by mistake, offered in both stopped-tab settings.
-  // On a shared tab it stops and hides in one press; on a
-  // stopped tab it just removes it from the participant side.
-  async function hideOneTab(page) {
+  // 「非表示」/「表示」: the per-tab visibility toggle, offered
+  // in both stopped-tab settings. On a shared tab 「非表示」
+  // stops and hides in one press; on a stopped tab it just
+  // removes it from the participant side, and 「表示」 brings
+  // it back without resuming the share.
+  async function toggleTabVisibility(page, hidden) {
     try {
       const res = await chrome.runtime.sendMessage({
-        type: 'hide-tab-from-participants',
+        type: hidden
+          ? 'show-tab-to-participants'
+          : 'hide-tab-from-participants',
         pageId: page.pageId, tabId: page.tabId,
       });
       if (res && res.state) renderSharedTabs(res.state);
       setSharedTabsStatus(res && res.ok
-        ? 'このタブを参加者側の一覧と画面から消しました。' +
-          '注釈は保持され、再び共有すると戻ります。'
-        : '参加者側から消せませんでした: ' +
+        ? (hidden
+          ? 'このタブを参加者側の一覧と画面に再び表示しました。' +
+            '共有は再開していません。'
+          : 'このタブを参加者側の一覧と画面から消しました。' +
+            '注釈は保持され、「表示」で戻せます。')
+        : (hidden ? '参加者側に表示できませんでした: '
+          : '参加者側から消せませんでした: ') +
           ((res && res.error) || '不明'), !(res && res.ok));
     } catch (e) {
       setSharedTabsStatus(
-        '参加者側から消せませんでした: ' + (e && e.message || e),
-        true);
+        (hidden ? '参加者側に表示できませんでした: '
+          : '参加者側から消せませんでした: ') +
+          (e && e.message || e), true);
     }
   }
 
-  function hideTabButton(page, active) {
+  function hideTabButton(page, active, hidden) {
     const button = document.createElement('button');
     button.className = 'hide-one-tab outlined';
     button.dataset.hidePageId = page.pageId;
-    window.MPIcons.setButton(button, 'visibilityOff',
-      window.MPShapes.hideTabButtonLabel());
-    button.title = window.MPShapes.hideTabButtonTitle(active);
-    button.addEventListener('click', () => hideOneTab(page));
+    window.MPIcons.setButton(button,
+      hidden ? 'visibility' : 'visibilityOff',
+      window.MPShapes.hideTabButtonLabel(hidden));
+    button.title = window.MPShapes.hideTabButtonTitle(active, hidden);
+    button.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    button.addEventListener('click',
+      () => toggleTabVisibility(page, hidden));
     return button;
   }
 
@@ -642,8 +653,9 @@
     }
     window.MPIcons.setButton(button, 'screenShare', '開始');
     row.appendChild(text);
-    if (visiblePage && !activePage) {
-      row.appendChild(hideTabButton(visiblePage, false));
+    if (inactivePage && !activePage) {
+      row.appendChild(hideTabButton(
+        visiblePage || inactivePage, false, allHidden));
     }
     row.appendChild(button);
     return row;

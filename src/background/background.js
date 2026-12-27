@@ -2614,6 +2614,30 @@ function hideTabFromParticipants(pageId, tabId) {
   return true;
 }
 
+// 「表示」: bring a hidden stopped tab back to the participant
+// list and screen without resuming the share. Participants
+// dropped their copies while it was hidden, so re-sync them
+// (objects and last image) after clearing the flag.
+function showTabToParticipants(pageId, tabId) {
+  const target = pageId ? pages.get(pageId) : null;
+  const rawTabId = target ? target.tabId : tabId;
+  const effectiveTabId =
+    typeof rawTabId === 'number' && rawTabId >= 0 ? rawTabId : null;
+  const targets = Array.from(pages.values()).filter((page) =>
+    target && effectiveTabId == null
+      ? page.pageId === target.pageId
+      : page.tabId === effectiveTabId);
+  if (targets.length === 0) return false;
+  for (const page of targets) page.hiddenFromParticipants = false;
+  broadcastState();
+  for (const port of participantPorts) syncParticipant(port);
+  for (const port of remoteParticipants.values()) {
+    syncParticipant(port);
+  }
+  persistSessionSnapshot().catch(() => {});
+  return true;
+}
+
 // Bring a listed tab to the front from the host page's tab list.
 // A share-stopped tab that still exists can be focused after sharing
 // ends, so the host can look at it again; only a closed tab cannot.
@@ -4056,6 +4080,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({
           ok: hidden,
           error: hidden ? undefined
+            : 'そのタブは一覧にありません。画面を再読み込みしてください',
+          state: publicState(),
+        });
+      } else if (msg.type === 'show-tab-to-participants') {
+        const shown = showTabToParticipants(msg.pageId, msg.tabId);
+        sendResponse({
+          ok: shown,
+          error: shown ? undefined
             : 'そのタブは一覧にありません。画面を再読み込みしてください',
           state: publicState(),
         });

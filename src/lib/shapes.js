@@ -865,19 +865,28 @@
     }
   }
 
-  // The per-tab escape hatch, offered in both settings: stop this
-  // tab (if still shared) and remove it from the participant side
-  // at once, for a tab shared by mistake. Annotations are kept.
-  function hideTabButtonLabel() {
-    return '参加者側からも消す';
+  // The per-tab visibility toggle, offered in both settings:
+  // 「非表示」 stops this tab (if still shared) and removes it
+  // from the participant side at once, for a tab shared by
+  // mistake; 「表示」 brings a hidden stopped tab back to the
+  // participant list without resuming the share. Annotations
+  // are kept either way. The label is padded to three full-width
+  // characters in both states so the button never changes width
+  // (host decision 2026-12-27).
+  function hideTabButtonLabel(hidden) {
+    return hidden ? '表示\u3000' : '非表示';
   }
 
-  function hideTabButtonTitle(active) {
+  function hideTabButtonTitle(active, hidden) {
+    if (hidden) {
+      return 'このタブを参加者側の一覧と画面に再び表示します。' +
+        '共有は再開せず、最後の画面と注釈が見える状態に戻ります';
+    }
     return active
       ? 'このタブの共有を停止し、参加者側の一覧と画面からも' +
-        '消します。注釈はホスト側に保持され、再び共有すると戻ります'
+        '消します。注釈はホスト側に保持され、「表示」で戻せます'
       : 'このタブを参加者側の一覧と画面から消します。' +
-        '注釈はホスト側に保持され、再び共有すると戻ります';
+        '注釈はホスト側に保持され、「表示」で戻せます';
   }
 
   function syncAgentParticipationCheckbox(checkbox, enabled) {

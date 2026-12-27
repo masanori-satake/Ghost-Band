@@ -2152,8 +2152,7 @@
       // explicit join.
       if (msg.state && !applyState(msg.state)) return;
       if (!msg.state || (!msg.state.sharing &&
-          !(msg.state.sessionActive &&
-            msg.state.phase === 'waiting'))) return;
+          msg.state.phase !== 'waiting')) return;
       if (!sessionStartedAt) sessionStartedAt = Date.now();
       if (typeof msg.generation === 'number') {
         objectGeneration = msg.generation;

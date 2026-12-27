@@ -294,6 +294,8 @@ button.tab-title-button:disabled { color: var(--md-on-surface-variant); }
 }
 .shared-tab-row .hide-one-tab, .tab-row button.hide-one-tab {
   min-height: 44px; padding: 6px 12px; flex: none;
+  /* 「非表示」/「表示　」: same width in both states. */
+  min-width: 7.5em; justify-content: center;
 }
 .shared-tab-row .shared-tab { min-height: 40px; }
 details.other-tabs { margin-top: 4px; }

@@ -2152,8 +2152,7 @@
       // explicit join.
       if (msg.state && !applyState(msg.state)) return;
       if (!msg.state || (!msg.state.sharing &&
-          msg.state.phase !== 'waiting' &&
-          !msg.state.sessionActive)) return;
+          msg.state.phase !== 'waiting')) return;
       if (!sessionStartedAt) sessionStartedAt = Date.now();
       if (typeof msg.generation === 'number') {
         objectGeneration = msg.generation;
@@ -2687,12 +2686,8 @@
         currentMeetingEpoch != null && epoch < currentMeetingEpoch) {
       return false; // stale state from an earlier meeting
     }
-    // A session started before any tab is shared has phase
-    // 'idle' on the host (epoch handling depends on it), but
-    // for a joined participant it is the same waiting-for-share
-    // state as sharing stopped (real device 2026-12-27).
     const waitingSession = !!state.sessionActive && !state.sharing &&
-      state.phase !== 'ended';
+      state.phase === 'waiting';
     if (explicitJoinPending && !state.sharing && !waitingSession) {
       // Explicitly joined and waiting for the next sharing (or
       // for the name gate): update only the join-facing fields.
@@ -2708,6 +2703,14 @@
       }
       joinAcceptance = state.joinAcceptance ||
         { open: false, code: null, expiresAt: null };
+      // Joined a session that has not shared yet: the stage
+      // says 共有待ち, not the invite-code prompt. Display
+      // only — explicitJoinPending stays until the first
+      // share advances the meeting epoch (HeyDeer review
+      // 2026-12-27).
+      if (joinAcceptance.open || state.sessionActive) {
+        placeholder.textContent = '共有待ち';
+      }
       if (sessionStatus !== 'idle') setSessionStatus('idle');
       updateStatus();
       updateLeaveButton();

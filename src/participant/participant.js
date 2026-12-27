@@ -2703,6 +2703,14 @@
       }
       joinAcceptance = state.joinAcceptance ||
         { open: false, code: null, expiresAt: null };
+      // Joined a session that has not shared yet: the stage
+      // says 共有待ち, not the invite-code prompt. Display
+      // only — explicitJoinPending stays until the first
+      // share advances the meeting epoch (HeyDeer review
+      // 2026-12-27).
+      if (joinAcceptance.open || state.sessionActive) {
+        placeholder.textContent = '共有待ち';
+      }
       if (sessionStatus !== 'idle') setSessionStatus('idle');
       updateStatus();
       updateLeaveButton();

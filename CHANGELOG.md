@@ -7,6 +7,21 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.38] - 2026-12-27
+
+### English
+
+- Starting a session before sharing any tab now puts joined
+  participants in the waiting-for-share state. Their screen
+  shows 「共有待ち」 instead of keeping the invite-code prompt
+  after they have already joined.
+
+### 日本語
+
+- タブを共有する前にセッションだけ開始した場合も、参加済みの
+  参加者は共有待ちの状態になります。参加後も「招待コードを
+  入力してください」が残らず、「共有待ち」と表示されます。
+
 ## [0.6.37] - 2026-12-27
 
 ### English

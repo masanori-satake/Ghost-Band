@@ -192,6 +192,71 @@ function stable(name, a, b, ids) {
       fit.stageW <= fit.wrapW, JSON.stringify(fit));
     check('participant ended banner shown', !banner.hidden, JSON.stringify(banner));
     check('participant leave button is 閉じる', /閉じる/.test(banner.leave), banner.leave);
+    // Real-device-checks reorg (2026-12-27): DOM-level facts that
+    // used to be person-only items are asserted here instead.
+    const hostDom = await host.evaluate(async () => {
+      const sleepIn = (ms) => new Promise((r) => setTimeout(r, ms));
+      const y = (id) => document.getElementById(id)
+        .getBoundingClientRect().y;
+      const order = ['presence-section', 'annotation-section',
+        'archive-save-box', 'archive-resume-box']
+        .map(y);
+      const info = {};
+      for (const btn of document.querySelectorAll('[data-info-toggle]')) {
+        const target = document.getElementById(
+          btn.getAttribute('data-info-toggle'));
+        btn.click(); await sleepIn(80);
+        info[btn.getAttribute('data-info-toggle')] =
+          !target.hidden && target.textContent.trim().length > 0;
+        btn.click(); await sleepIn(80);
+        info[btn.getAttribute('data-info-toggle')] =
+          info[btn.getAttribute('data-info-toggle')] && target.hidden;
+      }
+      const fold = document.getElementById('bottom-fold');
+      fold.open = true; await sleepIn(80);
+      const foldText = fold.textContent;
+      fold.open = false;
+      return {
+        orderOk: order.every((v, i) => i === 0 || v > order[i - 1]),
+        info,
+        noNextStep: !document.body.textContent.includes('次にすること'),
+        foldHasCloseAcceptance: !!fold.querySelector(
+          '#close-acceptance-button'),
+        foldTextHasSessionInfo: foldText.includes('セッション情報'),
+        showResolvedInAnnotationHeading: !!document.querySelector(
+          '#annotation-section #show-resolved-checkbox'),
+        countdownChip: !!document.getElementById('join-code-countdown'),
+        stopAllInShareHeader: !!document.querySelector(
+          '#shared-tabs-section #stop-all-sharing-button'),
+      };
+    });
+    check('host right column order presence>annotations>save>resume',
+      hostDom.orderOk, JSON.stringify(hostDom));
+    check('host info buttons toggle their explanations',
+      Object.values(hostDom.info).length === 3 &&
+        Object.values(hostDom.info).every(Boolean),
+      JSON.stringify(hostDom.info));
+    check('host has no next-step band', hostDom.noNextStep);
+    check('details fold holds session info and close-acceptance',
+      hostDom.foldHasCloseAcceptance && hostDom.foldTextHasSessionInfo);
+    check('show-resolved checkbox sits in annotation section',
+      hostDom.showResolvedInAnnotationHeading);
+    check('invite countdown chip exists', hostDom.countdownChip);
+    check('stop-all button sits in share frame',
+      hostDom.stopAllInShareHeader);
+    const hint = await part.evaluate(async () => {
+      const sleepIn = (ms) => new Promise((r) => setTimeout(r, ms));
+      const panel = document.getElementById('hint');
+      document.getElementById('hint-button').click();
+      await sleepIn(80);
+      const opened = !panel.hidden;
+      document.dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'Escape', bubbles: true }));
+      await sleepIn(80);
+      return { opened, closedByEscape: panel.hidden };
+    });
+    check('participant usage hint opens and Escape closes it',
+      hint.opened && hint.closedByEscape, JSON.stringify(hint));
     console.log(JSON.stringify({ hostIdle, hostSharing, hostEnded,
       popIdle, popSharing, partIdle, partSharing, partEnded }, null, 1));
   } finally { await browser.close(); server.close(); }

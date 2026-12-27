@@ -483,7 +483,9 @@ async function waitFor(label, fn, timeoutMs) {
     check('background session stays active with no shared tab',
       bgWaiting.sessionActive && !bgWaiting.sharing &&
       bgWaiting.phase === 'waiting');
-    const objectsBefore = (await pState()).objects.length;
+    const objectIdsBefore = (await pState()).objects
+      .map(o => o.id).sort();
+    const objectsBefore = objectIdsBefore.length;
     // Sharing again resumes for the same participant, no new code,
     // annotations preserved.
     const reshare = await bg({ type: 'start-sharing', tabId });
@@ -494,8 +496,13 @@ async function waitFor(label, fn, timeoutMs) {
     });
     check('reshare reaches the same participant, annotate resumes',
       !!resumed);
+    const objectIdsAfter = (await pState()).objects
+      .map(o => o.id).sort();
     check('annotations survive stop-all and reshare',
-      (await pState()).objects.length === objectsBefore);
+      objectIdsBefore.length > 0 &&
+        JSON.stringify(objectIdsAfter) ===
+          JSON.stringify(objectIdsBefore),
+      JSON.stringify({ objectIdsBefore, objectIdsAfter }));
     // --- stopped-tab visibility (2026-12-27) --------------------
     // Setting 'hide': stopping removes the tab from the
     // participant list/screen (annotations and still image

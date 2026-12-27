@@ -1209,6 +1209,10 @@ function participantPublicState(port) {
     currentPageId: null,
     hostDisplayStatus: 'none',
     pages: [],
+    // Empty because withheld (not greeted / next meeting),
+    // not because pages were hidden: the participant must
+    // keep its export data (CodeRabbit review 2026-12-27).
+    pagesWithheld: true,
     participants: full.participants.filter(
       (person) => person.status === 'connected'),
     presenceEvents: [],
@@ -2547,8 +2551,7 @@ function stopSharingTab(tabId, options) {
     // setting on 'hide' every listed page leaves the
     // participant side; an explicit hide of just this tab
     // leaves the other retained pages as they were.
-    if (options && options.hideFromParticipants &&
-        state.settings.stoppedTabVisibility !== 'hide') {
+    if (options && options.hideFromParticipants) {
       const ids = Array.from(pages.values())
         .filter((page) => page.tabId === tabId)
         .map((page) => page.pageId);
@@ -2576,6 +2579,9 @@ function stopSharingTab(tabId, options) {
   broadcastState();
   refreshLaunchers();
   refreshHostDisplay();
+  // The hidden flag must survive a worker restart right after
+  // this stop, not only the next scheduled snapshot.
+  if (hideThisTab) persistSessionSnapshot().catch(() => {});
   return true;
 }
 

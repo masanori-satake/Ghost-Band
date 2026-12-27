@@ -286,9 +286,11 @@ button.tab-title-button:hover:not(:disabled) {
   text-decoration: underline; background: var(--md-surface-container);
 }
 button.tab-title-button:disabled { color: var(--md-on-surface-variant); }
-.tab-row button, .shared-tab-row .stop-one-tab,
-.shared-tab-row .hide-one-tab {
+.tab-row button, .shared-tab-row .stop-one-tab {
   min-height: 40px; padding: 6px 12px; flex: none;
+}
+.shared-tab-row .hide-one-tab, .tab-row button.hide-one-tab {
+  min-height: 44px; padding: 6px 12px; flex: none;
 }
 .shared-tab-row .shared-tab { min-height: 40px; }
 details.other-tabs { margin-top: 4px; }

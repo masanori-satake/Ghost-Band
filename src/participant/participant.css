@@ -583,6 +583,13 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
   background: transparent; color: inherit;
   border: none; border-radius: 8px;
 }
+/* Hit area 44x44 while the visible symbol stays small and
+   inset (approved mockup v3): the pseudo-element extends
+   the clickable box without changing the tab's contour. */
+#page-list .tab-copy-url::after {
+  content: ''; position: absolute; top: -6px; bottom: -6px;
+  left: -4px; right: -4px;
+}
 #page-list .tab-copy-url::before {
   content: ''; position: absolute; left: -2px; top: 6px; bottom: 6px;
   width: 1px; background: rgba(255,255,255,0.18);

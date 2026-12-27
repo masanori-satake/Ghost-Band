@@ -1522,6 +1522,15 @@
           type: 'set-stopped-tab-visibility', value: input.value,
         });
         if (res && !res.ok) {
+          // Sync the radios from the background's confirmed
+          // value so the display never disagrees with it.
+          const confirmed = res.state && res.state.settings &&
+            res.state.settings.stoppedTabVisibility;
+          if (confirmed) {
+            stoppedTabVisibility = confirmed;
+            window.MPShapes.syncStoppedTabVisibilityInputs(
+              stoppedTabVisibilityInputs, confirmed);
+          }
           pusherStatusHoldUntil = Date.now() + 10000;
           pusherStatus.textContent =
             '「共有を停止したタブの扱い」の設定を保存できませんでした。' +
@@ -1529,7 +1538,21 @@
             'するにはもう一度選び直してください。';
           renderPusherDiagnostic();
         }
-      } catch (e) { /* background will resync on reconnect */ }
+      } catch (e) {
+        // No answer: re-read the confirmed value instead of
+        // leaving the radios on an unapplied choice.
+        try {
+          const res = await chrome.runtime.sendMessage(
+            { type: 'get-state' });
+          const confirmed = res && res.state && res.state.settings &&
+            res.state.settings.stoppedTabVisibility;
+          if (confirmed) {
+            stoppedTabVisibility = confirmed;
+            window.MPShapes.syncStoppedTabVisibilityInputs(
+              stoppedTabVisibilityInputs, confirmed);
+          }
+        } catch (e2) { /* next state broadcast resyncs */ }
+      }
     });
   }
 

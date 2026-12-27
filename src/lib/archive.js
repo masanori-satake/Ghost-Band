@@ -464,10 +464,13 @@
     pages.forEach((page, index) => {
       lines.push('## ' + (index + 1) + '. ' +
         (page.title || page.url || ''));
-      if (page.url) lines.push('');
+      if (page.url || page.hiddenFromParticipants) lines.push('');
       if (page.url) lines.push(page.url +
         (page.hiddenFromParticipants
           ? '（参加者側では非表示でした）' : ''));
+      else if (page.hiddenFromParticipants) {
+        lines.push('（参加者側では非表示でした）');
+      }
       lines.push('');
       const objs = byPage.get(page.pageId) || [];
       if (!objs.length) {

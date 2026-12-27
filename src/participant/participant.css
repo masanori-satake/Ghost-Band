@@ -540,17 +540,44 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
 }
 #page-list .page-tab.same-tab-page { flex-basis: auto; max-width: min(420px, 86vw); }
 #page-list .tab-title { flex: 0 1 auto; min-width: 0; max-width: 150px; }
-/* Copy-URL icon button beside each tab title (2026-12-27):
-   same 44px height as the tab, icon only. */
+/* Copy-URL icon button inside each tab, beside the title
+   (2026-12-27): the wrap is the tab surface so title and
+   copy symbol read as one tab, not two. */
 #page-list .page-tab-wrap {
-  display: flex; align-items: flex-end; gap: 2px; flex: 0 0 auto;
-  min-width: 0;
+  display: flex; align-items: center; flex: 0 0 auto;
+  min-width: 0; height: 44px; min-height: 44px;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  border-radius: 14px 14px 0 0;
+}
+#page-list .page-tab-wrap:hover { background: #36343b; }
+#page-list .page-tab-wrap.viewing {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+#page-list .page-tab-wrap.viewing:hover { background: #4a4668; }
+#page-list .page-tab-wrap.same-tab-page {
+  box-shadow: inset 3px 0 0 rgba(255,181,157,0.55);
+}
+#page-list .page-tab-wrap .page-tab,
+#page-list .page-tab-wrap .page-tab:hover,
+#page-list .page-tab-wrap .page-tab.viewing,
+#page-list .page-tab-wrap .page-tab.viewing:hover {
+  background: transparent; color: inherit; box-shadow: none;
+  height: 44px; min-height: 44px; padding-right: 2px;
 }
 #page-list .tab-copy-url {
   flex: none; width: 40px; min-width: 40px; height: 44px;
-  min-height: 44px; padding: 0; margin: 0;
+  min-height: 44px; padding: 0; margin: 0 4px 0 0;
   display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 10px 10px 0 0;
+  background: transparent; border: none; color: inherit;
+  border-radius: 999px;
+}
+#page-list .tab-copy-url:not(:disabled):hover {
+  background: rgba(255,255,255,0.14);
+}
+#page-list .page-tab-wrap.viewing .tab-copy-url:not(:disabled):hover {
+  background: rgba(38,50,56,0.14);
 }
 #page-list .tab-copy-url .material-symbol {
   width: 18px; height: 18px; flex: none;

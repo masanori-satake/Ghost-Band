@@ -2518,7 +2518,13 @@
       // URL the button stays, disabled, so the strip does not
       // shift between tabs.
       const wrap = document.createElement('div');
-      wrap.className = 'page-tab-wrap';
+      // The wrap carries the tab surface (background, frame,
+      // state colours) so title and copy symbol read as one
+      // tab, not two (real-device feedback 2026-12-27).
+      wrap.className = 'page-tab-wrap' +
+        (isViewing ? ' viewing' : '') +
+        (isHostCurrent ? ' host-current' : '') +
+        ((page.tabPageCount || 1) > 1 ? ' same-tab-page' : '');
       const copyButton = document.createElement('button');
       copyButton.className = 'tab-copy-url';
       copyButton.dataset.copyPageId = page.pageId;

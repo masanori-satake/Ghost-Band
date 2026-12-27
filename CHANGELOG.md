@@ -7,6 +7,26 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.37] - 2026-12-27
+
+### English
+
+- Follow-up to the HeyDeer review of 0.6.36: the window list
+  no longer grows the share frame as tabs are expanded (its
+  content does not set the frame height; rows scroll inside
+  the list), and a backed-up older frame can no longer be
+  flushed after a newer frame of the same page and roll a
+  participant's screen back.
+
+### 日本語
+
+- 0.6.36のHeyDeerレビューの残りへの対応です。タブを多数
+  展開してもウィンドウ一覧が共有枠を押し広げなくなりました
+  （一覧の中身が枠の高さを決めず、行は一覧の中でスクロール
+  します）。また、送信待ちだった古い画面が、同じページの
+  新しい画面の後に届いて参加者の表示が巻き戻ることも
+  なくなりました。
+
 ## [0.6.36] - 2026-12-27
 
 ### English

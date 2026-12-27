@@ -237,7 +237,7 @@ details.fold > summary::-webkit-details-marker { display: none; }
    below the list. */
 .window-list {
   display: grid; gap: 8px; margin-top: 4px; align-content: start;
-  flex: 1 1 auto; min-height: 216px; max-height: 640px;
+  flex: 1 1 0; min-height: 216px; max-height: 640px;
   overflow-y: auto; padding-right: 6px; scrollbar-width: thin;
 }
 .window-box {

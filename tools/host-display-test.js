@@ -119,7 +119,7 @@ check('session screen layout v13 structure', () => {
   assert.ok(html.includes('終了すると参加者は切断され'));
   // Countdown chip + auto-replace note beside the invite code.
   assert.ok(html.includes('id="join-code-countdown"'));
-  assert.ok(/\.window-list \{[^}]*flex: 1 1 auto[^}]*min-height: 216px[^}]*max-height: 640px[^}]*overflow-y: auto/
+  assert.ok(/\.window-list \{[^}]*flex: 1 1 0[^}]*min-height: 216px[^}]*max-height: 640px[^}]*overflow-y: auto/
     .test(css), 'window list fills spare frame height, inner scroll');
   // Shortcut help lives in the bottom details fold, not the share
   // frame, so the window list gets the frame's full height.

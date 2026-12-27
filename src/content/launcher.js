@@ -62,7 +62,9 @@
     button = document.createElement('button');
     button.className = 'mp-launcher';
     button.title =
-      'Ghost-Band: このページの共有を開始します（Alt+Shift+M）\n' +
+      'Ghost-Band: セッションを開始してこのページを共有し、' +
+      '招待パネルを表示します（セッション中はこのページの共有だけを' +
+      '追加します。Alt+Shift+M）\n' +
       '上下にドラッグすると位置を変えられます';
     button.innerHTML =
       (window.MPIcons ? window.MPIcons.svg('screenShare') : '') +
@@ -72,7 +74,7 @@
       button.disabled = true;
       try {
         const res = await chrome.runtime.sendMessage({
-          type: 'toggle-sharing-current',
+          type: 'launcher-start',
         });
         if (res && res.ok && res.sharing) {
           // The sharing overlay (top-right) takes over from here.
@@ -80,10 +82,10 @@
           removeButton();
           return;
         }
-        button.title = '共有を開始できませんでした: ' +
+        button.title = '開始できませんでした: ' +
           ((res && res.error) || '不明');
       } catch (e) {
-        button.title = '共有を開始できませんでした: ' +
+        button.title = '開始できませんでした: ' +
           (e && e.message || e);
       }
       button.disabled = false;

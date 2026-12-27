@@ -44,22 +44,13 @@
       null;
   }
 
+  // One press: stopping sharing is reversible and the session
+  // continues. Two-press confirm is only for ending the session.
   async function stopOneTab(page) {
-    if (!stopArmer.press('tab:' + page.tabId)) {
-      if (lastState) render(lastState);
-      status.textContent = 'もう一度押すと停止します';
-      return;
-    }
     await call({ type: 'stop-sharing-tab', tabId: page.tabId });
   }
 
   async function stopAllTabs() {
-    if (!stopArmer.press('all')) {
-      if (lastState) render(lastState);
-      status.textContent =
-        'もう一度押すと全ての共有を停止します（セッションは続きます）';
-      return;
-    }
     await call({ type: 'stop-all-sharing' });
   }
 
@@ -121,13 +112,11 @@
       text.title = page.url;
       li.appendChild(text);
       if (isActive) {
-        const armed = stopArmer.isArmed('tab:' + page.tabId);
         const button = document.createElement('button');
-        button.className =
-          'stop-one-tab danger-outlined' + (armed ? ' armed' : '');
+        button.className = 'stop-one-tab danger-outlined';
         button.dataset.stopTabId = String(page.tabId);
         window.MPIcons.setButton(button, 'stop',
-          window.MPShapes.stopTabButtonLabel(armed, active.length));
+          window.MPShapes.stopTabButtonLabel());
         button.title =
           window.MPShapes.stopTabButtonTitle(active.length);
         button.addEventListener('click', () => stopOneTab(page));
@@ -174,14 +163,14 @@
         archiveUnsaved: !!(state.archive && state.archive.unsaved),
         archiveObjectCount:
           (state.archive && state.archive.objectCount) || 0,
-        invited: connected.length > 0,
+        invited: !!(state.joinAcceptance && state.joinAcceptance.open),
       });
       nextStep.textContent = stage === 'waiting'
-        ? 'セッション中（共有停止中。共有し直せます）'
+        ? '次にすること: 共有するタブを選ぶ'
         : stage === 'resume'
         ? '次にすること: 招待で再開・保存・破棄'
         : stage === 'start'
-          ? '次にすること: 共有開始'
+          ? '次にすること: セッションを開始する'
         : stage === 'meeting'
           ? 'セッション中'
           : '次にすること: 招待リンクを送る';
@@ -203,15 +192,11 @@
     stopAllButton.title = active.length
       ? '現在共有中のタブをすべて止めます。セッション・参加者の接続は維持されます'
       : '共有中のタブが無いため、止めるものはありません';
-    window.MPIcons.setButton(stopAllButton, 'stop',
-      stopArmer.isArmed('all')
-        ? '本当に全て停止？'
-        : '全ての共有を停止');
-    stopAllButton.classList.toggle('armed', stopArmer.isArmed('all'));
-    stopButton.disabled = !state.sessionActive;
-    stopButton.title = state.sessionActive
+    window.MPIcons.setButton(stopAllButton, 'stop', '全ての共有を停止');
+    stopButton.disabled = !state.sessionStarted;
+    stopButton.title = state.sessionStarted
       ? 'セッションを終了します。参加者は切断され、招待コードは無効になります'
-      : 'セッションが始まっていないため、終了するものはありません';
+      : 'セッションを開始していないため、終了するものはありません（共有だけの状態です）';
     window.MPIcons.setButton(stopButton, 'close', stopArmer.isArmed('end')
       ? '本当に終了？'
       : 'セッション終了');
@@ -265,7 +250,7 @@
     if (count) stopAllTabs();
   });
   stopButton.addEventListener('click', () => {
-    if (lastState && lastState.sessionActive) endSession();
+    if (lastState && lastState.sessionStarted) endSession();
   });
   participantButton.addEventListener('click', () => call({ type: 'open-participant' }));
   hostButton.addEventListener('click', () => call({ type: 'open-host' }));

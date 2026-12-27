@@ -114,14 +114,15 @@
     };
   }
 
-  // How long a "copied" panel stays before closing itself. A copy
-  // the user asked for needs only a beat of feedback; an automatic
-  // copy on open stays a little longer so the status text can be
-  // read. Failure never auto-closes: the panel is the fallback
-  // (select + Ctrl+C), so it must stay until the user closes it.
-  function copyAutoCloseMs(ok, automatic) {
+  // How long a "copied" panel stays before closing itself. The
+  // copy is always the user's explicit button press (never
+  // automatic: it would overwrite the clipboard, host decision
+  // 2026-12-27), so a beat of feedback is enough. Failure never
+  // auto-closes: the panel is the fallback (select + Ctrl+C), so
+  // it must stay until the user closes it.
+  function copyAutoCloseMs(ok) {
     if (!ok) return null;
-    return automatic ? 2600 : 1400;
+    return 1400;
   }
 
   // While an annotation is dragged (move/resize), its geometry is
@@ -558,8 +559,9 @@
       'ホストに新しい招待リンクをもらってください。',
     attempts: '参加の試行回数が上限に達しました。' +
       'ホストに招待コードを再発行してもらってください。',
-    closed: 'ホストが参加の受付を閉じています。' +
-      '受付が開いたら、招待コードを入力し直してください。',
+    closed: 'ホストが新しい参加を締め切っているか、' +
+      'セッションを終了しています。締め切りならホストに新しい参加の' +
+      '再開を、終了なら新しい招待コードを、ホストに確認してください。',
     'meeting-ended': 'セッションが終了したため、この招待コードは' +
       '無効になりました。ホストから新しい招待コードを' +
       'もらってください。',
@@ -639,12 +641,11 @@
     return marks;
   }
 
-  function stopTabButtonLabel(armed, activeCount) {
+  function stopTabButtonLabel() {
     // Per-row button: the row names the tab, so no demonstrative.
     // Scope (other tabs continue / whole sharing ends) is in title.
-    return armed
-      ? '本当に共有を停止？'
-      : '共有を停止';
+    // One press stops (reversible); no confirm step.
+    return '共有を停止';
   }
 
   function stopTabButtonTitle(activeCount) {
@@ -653,9 +654,9 @@
       : '最後の共有タブです。止めると共有中のタブが無くなりますが、セッションと参加者の接続は続きます';
   }
 
-  // Two-step stop: first press arms (label changes), second press
-  // within 3s confirms. One armer serves both the per-tab buttons
-  // and stop-all, so arming one disarms the other.
+  // Two-step confirm, used only for ending the session (which
+  // disconnects participants): first press arms (label changes),
+  // second press within 5s confirms.
   function createStopArmer(onExpire) {
     let armedKey = null;
     let timer = null;
@@ -675,7 +676,7 @@
         timer = setTimeout(() => {
           clear();
           if (onExpire) onExpire();
-        }, 3000);
+        }, 5000);
         return false;
       },
     };
@@ -718,7 +719,7 @@
     const icon = button.dataset.icon || 'copy';
     setButton(button, ok ? 'check' : icon,
       ok ? 'コピーしました' : 'コピーできませんでした');
-    const ms = copyAutoCloseMs(ok, true) || 5000;
+    const ms = copyAutoCloseMs(ok) || 5000;
     clearTimeout(button._copyFlashTimer);
     button._copyFlashTimer = setTimeout(() => {
       setButton(button, icon, originalLabel);
@@ -764,7 +765,7 @@
   }
 
 
-  // 「困ったときの情報」の画面取り込み行。ホストと参加者で同じ
+  // 「セッション情報」の画面取り込み行。ホストと参加者で同じ
   // 項目名を使う（参加者がそのままホストへ伝えられるように）。
   // extra: 参加者側だけの受信回数など、途中に挟む文字列。
   function captureDiagnosticText(stats, options) {
@@ -834,11 +835,10 @@
         addVisible: true,
         addLabel: 'このページも共有する',
         inviteVisible: false,
-        stopLabel: s.stopArmed ? '本当に共有を停止？' : '共有を停止',
+        stopLabel: '共有を停止',
         stopTitle: 'このページではなく、このタブで共有中の' +
           'ページの共有を止めます。' + (many
-            ? '他のタブの共有は続きます。' : '') +
-          'もう一度押すと停止します',
+            ? '他のタブの共有は続きます。' : '')
       };
     }
     const parts = [
@@ -851,11 +851,11 @@
       addVisible: false,
       addLabel: 'このページも共有する',
       inviteVisible: true,
-      stopLabel: s.stopArmed ? '本当に共有を停止？' : '共有を停止',
+      stopLabel: '共有を停止',
       stopTitle: (many
         ? 'このタブの共有だけを止めます（他のタブの共有は' +
           '続きます）。'
-        : '共有を停止します。') + 'もう一度押すと停止します',
+        : '共有を停止します。セッションと参加者の接続は続きます。'),
     };
   }
 

@@ -96,6 +96,44 @@ async function waitFor(label, fn, timeoutMs) {
     check('host starts sharing page A', !!(startRes && startRes.ok));
     await target.bringToFront(); await sleep(800);
 
+    // Button states in the sharing-only state (no session yet):
+    // end-session must be disabled, stop-all enabled and effective
+    // in one press (docs/button-states.md, real device 2026-12-27).
+    const sharingOnly = await host.evaluate(() => ({
+      endDisabled: document.getElementById('end-session-button').disabled,
+      endTitle: document.getElementById('end-session-button').title,
+      stopAllDisabled:
+        document.getElementById('stop-all-sharing-button').disabled,
+      copyDisabled:
+        document.getElementById('copy-invite-link-button').disabled,
+      closeDisabled:
+        document.getElementById('close-acceptance-button').disabled,
+    }));
+    check('sharing-only: end-session disabled with reason',
+      sharingOnly.endDisabled &&
+        sharingOnly.endTitle.includes('開始していない'),
+      JSON.stringify(sharingOnly));
+    check('sharing-only: stop-all enabled, copy/close disabled',
+      !sharingOnly.stopAllDisabled && sharingOnly.copyDisabled &&
+        sharingOnly.closeDisabled, JSON.stringify(sharingOnly));
+    await host.evaluate(() =>
+      document.getElementById('stop-all-sharing-button').click());
+    const stoppedOnce = await waitFor('one-press stop-all', async () => {
+      const st = await bgState();
+      return st && !st.sharing ? st : null;
+    });
+    check('stop-all works in one press', !!stoppedOnce);
+    const restartRes = await host.evaluate(async (u) => {
+      const list = await chrome.runtime.sendMessage(
+        { type: 'list-shareable-tabs' });
+      const tab = list.tabs.find(t => t.url === u);
+      return chrome.runtime.sendMessage(
+        { type: 'start-sharing', tabId: tab.tabId });
+    }, urlA);
+    check('host reshares page A after stop-all',
+      !!(restartRes && restartRes.ok));
+    await target.bringToFront(); await sleep(800);
+
     // --- participant joins -------------------------------------
     const part = await browser.newPage();
     await part.setViewport({ width: 1400, height: 1000 });

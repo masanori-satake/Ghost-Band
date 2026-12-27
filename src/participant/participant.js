@@ -771,7 +771,7 @@
         '同じネットワークにつながっているか、VPNやファイアウォールが' +
         '端末同士の通信を止めていないか確認して、ホストから新しい' +
         '招待リンクをもらって入り直してください。' +
-        '下の「困ったときの情報」を開いて、その内容をホストに伝えてください。';
+        '下の「セッション情報」を開いて、その内容をホストに伝えてください。';
       pusherJoinStatus.textContent = text;
       setConnectStatus('未接続（直接接続を確立できませんでした）');
       if (peerConnection) {
@@ -896,7 +896,7 @@
               'つながっているか、VPNやファイアウォールが端末同士の' +
               '通信を止めていないか確認して、ホストから新しい' +
               '招待リンクをもらって入り直してください。' +
-              '下の「困ったときの情報」を開いて、その内容をホストに伝えてください。';
+              '下の「セッション情報」を開いて、その内容をホストに伝えてください。';
             setConnectStatus('未接続（直接接続を確立できませんでした）');
             closePusherClient();
             resetJoinCodeEntry();
@@ -1080,7 +1080,7 @@
     if (e && e.code === 'send-timeout') {
       return 'Pusherへの接続が完了せず、参加申し込みを送れませんでした。' +
         'ネットワークを確認して、もう一度参加してください。' +
-        '繰り返す場合は、下の「困ったときの情報」を開いて、その内容をホストに伝えてください。';
+        '繰り返す場合は、下の「セッション情報」を開いて、その内容をホストに伝えてください。';
     }
     if (/参加手続きが中断/.test(message)) return message;
     if ((e && e.code === 'no-ice-candidates') ||
@@ -1091,7 +1091,7 @@
       return 'ホストのセッションは確認できましたが、このブラウザで' +
         '直接接続の候補を取得できませんでした。ネットワークや' +
         'ブラウザの設定を確認するか、別のブラウザから参加して' +
-        'ください。繰り返す場合は、下の「困ったときの情報」をホストに' +
+        'ください。繰り返す場合は、下の「セッション情報」をホストに' +
         '伝えてください。';
     }
     return '接続できませんでした。招待コードが合っているか確認して、' +
@@ -1180,7 +1180,7 @@
               '認証に失敗しました。ページを再読み込みし、ホストから' +
               '新しい招待リンクをもらって開き直してください。' +
               '繰り返す場合は、下に表示した「手渡し（予備）」を使うか、' +
-              '「困ったときの情報」をホストに伝えてください。';
+              '「セッション情報」をホストに伝えてください。';
             setConnectStatus('未接続');
             revealManualConnectPanel();
             closePusherClient();
@@ -1201,18 +1201,18 @@
               pusherJoinStatus.textContent =
                 'Pusherでエラーがありました。接続は続いているため、' +
                 'このまま少し待ってください。進まない場合は、下の' +
-                '「困ったときの情報」をホストに伝えてください。';
+                '「セッション情報」をホストに伝えてください。';
             }
           } else if (detail && detail.fatal) {
             pusherJoinStatus.textContent =
               detail.stage === 'subscribed'
                 ? 'Pusherとの接続が切れました。ネットワークを確認して、' +
                   'もう一度参加してください。繰り返す場合は、下の' +
-                  '「困ったときの情報」をホストに伝えてください。'
+                  '「セッション情報」をホストに伝えてください。'
                 : 'Pusherに接続できませんでした。ネットワークや' +
                   'プロキシ、広告ブロックがWebSocketを止めていないか' +
                   '確認して、もう一度参加してください。繰り返す' +
-                  '場合は、下の「困ったときの情報」を開いて、その内容をホストに伝えてください。';
+                  '場合は、下の「セッション情報」を開いて、その内容をホストに伝えてください。';
             setConnectStatus('未接続');
             closePusherClient();
             resetJoinCodeEntry();
@@ -1362,7 +1362,7 @@
               // again, instead of dropping it silently.
               pusherJoinStatus.textContent =
                 'ホストの応答を受け取りましたが、接続情報を読み取れませんでした。' +
-                '応答の再送を待っています。進まない場合は、下の「困ったときの情報」を' +
+                '応答の再送を待っています。進まない場合は、下の「セッション情報」を' +
                 'ホストに伝えてください。';
               showPusherDiagnostic(
                 'ホスト応答=受信したが復号失敗 / 受け取った信号=' +
@@ -1444,7 +1444,7 @@
       if (!acknowledged) {
         pusherJoinStatus.textContent =
           'ホストから応答がありません。招待リンクの期限（10分）が' +
-          '切れていないか、ホストが参加の受付を開いているかを確認してください。' +
+          '切れていないか、ホストがセッションを開始しているかを確認してください。' +
           '期限切れの場合は、ホストに新しい招待リンクをもらってください。';
         setConnectStatus('未接続');
         closePusherClient();
@@ -2581,7 +2581,7 @@
     }
   }
 
-  // Capture state for 困ったときの情報: why the still image is not
+  // Capture state for セッション情報: why the still image is not
   // updating, and how many frames were dropped/repaired. Lets a
   // frozen image be split into host-not-presenting vs mismatch
   // drops from the participant side alone.

@@ -90,9 +90,9 @@
   // feedback briefly, then close without making the host press
   // 閉じる (real device 2026-12-26). Failure keeps it open as the
   // select + Ctrl+C fallback. See MPShapes.copyAutoCloseMs.
-  function scheduleInviteAutoClose(ok, automatic) {
+  function scheduleInviteAutoClose(ok) {
     clearTimeout(inviteAutoCloseTimer);
-    const ms = window.MPShapes.copyAutoCloseMs(ok, automatic);
+    const ms = window.MPShapes.copyAutoCloseMs(ok);
     if (ms == null) return;
     inviteAutoCloseTimer = setTimeout(() => {
       invitePanel.style.display = 'none';
@@ -113,14 +113,13 @@
     }
     inviteLinkInput.style.display = '';
     inviteLinkInput.value = link;
-    const copied = await window.MPShapes.copyText(link);
-    inviteStatus.textContent = copied
-      ? '招待リンクをコピーしました。Teamsチャットなどに' +
-        '貼り付けてください（有効期限は10分です）。'
-      : '招待リンクです。「コピー」を押すか、選択して' +
-        'Ctrl+Cでコピーしてください（有効期限は10分です）。';
-    if (!copied) { inviteLinkInput.focus(); inviteLinkInput.select(); }
-    scheduleInviteAutoClose(copied, true);
+    // Never copy automatically (host decision 2026-12-27): the
+    // clipboard may hold something the host still needs. Showing
+    // the panel is as far as the automation goes; copying is the
+    // host's explicit button press.
+    inviteStatus.textContent =
+      '招待リンクです。「コピー」を押して、Teamsチャットなどに' +
+      '貼り付けてください（有効期限は10分です）。';
   }
 
   function sizeViewerToggleIcon() {
@@ -222,23 +221,13 @@
     stopButton.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      if (!stopArmed) {
-        stopArmed = true;
-        updateIndicator();
-        clearTimeout(stopArmTimer);
-        stopArmTimer = setTimeout(() => {
-          stopArmed = false;
-          updateIndicator();
-        }, 3000);
-        return;
-      }
-      clearTimeout(stopArmTimer);
-      stopArmed = false;
+      // One press: stopping this tab's sharing is reversible and
+      // the session continues (2026-12-27).
       try { port.postMessage({ type: 'stop-sharing-tab' }); } catch (err) { /* gone */ }
     });
     // Invite link from the shared screen itself: starting sharing
     // in Loop (a PWA window) and then travelling to the Chrome
-    // window for 参加の受付を開く → 招待リンクをコピー was the cumbersome
+    // window for セッションを開始する → 招待リンクをコピー was the cumbersome
     // part (real device 2026-12-23). This button asks the host
     // page (via background) to open acceptance if needed and
     // return the link; it is copied here, on the shared page.
@@ -247,7 +236,8 @@
     inviteButton.type = 'button';
     inviteButton.textContent = '招待リンク';
     inviteButton.title =
-      '参加の受付を開いて、招待リンクをこの画面でコピーします';
+      'セッションを開始して、招待パネルをこの画面に表示します' +
+      '（コピーはパネルのボタンで）';
     Object.assign(inviteButton.style, {
       font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
       lineHeight: '1', flex: 'none', width: 'auto',
@@ -262,14 +252,14 @@
       e.stopPropagation();
       e.preventDefault();
       inviteButton.disabled = true;
-      inviteButton.textContent = '参加の受付を開いています…';
+      inviteButton.textContent = '招待リンクを取得しています…';
       clearTimeout(inviteRequestTimer);
       inviteRequestTimer = setTimeout(() => {
         inviteButton.disabled = false;
         inviteButton.textContent = '招待リンク';
         showInvitePanel(null,
           '招待リンクを取得できませんでした。セッション画面で' +
-          '「参加の受付を開く」を押してから、もう一度お試しください。');
+          '「セッションを開始する」を押してから、もう一度お試しください。');
       }, 25000);
       try {
         port.postMessage({ type: 'invite-link-request' });
@@ -382,7 +372,7 @@
         : 'コピーできませんでした。リンクを選択したので' +
           'Ctrl+Cでコピーしてください。';
       if (!ok) { inviteLinkInput.focus(); inviteLinkInput.select(); }
-      scheduleInviteAutoClose(ok, false);
+      scheduleInviteAutoClose(ok);
     });
     inviteCloseButton.addEventListener('click', (e) => {
       e.stopPropagation();

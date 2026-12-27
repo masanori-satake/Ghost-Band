@@ -117,6 +117,27 @@ function stable(name, a, b, ids) {
     check('host fits 1440x1080 without scrolling',
       fitHost.docH <= fitHost.innerH + 2 &&
         fitHost.docW <= fitHost.innerW + 2, JSON.stringify(fitHost));
+    // Wide window: header contents align with the session frame.
+    await host.setViewport({ width: 1920, height: 1080 });
+    await sleep(400);
+    const align = await host.evaluate(() => {
+      const frame = document.querySelector('.session-frame')
+        .getBoundingClientRect();
+      const logo = document.querySelector('.logo')
+        .getBoundingClientRect();
+      const settings = document.getElementById('open-settings')
+        .getBoundingClientRect();
+      return {
+        frameLeft: Math.round(frame.left),
+        frameRight: Math.round(frame.right),
+        logoLeft: Math.round(logo.left),
+        settingsRight: Math.round(settings.right),
+      };
+    });
+    check('header aligns with session frame on wide window',
+      Math.abs(align.logoLeft - align.frameLeft) <= 2 &&
+        Math.abs(align.settingsRight - align.frameRight) <= 2,
+      JSON.stringify(align));
     await host.setViewport({ width: 900, height: 1000 });
     await sleep(400);
     const narrow = await host.evaluate(() => {

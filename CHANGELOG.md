@@ -23,6 +23,10 @@ All notable changes to Ghost-Band are documented here.
   states. 「表示」 brings a hidden stopped tab back to the
   participant list and screen (last image and annotations)
   without resuming the share.
+- The session screen header now lines up with the session
+  frame below it, so on a wide window the title and the
+  settings button stay within the frame's width instead of
+  drifting to the window edges.
 
 ### 日本語
 
@@ -38,6 +42,9 @@ All notable changes to Ghost-Band are documented here.
   文言でもボタン幅は変わりません。「表示」は、消した
   停止済みタブを共有を再開せずに参加者側の一覧と画面へ
   戻します（最後の画面と注釈も戻ります）。
+- セッション画面のヘッダーが下のセッション枠の幅に
+  揃うようになりました。ウィンドウを大きくしても、
+  題名と設定ボタンが枠の外へ離れていきません。
 
 ## [0.6.35] - 2026-12-27
 

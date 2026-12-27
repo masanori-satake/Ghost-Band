@@ -1653,12 +1653,14 @@
     }
     if (!peer.dc || peer.dc.readyState !== 'open') return;
     if (msg.type === 'screenshot') {
+      peer.frameSeq = (peer.frameSeq || 0) + 1;
+      const frameSeq = peer.frameSeq;
       // A page hidden from participants must not send its
       // image, even if the frame was captured before the hide
       // and only reached here afterwards.
       if (hiddenPageIds.has(msg.pageId)) {
         if (peer.pendingScreenshots &&
-            peer.pendingScreenshots.get(msg.pageId) === msg) {
+            peer.pendingScreenshots.get(msg.pageId)?.msg === msg) {
           peer.pendingScreenshots.delete(msg.pageId);
         }
         return;
@@ -1674,7 +1676,7 @@
         if (!peer.pendingScreenshots) {
           peer.pendingScreenshots = new Map();
         }
-        peer.pendingScreenshots.set(msg.pageId, msg);
+        peer.pendingScreenshots.set(msg.pageId, { msg, seq: frameSeq });
         return;
       }
       peer.shrinking = true;
@@ -1683,7 +1685,7 @@
         // The hide may have landed while shrinking.
         if (hiddenPageIds.has(msg.pageId)) {
           if (peer.pendingScreenshots &&
-              peer.pendingScreenshots.get(msg.pageId) === msg) {
+              peer.pendingScreenshots.get(msg.pageId)?.msg === msg) {
             peer.pendingScreenshots.delete(msg.pageId);
           }
           return;
@@ -1691,15 +1693,21 @@
         if (peer.dc.readyState === 'open' &&
             peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
           peer.send({ ...msg, dataUrl });
-          if (peer.pendingScreenshots &&
-              peer.pendingScreenshots.get(msg.pageId) === msg) {
+          // A frame still pending for this page from before
+          // this one would roll the participant back to a stale
+          // image if flushed later; one that arrived while this
+          // frame was shrinking is newer and stays (HeyDeer
+          // review 2026-12-27).
+          const pending = peer.pendingScreenshots &&
+            peer.pendingScreenshots.get(msg.pageId);
+          if (pending && pending.seq < frameSeq) {
             peer.pendingScreenshots.delete(msg.pageId);
           }
         } else if (peer.dc.readyState === 'open') {
           if (!peer.pendingScreenshots) {
             peer.pendingScreenshots = new Map();
           }
-          peer.pendingScreenshots.set(msg.pageId, msg);
+          peer.pendingScreenshots.set(msg.pageId, { msg, seq: frameSeq });
         }
       } catch (e) { /* drop the frame */ } finally {
         peer.shrinking = false;
@@ -1716,10 +1724,10 @@
           !peer.shrinking &&
           peer.dc && peer.dc.readyState === 'open' &&
           peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
-        const [pageId, msg] =
+        const [pageId, pending] =
           peer.pendingScreenshots.entries().next().value;
         peer.pendingScreenshots.delete(pageId);
-        sendToPeer(peer, msg);
+        sendToPeer(peer, pending.msg);
       }
     }
   }, 400);

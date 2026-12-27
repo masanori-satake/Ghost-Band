@@ -213,7 +213,7 @@
     Object.assign(overlayButton.style, {
       font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
       lineHeight: '1', flex: 'none', width: 'auto',
-      minWidth: 'max-content', height: '32px', margin: '0',
+      minWidth: 'max-content', height: '44px', margin: '0',
       padding: '2px 9px', boxSizing: 'border-box',
       borderRadius: '999px',
       border: '1px solid rgba(255,255,255,0.85)',
@@ -232,7 +232,7 @@
     Object.assign(stopButton.style, {
       font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
       lineHeight: '1', flex: 'none', width: 'auto',
-      minWidth: 'max-content', height: '32px', margin: '0',
+      minWidth: 'max-content', height: '44px', margin: '0',
       padding: '2px 9px', boxSizing: 'border-box',
       borderRadius: '999px',
       border: '1px solid rgba(255,255,255,0.85)',
@@ -267,7 +267,7 @@
     Object.assign(inviteButton.style, {
       font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
       lineHeight: '1', flex: 'none', width: 'auto',
-      minWidth: 'max-content', height: '32px', margin: '0',
+      minWidth: 'max-content', height: '44px', margin: '0',
       padding: '2px 9px', boxSizing: 'border-box',
       borderRadius: '999px',
       border: '1px solid rgba(255,255,255,0.85)',
@@ -306,7 +306,7 @@
     Object.assign(addPageButton.style, {
       font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
       lineHeight: '1', flex: 'none', width: 'auto',
-      minWidth: 'max-content', height: '32px', margin: '0',
+      minWidth: 'max-content', height: '44px', margin: '0',
       padding: '2px 9px', boxSizing: 'border-box',
       borderRadius: '999px',
       border: '1px solid rgba(255,255,255,0.85)',
@@ -344,7 +344,7 @@
     invitePanel = document.createElement('div');
     invitePanel.id = 'meeting-pointer-invite-panel';
     Object.assign(invitePanel.style, {
-      position: 'fixed', right: '10px', top: '56px',
+      position: 'fixed', right: '10px', top: '70px',
       zIndex: '2147483647', width: 'min(420px, calc(100vw - 20px))',
       boxSizing: 'border-box', margin: '0', padding: '10px 12px',
       background: 'rgba(33,31,38,0.96)', color: '#e6e1e5',

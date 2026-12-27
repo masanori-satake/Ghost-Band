@@ -3943,6 +3943,7 @@
       zoomOutDisabled: zoomOutButton.disabled,
       zoomInDisabled: zoomInButton.disabled,
       screenshotBaseSize: screenshotBaseSize(),
+      lastFrameSeq,
       stageSize: stageSize(),
       stageScroll: {
         left: stageWrap.scrollLeft, top: stageWrap.scrollTop,

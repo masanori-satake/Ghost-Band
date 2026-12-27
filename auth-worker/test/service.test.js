@@ -383,6 +383,12 @@ test("招待コード持続期間の指定（5/10/30/60分、既定10分）", as
     Date.parse(plain.body.expiresAt) - (t0 + 25 * 60 * 1000),
     10 * 60 * 1000);
   const bogus = await service.createMeeting("198.51.100.99", 999);
+  const unconvertible = await service.createMeeting(
+    "198.51.100.100", { toString: null });
+  assert.equal(unconvertible.status, 201);
+  assert.equal(
+    Date.parse(unconvertible.body.expiresAt) - (t0 + 25 * 60 * 1000),
+    10 * 60 * 1000);
   assert.equal(
     Date.parse(bogus.body.expiresAt) - (t0 + 25 * 60 * 1000),
     10 * 60 * 1000);

@@ -313,12 +313,15 @@
   // participant retries until acknowledged) do not consume attempts.
   function createJoinGate(options) {
     const opts = options || {};
-    const expiresAt = opts.expiresAt || (Date.now() + CODE_TTL_MS);
+    let expiresAt = opts.expiresAt || (Date.now() + CODE_TTL_MS);
     const maxAttempts = opts.maxAttempts || MAX_JOIN_ATTEMPTS;
     const seen = new Set();
     let locked = false;
     return {
-      expiresAt,
+      get expiresAt() { return expiresAt; },
+      // Duration setting changed for the same code: move the
+      // expiry without resetting the attempt history / lock.
+      setExpiresAt(next) { expiresAt = next; },
       maxAttempts,
       get attempts() { return seen.size; },
       get locked() { return locked; },

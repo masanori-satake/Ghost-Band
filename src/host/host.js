@@ -132,6 +132,10 @@
   // Host setting 「招待コードの持続期間」 (minutes, default 5).
   // Null until the background state arrives.
   let inviteCodeDurationMinutes = null;
+  let inviteCodeDurationReadyResolve = null;
+  const inviteCodeDurationReady = new Promise((resolve) => {
+    inviteCodeDurationReadyResolve = resolve;
+  });
   const inviteCodeDurationInputs = Array.from(
     document.querySelectorAll('input[name="invite-code-duration"]'));
   let lastPresenceSeq = 0;
@@ -976,6 +980,11 @@
           agentParticipationCheckbox, agentParticipation);
         inviteCodeDurationMinutes = s.settings
           ? s.settings.inviteCodeDurationMinutes : null;
+        if (inviteCodeDurationMinutes != null &&
+            inviteCodeDurationReadyResolve) {
+          inviteCodeDurationReadyResolve();
+          inviteCodeDurationReadyResolve = null;
+        }
         window.MPShapes.syncInviteCodeDurationInputs(
           inviteCodeDurationInputs, inviteCodeDurationMinutes);
         applyInviteCodeDuration();
@@ -1856,8 +1865,10 @@
       window.MPShapes.flashCopyResult(copyInviteLinkButton, ok, '招待リンクをコピー', window.MPIcons.setButton);
       inviteStatusHoldUntil = Date.now() + 10000;
       inviteStatus.textContent = ok
-        ? '招待リンクをコピーしました（有効期限は設定した' +
-          '持続期間まで）'
+        ? '招待リンクをコピーしました（有効期限は ' +
+          new Date(acceptance.gate.expiresAt)
+            .toLocaleTimeString('ja-JP',
+              { hour: '2-digit', minute: '2-digit' }) + ' まで）'
         : 'コピーできませんでした（Ctrl+Cでコピーしてください）';
       if (!ok) {
         invitePreview.value = link;
@@ -2921,14 +2932,23 @@
       acceptance.serverExpiresAt, acceptance.issuedAt,
       inviteCodeDurationMinutes);
     if (expiresAt !== acceptance.gate.expiresAt) {
-      acceptance.gate =
-        window.MPPusherSignaling.createJoinGate({ expiresAt });
+      // Same code: keep the gate (attempt history / lock).
+      acceptance.gate.setExpiresAt(expiresAt);
       notifyAcceptance();
     }
   }
 
   async function openAcceptanceOnce() {
     if (acceptance) return acceptance;
+    // Issue with the saved duration, not the default: when this
+    // page was auto-opened from the shared tab, the invite
+    // request can arrive before the first state broadcast.
+    if (inviteCodeDurationMinutes == null) {
+      await Promise.race([
+        inviteCodeDurationReady,
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    }
     if (!pusherConfigComplete) {
       pusherStatusHoldUntil = Date.now() + 60000;
       renderAcceptance();

@@ -64,7 +64,12 @@ export class AuthService {
   // （旧クライアントは指定なし、新クライアントの範囲外指定で
   // 失敗させない）。
   codeTtlMs(codeTtlMinutes) {
-    const minutes = Number(codeTtlMinutes);
+    // Only numbers / numeric strings convert; anything else
+    // (objects, arrays, booleans) falls back instead of
+    // throwing in Number().
+    const minutes = typeof codeTtlMinutes === "number" ||
+        typeof codeTtlMinutes === "string"
+      ? Number(codeTtlMinutes) : NaN;
     return this.limits.codeTtlMinutesAllowed.includes(minutes)
       ? minutes * 60 * 1000 : this.limits.codeTtlMs;
   }

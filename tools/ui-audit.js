@@ -92,7 +92,7 @@ function byId(m, id) { return m.buttons.find(b => b.id === id); }
     await sleep(900);
     out.hostIdle = await host.evaluate(METRICS);
     out.flowChecks = await host.evaluate(() => ({
-      nextStepIdle: document.getElementById('next-step')?.textContent || '',
+      hostStatusIdle: document.getElementById('host-status')?.textContent || '',
       copyInviteDisabledReason:
         document.getElementById('copy-invite-link-button').disabled,
       inviteStatus: document.getElementById('invite-status').textContent.trim(),
@@ -142,8 +142,8 @@ function byId(m, id) { return m.buttons.find(b => b.id === id); }
     await host.bringToFront();
     await sleep(600);
     out.hostSharing = await host.evaluate(METRICS);
-    out.flowChecks.nextStepSharing = await host.evaluate(() =>
-      document.getElementById('next-step')?.textContent || '');
+    out.flowChecks.hostStatusSharing = await host.evaluate(() =>
+      document.getElementById('host-status')?.textContent || '');
     await host.screenshot({ path: path.join(outDir, label + '-host-sharing.png') });
 
     // Sequential-operation distances on the host page

@@ -851,20 +851,6 @@
     checkbox.disabled = enabled == null;
   }
 
-  // The one next stage, shared by host and popup; wording is
-  // each surface's own (numbered steps vs one line).
-  function nextStepStage(input) {
-    const s = input || {};
-    if (s.sessionActive && !s.sharing) return 'waiting';
-    if (!s.sharing && s.archiveObjectCount > 0 && s.archiveUnsaved) {
-      return 'resume';
-    }
-    if (!s.sharing) return 'start';
-    if (!s.invited) return 'invite';
-    return 'meeting';
-  }
-
-
   // 「セッション情報」の画面取り込み行。ホストと参加者で同じ
   // 項目名を使う（参加者がそのままホストへ伝えられるように）。
   // extra: 参加者側だけの受信回数など、途中に挟む文字列。
@@ -995,7 +981,7 @@
     copyText, flashCopyResult, viewerGroups,
     syncNameEntryInputs, syncAgentParticipationCheckbox,
     syncInviteCodeDurationInputs,
-    nextStepStage, captureDiagnosticText,
+    captureDiagnosticText,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPShapes;

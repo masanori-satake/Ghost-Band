@@ -69,55 +69,6 @@
   const archiveStatus = document.getElementById('archive-status');
   let archiveUnsaved = false;
   let archiveObjectCount = 0;
-  const nextStepEl = document.getElementById('next-step');
-  // One clear next action per stage, so a first-time host can
-  // follow セッション開始→共有するタブを選ぶ→招待リンクを送る→
-  // 終了→保存 without hunting (the session life wraps the
-  // sharing life, host decision 2026-12-27).
-  function updateNextStep() {
-    if (!nextStepEl) return;
-    const sharing = !!(lastSharedTabsState && lastSharedTabsState.sharing);
-    const stage = window.MPShapes.nextStepStage({
-      sharing, archiveUnsaved, archiveObjectCount,
-      sessionActive: !!(lastSharedTabsState &&
-        lastSharedTabsState.sessionActive),
-      invited: !!acceptance,
-    });
-    let text; let detail;
-    if (stage === 'resume') {
-      text = '次にすること: 再開・保存・破棄のどれか';
-      detail = '「再開」「保存」ボックスで「再開する」「保存する」' +
-        '「残っている注釈を破棄する」のどれかを選んでください' +
-        '（選ばずに新しい共有を始めても、前回の注釈は' +
-        '引き継がれません）';
-    } else if (stage === 'waiting') {
-      text = '次にすること: 共有するタブを選ぶ';
-      detail = 'セッション中です。「共有」でタブを選んで' +
-        '共有してください（参加者が接続していれば、そのまま' +
-        '見られます）。招待リンクは上のコピーボタンで送れます。' +
-        '終わるときは右上の「セッションを終了する」を押してください';
-    } else if (stage === 'start') {
-      text = '次にすること: セッションを開始する';
-      detail = '「セッションを開始する」→「共有」でタブを選ぶ → ' +
-        '「招待リンクをコピー」で送る、の順です。共有したい' +
-        'ページのフローティングボタンなら、開始と共有と招待' +
-        'パネル表示まで一気に進みます';
-    } else if (stage === 'invite') {
-      text = '次にすること: 招待リンクを送る';
-      detail = '「セッションを開始する」を押してから' +
-        '「招待リンクをコピー」で送ってください' +
-        '（共有中表示の「招待リンク」からでもできます）';
-    } else {
-      text = 'セッション中';
-      detail = 'セッション中です。終わったら右上の' +
-        '「セッションを終了する」を押してください';
-    }
-    nextStepEl.innerHTML = (window.MPIcons
-      ? window.MPIcons.svg('arrowForward') : '') +
-      '<span></span>';
-    nextStepEl.querySelector('span').textContent = text;
-    nextStepEl.title = detail;
-  }
   let lastSharedTabsState = null;
   let participantCount = 0;
   const stopArmer = window.MPShapes.createStopArmer(() => {
@@ -483,7 +434,6 @@
       ? '現在共有中のタブをすべて止めます。セッション・招待コード・' +
         '参加者の接続は維持されます'
       : '共有中のタブが無いため、止めるものはありません';
-    updateNextStep();
     window.MPIcons.setButton(stopAllSharingButton, 'screenShareOff',
       '全ての共有を停止');
     if (endSessionButton) {
@@ -893,7 +843,6 @@
     clearCarriedButton.title = archive.carriedCount
       ? '前回以前から引き継いだ注釈をまとめて消します'
       : '引き継いだ注釈が無いため、消すものはありません';
-    updateNextStep();
     showResolvedCheckbox.checked = archive.showResolved !== false;
     renderAnnotationList();
   }
@@ -1337,7 +1286,6 @@
         '次回は「セッションを開始する」で新しい招待コードを発行してください。';
       renderAcceptance();
     }
-    updateNextStep();
   }
 
   function endAllPeers(reason) {
@@ -2178,7 +2126,6 @@
       : open
         ? '有効な招待コードが無いためコピーできません'
         : 'セッションを開始すると、招待コードをコピーできます';
-    updateNextStep();
     joinCodeDisplay.hidden = false;
     joinCodeDisplay.classList.toggle('slot-empty', !open);
     if (pusherStatusIcon) {

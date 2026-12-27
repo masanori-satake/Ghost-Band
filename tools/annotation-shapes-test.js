@@ -690,17 +690,6 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
   assert.deepStrictEqual(viewers.here.map((v) => v.ownerId), ['x']);
   assert.deepStrictEqual(
     viewers.elsewhere.map((v) => v.ownerId), ['y']);
-  assert.strictEqual(MPShapes.nextStepStage({
-    sharing: false, archiveObjectCount: 1, archiveUnsaved: true,
-  }), 'resume');
-  assert.strictEqual(MPShapes.nextStepStage({ sharing: false }),
-    'start');
-  assert.strictEqual(MPShapes.nextStepStage({
-    sharing: true, invited: false,
-  }), 'invite');
-  assert.strictEqual(MPShapes.nextStepStage({
-    sharing: true, invited: true,
-  }), 'meeting');
   const diag = MPShapes.captureDiagnosticText({
     pausedReason: 'mismatch', sent: 10, droppedMismatch: 2,
     droppedSnapshotTimeout: 1, repairedMismatch: 3,

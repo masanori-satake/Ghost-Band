@@ -82,10 +82,10 @@ check('session screen: session frame wraps sharing, no step numbers', () => {
   assert.ok(hostHtml.indexOf('id="open-acceptance-button"') <
     hostHtml.indexOf('id="end-session-button"'));
   assert.ok(!/<h2>[0-9]\./.test(hostHtml), 'no numbered headings');
-  assert.ok(hostJs.includes(
-    "text = '次にすること: セッションを開始する'"));
-  assert.ok(hostJs.includes(
-    "text = '次にすること: 共有するタブを選ぶ'"));
+  // No next-step band (host decision 2026-12-27: its wording
+  // could mislead after inviting/closing/ending).
+  assert.ok(!hostHtml.includes('id="next-step"'));
+  assert.ok(!hostJs.includes('次にすること'));
 });
 
 console.log(`launcher-flow-test: ${passed} passed`);

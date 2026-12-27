@@ -39,8 +39,11 @@ All notable changes to Ghost-Band are documented here.
   holds session info, the small stop-new-joins button, and
   the hand-off fallback. Settings overlay from the right as a
   drawer and restore scroll/focus on close. Step numbers are
-  gone in favour of concept headings; the 次にすること band
-  stays at the top. Growing lists are height-capped with
+  gone in favour of concept headings; the 次にすること
+  next-step band is removed from both the session screen and
+  the popup (its wording could mislead after inviting,
+  closing new joins, or ending), while the status display
+  stays. Growing lists are height-capped with
   inner scroll, state changes do not move the layout, the
   normal state fits 1440x1080 without scrolling, and narrow
   widths (<=980px) fall to one column. Behaviour, state
@@ -77,8 +80,10 @@ All notable changes to Ghost-Band are documented here.
   折りたたみ1つ（セッション情報＋小さな「新しい参加を
   締め切る」＋手渡し）を置きました。設定は右から重なる
   ドロワーで、閉じてもスクロール位置とフォーカスが戻ります。
-  手順番号は外して概念の見出しにし、「次にすること」帯は
-  上部に維持しました。伸びる一覧は高さ上限＋内部スクロールで、
+  手順番号は外して概念の見出しにしました。「次にすること」
+  帯は、招待済み・締め切り後・終了後など状態に合わない言葉で
+  迷わせる恐れがあるため、セッション画面・ポップアップとも
+  外しました（状態表示は残しています）。伸びる一覧は高さ上限＋内部スクロールで、
   状態変化でレイアウトは動かず、通常状態は1440×1080で
   スクロールなしに収まり、狭い幅（980px以下）では1列に
   落ちます。振る舞い・状態遷移・ボタン有効／無効は従来

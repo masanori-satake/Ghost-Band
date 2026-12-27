@@ -18,7 +18,6 @@
   const participantButton = document.getElementById('participant-button');
   const hostButton = document.getElementById('host-button');
   const remoteStatus = document.getElementById('remote-status');
-  const nextStep = document.getElementById('next-step');
   const captureWarning = document.getElementById('capture-warning');
   const toggleButton = document.getElementById('toggle-button');
   const clearButton = document.getElementById('clear-button');
@@ -158,34 +157,6 @@
       ? '接続中: ' +
         connected.map((peer) => peer.name || '名前未定').join('、')
       : '';
-    if (nextStep) {
-      const stage = window.MPShapes.nextStepStage({
-        sharing: state.sharing,
-        sessionActive: !!state.sessionActive,
-        archiveUnsaved: !!(state.archive && state.archive.unsaved),
-        archiveObjectCount:
-          (state.archive && state.archive.objectCount) || 0,
-        invited: !!(state.joinAcceptance && state.joinAcceptance.open),
-      });
-      nextStep.textContent = stage === 'waiting'
-        ? '次にすること: 共有するタブを選ぶ'
-        : stage === 'resume'
-        ? '次にすること: 招待で再開・保存・破棄'
-        : stage === 'start'
-          ? '次にすること: セッションを開始する'
-        : stage === 'meeting'
-          ? 'セッション中'
-          : '次にすること: 招待リンクを送る';
-      nextStep.title = state.sessionActive && !state.sharing
-        ? '参加者は接続したままです。共有し直すと新しい招待コード' +
-          'なしで同じ参加者が見られます'
-        : !state.sharing &&
-            state.archive && state.archive.objectCount
-          ? '「招待（セッション画面）」で前回のセッションの再開・保存・破棄を' +
-            '選ぶか、このまま新しい共有を始めてください' +
-            '（前回の注釈は引き継がれません）'
-          : '';
-    }
     captureWarning.hidden = false;
     captureWarning.textContent = state.captureWarning
       ? '⚠ 分割表示中は画面を送れません' : '';

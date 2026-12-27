@@ -3030,6 +3030,10 @@ function handleHostMessage(msg, tabId) {
     const pageId = hostTabPage.get(tabId);
     const page = pageId ? pages.get(pageId) : null;
     if (page) setAnnotationsEnabled(page.pageId, !page.annotationsEnabled);
+  } else if (msg.type === 'toggle-overlay') {
+    // From the shared tab's bar: same state as the popup button
+    // and Alt+Shift+H, broadcast back to every surface.
+    setOverlayVisible(!state.overlayVisible);
   } else if (msg.type === 'stop-sharing-tab') {
     stopSharingTab(tabId);
   } else if (msg.type === 'invite-link-request') {

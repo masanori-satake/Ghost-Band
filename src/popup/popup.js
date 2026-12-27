@@ -204,8 +204,13 @@
       : 'セッション終了');
     stopButton.classList.toggle('armed', stopArmer.isArmed('end'));
     toggleButton.disabled = !state.sharing;
+    // Same action wording as the shared tab's bar button, so a
+    // toggle on either surface reads the same on the other.
+    window.MPIcons.setButton(toggleButton, 'visibility',
+      state.overlayVisible ? '注釈を非表示' : '注釈を表示');
     toggleButton.title = state.sharing
-      ? '共有タブ上の注釈を表示／非表示します'
+      ? '共有タブ上の注釈を表示／非表示します' +
+        '（共有タブ上のバー、Alt+Shift+Hと同じ切り替えです）'
       : '共有が始まると、注釈を表示／非表示できます';
     clearButton.disabled = state.objectCount === 0;
     clearButton.title = state.objectCount

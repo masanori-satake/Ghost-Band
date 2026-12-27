@@ -33,6 +33,11 @@ All notable changes to Ghost-Band are documented here.
   endpoint a shorter choice is enforced client-side and a
   longer one takes effect after the endpoint is redeployed
   (until then codes still rotate every 10 minutes).
+- Added a "注釈を非表示／注釈を表示" (hide/show annotations)
+  button to the sharing bar on the shared tab, sharing the
+  same state as the popup button and Alt+Shift+H. The bar's
+  status wording now separates the two independent toggles:
+  "注釈は表示中・新しい注釈は停止中".
 
 ### 日本語
 
@@ -57,6 +62,11 @@ All notable changes to Ghost-Band are documented here.
   短い期間はクライアント側で早めに切り替え、長い期間は
   エンドポイントの再デプロイ後に効きます（それまでは10分
   ごとに替わります）。
+- 共有タブ上のバーに「注釈を非表示／注釈を表示」ボタンを
+  追加しました。ポップアップ・Alt+Shift+Hと同じ切り替えで、
+  どちらで切り替えても追随します。バーの状態文言も
+  「注釈は表示中・新しい注釈は停止中」のように、表示と
+  受け付けを分けて示す形に整えました。
 
 ## [0.6.31] - 2026-12-27
 

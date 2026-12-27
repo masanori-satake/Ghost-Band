@@ -15,6 +15,7 @@
   let indicatorLabel = null;
   let stopButton = null;
   let inviteButton = null;
+  let overlayButton = null;
   let addPageButton = null;
   let suspended = false; // on a page never explicitly shared
   let invitePanel = null;
@@ -200,6 +201,31 @@
       if (suspended) return;
       try { port.postMessage({ type: 'toggle-annotations' }); } catch (err) { /* gone */ }
     });
+    // Show/hide existing annotations from the bar itself. This
+    // is the same overlayVisible state as the popup button and
+    // Alt+Shift+H (background owns it and broadcasts), so any
+    // surface's toggle is reflected here; it is independent of
+    // accepting new annotations (the label click).
+    overlayButton = document.createElement('button');
+    overlayButton.id = 'meeting-pointer-overlay-button';
+    overlayButton.type = 'button';
+    overlayButton.textContent = '注釈を非表示';
+    Object.assign(overlayButton.style, {
+      font: '600 12px/1 Roboto, "Noto Sans JP", sans-serif',
+      lineHeight: '1', flex: 'none', width: 'auto',
+      minWidth: 'max-content', height: '32px', margin: '0',
+      padding: '2px 9px', boxSizing: 'border-box',
+      borderRadius: '999px',
+      border: '1px solid rgba(255,255,255,0.85)',
+      background: 'rgba(255,255,255,0.16)',
+      color: '#fff', cursor: 'pointer', whiteSpace: 'nowrap',
+    });
+    overlayButton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (suspended) return;
+      try { port.postMessage({ type: 'toggle-overlay' }); } catch (err) { /* gone */ }
+    });
     stopButton = document.createElement('button');
     stopButton.id = 'meeting-pointer-stop-button';
     stopButton.type = 'button';
@@ -310,7 +336,8 @@
         addPageButton.textContent = 'このページも共有する';
       }
     });
-    indicator.append(indicatorLabel, inviteButton, addPageButton,
+    indicator.append(indicatorLabel, overlayButton, inviteButton,
+      addPageButton,
       stopButton);
     document.documentElement.appendChild(indicator);
 
@@ -604,6 +631,12 @@
     }
     if (inviteButton) {
       inviteButton.style.display = labels.inviteVisible ? '' : 'none';
+    }
+    if (overlayButton) {
+      overlayButton.style.display =
+        labels.overlayVisible ? '' : 'none';
+      overlayButton.textContent = labels.overlayLabel;
+      overlayButton.title = labels.overlayTitle;
     }
     if (canvas) canvas.style.display = suspended ? 'none' : '';
     if (viewerPanel) viewerPanel.style.display = suspended ? 'none' : 'flex';

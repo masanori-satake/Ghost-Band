@@ -592,21 +592,43 @@ check('indicator labels name both sharing levels', () => {
     overlayVisible: true, annotationsEnabled: true,
   });
   assert.strictEqual(shared.label,
-    '● 共有中（注釈表示・注釈受付中）');
+    '● 共有中（注釈は表示中・新しい注釈を受け付け中）');
   assert.strictEqual(shared.addVisible, false);
   assert.strictEqual(shared.inviteVisible, true);
+  // Bar overlay toggle names the action, not the state.
+  assert.strictEqual(shared.overlayVisible, true);
+  assert.strictEqual(shared.overlayLabel, '注釈を非表示');
+  assert.match(shared.overlayTitle, /Alt\+Shift\+H/);
   assert.strictEqual(shared.stopLabel, '共有を停止');
   const sharedMany = MPShapes.indicatorLabels({
     suspended: false, sharedTabCount: 2,
     overlayVisible: false, annotationsEnabled: false,
   });
   assert.strictEqual(sharedMany.label,
-    '● 共有中（注釈を隠しています・注釈受付停止）');
+    '● 共有中（注釈は非表示・新しい注釈は停止中）');
+  assert.strictEqual(sharedMany.overlayLabel, '注釈を表示');
+  // Showing-but-not-accepting is its own clear wording: the two
+  // toggles are independent (real device 2026-12-27).
+  const shownStopped = MPShapes.indicatorLabels({
+    suspended: false, sharedTabCount: 1,
+    overlayVisible: true, annotationsEnabled: false,
+  });
+  assert.strictEqual(shownStopped.label,
+    '● 共有中（注釈は表示中・新しい注釈は停止中）');
+  assert.strictEqual(shownStopped.overlayLabel, '注釈を非表示');
+  assert.strictEqual(suspended.overlayVisible, false);
   assert.strictEqual(sharedMany.stopLabel, '共有を停止');
   // content.js actually uses the table.
   const content = fs.readFileSync(
     path.join(__dirname, '..', 'src/content/content.js'), 'utf8');
   assert.ok(content.includes('MPShapes.indicatorLabels'));
+  assert.ok(content.includes('meeting-pointer-overlay-button'));
+  assert.ok(content.includes("{ type: 'toggle-overlay' }"));
+  const background = fs.readFileSync(
+    path.join(__dirname, '..', 'src/background/background.js'),
+    'utf8');
+  assert.ok(background.includes(
+    "msg.type === 'toggle-overlay'"));
   assert.ok(!content.includes("'このページは未共有'"));
   assert.match(suspended.labelTitle, /認証途中/);
   // Participant side of the same transition (auth page, then a

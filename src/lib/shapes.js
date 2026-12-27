@@ -931,22 +931,40 @@
         addVisible: true,
         addLabel: 'このページも共有する',
         inviteVisible: false,
+        overlayVisible: false,
+        overlayLabel: '注釈を非表示',
+        overlayTitle: '',
         stopLabel: '共有を停止',
         stopTitle: 'このページではなく、このタブで共有中の' +
           'ページの共有を止めます。' + (many
             ? '他のタブの共有は続きます。' : '')
       };
     }
+    // State wording says what is happening now, separately for
+    // showing existing annotations and accepting new ones: the
+    // two toggles are independent, so 「注釈表示・注釈受付停止」
+    // read as one switch (real device 2026-12-27). The button
+    // beside it names the action, not the state.
     const parts = [
-      s.overlayVisible ? '注釈表示' : '注釈を隠しています',
-      s.annotationsEnabled ? '注釈受付中' : '注釈受付停止',
+      s.overlayVisible ? '注釈は表示中' : '注釈は非表示',
+      s.annotationsEnabled
+        ? '新しい注釈を受け付け中' : '新しい注釈は停止中',
     ];
     return {
       label: '● 共有中（' + parts.join('・') + '）',
-      labelTitle: 'クリックで、このタブの注釈受付を切り替えます',
+      labelTitle: 'クリックで、このタブの新しい注釈の受け付けを' +
+        '切り替えます（注釈の表示は右のボタンで切り替えます）',
       addVisible: false,
       addLabel: 'このページも共有する',
       inviteVisible: true,
+      overlayVisible: true,
+      overlayLabel: s.overlayVisible ? '注釈を非表示' : '注釈を表示',
+      overlayTitle: s.overlayVisible
+        ? 'この画面の注釈を隠します（Alt+Shift+H、ポップアップの' +
+          '「注釈表示」と同じ切り替えです。新しい注釈の受け付けは' +
+          '変わりません）'
+        : '隠している注釈を表示します（Alt+Shift+H、ポップアップの' +
+          '「注釈表示」と同じ切り替えです）',
       stopLabel: '共有を停止',
       stopTitle: (many
         ? 'このタブの共有だけを止めます（他のタブの共有は' +

@@ -13,21 +13,8 @@
 </header>
 <p id="capture-warning" hidden role="alert"></p>
 
-<section id="start-sharing-section">
-  <h2>1. 共有開始</h2>
-  <ul id="shareable-tab-list"></ul>
-  <p class="note" id="shareable-tabs-empty">
-    </p>
-  <p id="start-sharing-status" role="status" aria-live="polite"></p>
-  <details class="help">
-    <summary title="PWAウィンドウ内での開始方法">ⓘ 他の開始方法</summary>
-    <p class="note">PWAウィンドウの中では <strong>Alt+Shift+M</strong>（共有開始／停止）や
-    右クリックメニューも使えます。注釈の表示／非表示はAlt+Shift+Hです。</p>
-  </details>
-</section>
-
 <section id="pusher-section">
-  <h2>2. 招待</h2>
+  <h2>1. セッション開始・招待</h2>
   <p id="signaling-config-warning" class="signaling-config-warning" hidden role="alert">
     接続設定が未完了です。<code>src/lib/ghost-band-config.js</code> の
     公開設定（app key・cluster・認証サーバーURL）を確認してください。
@@ -76,6 +63,19 @@
     </details>
   </div>
   <details class="help"><summary title="接続や画面取り込みの状態">ⓘ セッション情報</summary><p id="pusher-diagnostic" class="pusher-diagnostic" hidden></p><p id="capture-diagnostic" class="pusher-diagnostic"></p></details>
+</section>
+
+<section id="start-sharing-section">
+  <h2>2. 共有開始</h2>
+  <ul id="shareable-tab-list"></ul>
+  <p class="note" id="shareable-tabs-empty">
+    </p>
+  <p id="start-sharing-status" role="status" aria-live="polite"></p>
+  <details class="help">
+    <summary title="PWAウィンドウ内での開始方法">ⓘ 他の開始方法</summary>
+    <p class="note">PWAウィンドウの中では <strong>Alt+Shift+M</strong>（共有開始／停止）や
+    右クリックメニューも使えます。注釈の表示／非表示はAlt+Shift+Hです。</p>
+  </details>
 </section>
 
 <section id="shared-tabs-section">

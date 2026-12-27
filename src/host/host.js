@@ -73,7 +73,9 @@
   let archiveObjectCount = 0;
   const nextStepEl = document.getElementById('next-step');
   // One clear next action per stage, so a first-time host can
-  // follow 共有開始→招待→セッション→終了→保存 without hunting.
+  // follow セッション開始→共有するタブを選ぶ→招待リンクを送る→
+  // 終了→保存 without hunting (the session life wraps the
+  // sharing life, host decision 2026-12-27).
   function updateNextStep() {
     if (!nextStepEl) return;
     const sharing = !!(lastSharedTabsState && lastSharedTabsState.sharing);
@@ -90,16 +92,21 @@
         '選んでください（選ばずに新しい共有を始めても、' +
         '前回の注釈は引き継がれません）';
     } else if (stage === 'waiting') {
-      text = 'セッション中（共有停止中。共有し直せます）';
-      detail = '参加者は接続したままです。タブを共有し直すと、' +
-        '新しい招待コードなしで同じ参加者が見られます。' +
+      text = '次: 2. 共有するタブを選ぶ';
+      detail = 'セッション中です。2.でタブを選んで共有してください' +
+        '（参加者が接続していれば、そのまま見られます）。' +
+        '招待リンクは 1. のコピーボタンで送れます。' +
         '終わるときは 3.「セッションを終了する」を押してください';
     } else if (stage === 'start') {
-      text = '次: 1. 共有開始';
-      detail = '1. 共有するタブを選んで共有を開始してください';
+      text = '次: 1. セッションを開始する';
+      detail = '1.「セッションを開始する」→ 2. 共有するタブを選ぶ → ' +
+        '1. の「招待リンクをコピー」で送る、の順です。' +
+        '共有したいページのフローティングボタンなら、開始と共有と' +
+        '招待パネル表示まで一気に進みます';
     } else if (stage === 'invite') {
-      text = '次: 2. 招待リンクを送る';
-      detail = '2.「セッションを開始する」を押して招待リンクを送ってください' +
+      text = '次: 1. 招待リンクを送る';
+      detail = '1.「セッションを開始する」を押してから' +
+        '「招待リンクをコピー」で送ってください' +
         '（共有中表示の「招待リンク」からでもできます）';
     } else {
       text = 'セッション中（終了は 3. セッションを終了する）';

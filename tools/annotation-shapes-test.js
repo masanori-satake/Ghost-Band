@@ -151,11 +151,8 @@ check('stage fits available box at zoom 1, no dead space', () => {
 });
 
 check('copy auto-close only after success', () => {
-  assert.strictEqual(MPShapes.copyAutoCloseMs(false, false), null);
-  assert.strictEqual(MPShapes.copyAutoCloseMs(false, true), null);
-  assert.ok(MPShapes.copyAutoCloseMs(true, false) > 0);
-  assert.ok(MPShapes.copyAutoCloseMs(true, true) >
-    MPShapes.copyAutoCloseMs(true, false));
+  assert.strictEqual(MPShapes.copyAutoCloseMs(false), null);
+  assert.ok(MPShapes.copyAutoCloseMs(true) > 0);
 });
 
 check('options show only the selected annotation kind', () => {
@@ -178,8 +175,9 @@ check('options show only the selected annotation kind', () => {
   // Invite panel copy feedback + auto-close wiring.
   const content = fs.readFileSync(
     path.join(__dirname, '..', 'src/content/content.js'), 'utf8');
-  assert.ok(content.includes('scheduleInviteAutoClose(ok, false)'));
-  assert.ok(content.includes('scheduleInviteAutoClose(copied, true)'));
+  assert.ok(content.includes('scheduleInviteAutoClose(ok)'));
+  // No automatic copy on panel open (clipboard is not overwritten).
+  assert.ok(!content.includes('scheduleInviteAutoClose(copied'));
   assert.ok(content.includes("'コピーしました'"));
 });
 

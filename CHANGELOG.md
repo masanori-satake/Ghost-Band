@@ -32,6 +32,15 @@ All notable changes to Ghost-Band are documented here.
   disabled until a valid code exists). The remaining-time
   countdown is gone, since the code no longer becomes unusable
   at expiry.
+- The floating button now follows the session-first order: with
+  no session running, one press starts the session, shares the
+  tab and shows the invite panel (the link is not copied
+  automatically, so the clipboard is never overwritten); if the
+  session cannot start, sharing is not started either. With a
+  session already running it only adds the tab to the sharing.
+  The session screen sections and next-step guidance now read
+  1. start the session, 2. choose tabs to share, then send the
+  invite link.
 
 ### Japanese
 
@@ -55,6 +64,16 @@ All notable changes to Ghost-Band are documented here.
   失敗したときだけ現れ、有効なコードが戻るまでコピーは
   無効です。残り時間の表示は、期限で使えなくなるわけでは
   なくなったため外しました。
+- フローティングボタンの流れをセッション先行に揃えました。
+  セッション未開始で押すと「セッション開始→このタブを共有→
+  招待パネル表示」まで一気に進みます（招待リンクは自動で
+  コピーせず、クリップボードを上書きしません。コピーは
+  パネルのボタンで明示的に行います）。セッション開始に
+  失敗した場合は共有も開始しません。セッション開始済みで
+  押した場合は、このタブの共有追加だけを行います。
+  セッション画面の節と「次にすること」も
+  「1. セッションを開始する→2. 共有するタブを選ぶ→
+  招待リンクを送る」の順に揃えました。
 
 ## [0.6.30] - 2026-12-27
 

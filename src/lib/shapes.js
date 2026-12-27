@@ -114,14 +114,15 @@
     };
   }
 
-  // How long a "copied" panel stays before closing itself. A copy
-  // the user asked for needs only a beat of feedback; an automatic
-  // copy on open stays a little longer so the status text can be
-  // read. Failure never auto-closes: the panel is the fallback
-  // (select + Ctrl+C), so it must stay until the user closes it.
-  function copyAutoCloseMs(ok, automatic) {
+  // How long a "copied" panel stays before closing itself. The
+  // copy is always the user's explicit button press (never
+  // automatic: it would overwrite the clipboard, host decision
+  // 2026-12-27), so a beat of feedback is enough. Failure never
+  // auto-closes: the panel is the fallback (select + Ctrl+C), so
+  // it must stay until the user closes it.
+  function copyAutoCloseMs(ok) {
     if (!ok) return null;
-    return automatic ? 2600 : 1400;
+    return 1400;
   }
 
   // While an annotation is dragged (move/resize), its geometry is
@@ -718,7 +719,7 @@
     const icon = button.dataset.icon || 'copy';
     setButton(button, ok ? 'check' : icon,
       ok ? 'コピーしました' : 'コピーできませんでした');
-    const ms = copyAutoCloseMs(ok, true) || 5000;
+    const ms = copyAutoCloseMs(ok) || 5000;
     clearTimeout(button._copyFlashTimer);
     button._copyFlashTimer = setTimeout(() => {
       setButton(button, icon, originalLabel);

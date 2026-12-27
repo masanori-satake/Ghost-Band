@@ -1352,6 +1352,9 @@ function syncHost(tabId) {
 }
 
 function syncParticipant(port) {
+  // Name not confirmed yet: no pages, annotations or images
+  // may reach this connection (HeyDeer review 2026-12-27).
+  if (!port || !greetedParticipantPorts.has(port)) return;
   const epoch = port && port._mpSourceKey
     ? participantSourceEpochs.get(port._mpSourceKey) : undefined;
   const waitingNext = epoch != null && epoch > state.meetingEpoch;

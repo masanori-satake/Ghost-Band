@@ -1245,9 +1245,12 @@
         // Drop frames of newly hidden pages still waiting to go
         // out (Greptile review 2026-12-27).
         for (const peer of peers.values()) {
-          if (peer.pendingScreenshot &&
-              hiddenPageIds.has(peer.pendingScreenshot.pageId)) {
-            peer.pendingScreenshot = null;
+          if (peer.pendingScreenshots) {
+            for (const pageId of peer.pendingScreenshots.keys()) {
+              if (hiddenPageIds.has(pageId)) {
+                peer.pendingScreenshots.delete(pageId);
+              }
+            }
           }
         }
         nameEntryMode = s.settings && s.settings.nameEntryMode || null;
@@ -1654,17 +1657,24 @@
       // image, even if the frame was captured before the hide
       // and only reached here afterwards.
       if (hiddenPageIds.has(msg.pageId)) {
-        if (peer.pendingScreenshot === msg) {
-          peer.pendingScreenshot = null;
+        if (peer.pendingScreenshots &&
+            peer.pendingScreenshots.get(msg.pageId) === msg) {
+          peer.pendingScreenshots.delete(msg.pageId);
         }
         return;
       }
       if (peer.shrinking || peer.dc.bufferedAmount > BACKPRESSURE_LIMIT) {
-        // Keep only the newest frame for when the channel drains:
-        // dropping it outright left a participant on an older image
-        // after a scroll ended while their channel was backed up,
-        // with nothing newer ever coming on a static page.
-        peer.pendingScreenshot = msg;
+        // Keep only the newest frame per page for when the
+        // channel drains: dropping it outright left a participant
+        // on an older image after a scroll ended while their
+        // channel was backed up, with nothing newer ever coming
+        // on a static page. Per page, so re-showing a hidden
+        // stopped tab cannot lose its last image to another
+        // page's frame (HeyDeer review 2026-12-27).
+        if (!peer.pendingScreenshots) {
+          peer.pendingScreenshots = new Map();
+        }
+        peer.pendingScreenshots.set(msg.pageId, msg);
         return;
       }
       peer.shrinking = true;
@@ -1672,19 +1682,24 @@
         const dataUrl = await shrinkFrame(msg);
         // The hide may have landed while shrinking.
         if (hiddenPageIds.has(msg.pageId)) {
-          if (peer.pendingScreenshot === msg) {
-            peer.pendingScreenshot = null;
+          if (peer.pendingScreenshots &&
+              peer.pendingScreenshots.get(msg.pageId) === msg) {
+            peer.pendingScreenshots.delete(msg.pageId);
           }
           return;
         }
         if (peer.dc.readyState === 'open' &&
             peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
           peer.send({ ...msg, dataUrl });
-          if (peer.pendingScreenshot === msg) {
-            peer.pendingScreenshot = null;
+          if (peer.pendingScreenshots &&
+              peer.pendingScreenshots.get(msg.pageId) === msg) {
+            peer.pendingScreenshots.delete(msg.pageId);
           }
         } else if (peer.dc.readyState === 'open') {
-          peer.pendingScreenshot = msg;
+          if (!peer.pendingScreenshots) {
+            peer.pendingScreenshots = new Map();
+          }
+          peer.pendingScreenshots.set(msg.pageId, msg);
         }
       } catch (e) { /* drop the frame */ } finally {
         peer.shrinking = false;
@@ -1697,11 +1712,13 @@
   // Flush backed-up latest frames once their channels drain.
   setInterval(() => {
     for (const peer of peers.values()) {
-      if (peer.pendingScreenshot && !peer.shrinking &&
+      if (peer.pendingScreenshots && peer.pendingScreenshots.size &&
+          !peer.shrinking &&
           peer.dc && peer.dc.readyState === 'open' &&
           peer.dc.bufferedAmount <= BACKPRESSURE_LIMIT) {
-        const msg = peer.pendingScreenshot;
-        peer.pendingScreenshot = null;
+        const [pageId, msg] =
+          peer.pendingScreenshots.entries().next().value;
+        peer.pendingScreenshots.delete(pageId);
         sendToPeer(peer, msg);
       }
     }

@@ -349,3 +349,41 @@ test("ログにコード・トークンが残らない", async () => {
   assert.ok(!text.includes(created.body.meetingId));
   assert.ok(!text.includes(IP));
 });
+
+test("招待コード持続期間の指定（5/10/30/60分、既定10分）", async () => {
+  const { service, advance } = makeService();
+  const t0 = Date.parse("2023-11-14T22:13:20.000Z");
+  // 30分指定で登録すると期限は30分後。
+  const created = await service.createMeeting(IP, 30);
+  assert.equal(created.status, 201);
+  assert.equal(
+    Date.parse(created.body.expiresAt) - t0, 30 * 60 * 1000);
+  // 25分後でもまだ参加できる（従来の10分では切れていた）。
+  advance(25 * 60 * 1000);
+  const joined = await service.join(
+    { code: created.body.code, meetingId: created.body.meetingId },
+    "198.51.100.96",
+  );
+  assert.equal(joined.status, 200);
+  // 再発行で60分に替えられる。
+  const reissued = await service.reissue(
+    created.body.meetingId, created.body.hostToken, IP, 60);
+  assert.equal(reissued.status, 200);
+  assert.equal(
+    Date.parse(reissued.body.expiresAt) - (t0 + 25 * 60 * 1000),
+    60 * 60 * 1000);
+  // 5分指定も効く。
+  const short = await service.createMeeting("198.51.100.97", 5);
+  assert.equal(
+    Date.parse(short.body.expiresAt) - (t0 + 25 * 60 * 1000),
+    5 * 60 * 1000);
+  // 指定なし・範囲外は従来どおり10分（旧クライアント互換）。
+  const plain = await service.createMeeting("198.51.100.98");
+  assert.equal(
+    Date.parse(plain.body.expiresAt) - (t0 + 25 * 60 * 1000),
+    10 * 60 * 1000);
+  const bogus = await service.createMeeting("198.51.100.99", 999);
+  assert.equal(
+    Date.parse(bogus.body.expiresAt) - (t0 + 25 * 60 * 1000),
+    10 * 60 * 1000);
+});

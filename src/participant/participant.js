@@ -1443,7 +1443,7 @@
     pusherWaitTimer = setTimeout(() => {
       if (!acknowledged) {
         pusherJoinStatus.textContent =
-          'ホストから応答がありません。招待リンクの期限（10分）が' +
+          'ホストから応答がありません。招待リンクの期限が' +
           '切れていないか、ホストがセッションを開始しているかを確認してください。' +
           '期限切れの場合は、ホストに新しい招待リンクをもらってください。';
         setConnectStatus('未接続');

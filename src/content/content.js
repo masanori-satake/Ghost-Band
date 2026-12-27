@@ -119,7 +119,7 @@
     // host's explicit button press.
     inviteStatus.textContent =
       '招待リンクです。「コピー」を押して、Teamsチャットなどに' +
-      '貼り付けてください（有効期限は10分です）。';
+      '貼り付けてください（有効期限は設定した持続期間までです）。';
   }
 
   function sizeViewerToggleIcon() {
@@ -368,7 +368,7 @@
         ok ? 'コピーしました' : 'コピーできませんでした';
       inviteStatus.textContent = ok
         ? '招待リンクをコピーしました。Teamsチャットなどに' +
-          '貼り付けてください（有効期限は10分です）。'
+          '貼り付けてください（有効期限は設定した持続期間までです）。'
         : 'コピーできませんでした。リンクを選択したので' +
           'Ctrl+Cでコピーしてください。';
       if (!ok) { inviteLinkInput.focus(); inviteLinkInput.select(); }

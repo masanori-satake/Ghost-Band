@@ -60,11 +60,15 @@ function jsonResponse(status, body, headers) {
       meetingId: 'm1', code: '123456', hostToken: 'ht',
       channel: 'private-ghost-band-m1', expiresAt: 'x',
     }));
-    const meeting = await sig.createMeeting({ fetchImpl });
+    const meeting = await sig.createMeeting(
+      { fetchImpl, codeTtlMinutes: 30 });
     assert.strictEqual(meeting.meetingId, 'm1');
     assert.strictEqual(fetchImpl.calls[0].url,
       'https://auth.example.test/v1/meetings');
     assert.strictEqual(fetchImpl.calls[0].init.method, 'POST');
+    assert.deepStrictEqual(
+      JSON.parse(fetchImpl.calls[0].init.body),
+      { codeTtlMinutes: 30 });
   });
 
   await check('joinMeeting sends code and meetingId', async () => {
@@ -125,7 +129,8 @@ function jsonResponse(status, body, headers) {
     const fetchImpl = mockFetch(async (url) => url.endsWith('/reissue')
       ? jsonResponse(200, { code: '654321', expiresAt: 'y' })
       : jsonResponse(204, null));
-    const reissued = await sig.reissueMeetingCode('m1', 'ht', { fetchImpl });
+    const reissued = await sig.reissueMeetingCode(
+      'm1', 'ht', { fetchImpl, codeTtlMinutes: 60 });
     assert.strictEqual(reissued.code, '654321');
     await sig.closeMeeting('m1', 'ht', { fetchImpl });
     assert.strictEqual(fetchImpl.calls[0].url,

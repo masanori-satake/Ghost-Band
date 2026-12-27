@@ -22,6 +22,17 @@ All notable changes to Ghost-Band are documented here.
   capture-area size also no longer assumes the capture bitmap
   scale equals devicePixelRatio, which could offset every baked
   annotation from the participant's redraw.
+- Moved "新しい参加を締め切る" (stop new joins) out of the
+  invite row into "セッション情報" as a small button; the
+  behaviour and states are unchanged.
+- Added the "招待コードの持続期間" (invite-code lifetime)
+  setting: 5/10/30/60 minutes, default 5, on both the session
+  screen and the popup, persisted across sessions. Automatic
+  replacement follows the chosen lifetime. The auth endpoint
+  accepts the choice on registration/reissue; against an older
+  endpoint a shorter choice is enforced client-side and a
+  longer one takes effect after the endpoint is redeployed
+  (until then codes still rotate every 10 minutes).
 
 ### 日本語
 
@@ -35,6 +46,17 @@ All notable changes to Ghost-Band are documented here.
   広がらなくなりました。あわせて、撮影画像の寸法換算が
   devicePixelRatioと一致すると決めつけないようにし、焼き
   込まれた注釈と参加者側の再描画がずれる経路を塞ぎました。
+- 「新しい参加を締め切る」ボタンを招待の並びから外し、
+  「セッション情報」の中へ小さく移しました。機能と状態は
+  従来どおりです。
+- 設定「招待コードの持続期間」を追加しました。5／10／30／
+  60分から選べ、既定は5分です。セッション画面とポップ
+  アップの設定で変えられ、次回も保持されます。自動再発行は
+  選んだ期間に追随します。認証エンドポイントも登録・再発行
+  時の期間指定を受け付けます。旧エンドポイントに対しては、
+  短い期間はクライアント側で早めに切り替え、長い期間は
+  エンドポイントの再デプロイ後に効きます（それまでは10分
+  ごとに替わります）。
 
 ## [0.6.31] - 2026-12-27
 

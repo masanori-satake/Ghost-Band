@@ -129,6 +129,11 @@
   let agentParticipation = null;
   const agentParticipationCheckbox = document.getElementById(
     'agent-participation-checkbox');
+  // Host setting 「招待コードの持続期間」 (minutes, default 5).
+  // Null until the background state arrives.
+  let inviteCodeDurationMinutes = null;
+  const inviteCodeDurationInputs = Array.from(
+    document.querySelectorAll('input[name="invite-code-duration"]'));
   let lastPresenceSeq = 0;
   let presenceBaselineSet = false; // first state sets baseline, no replay
   let presenceToastTimer = null;
@@ -969,6 +974,11 @@
           ? s.settings.agentParticipation : null;
         window.MPShapes.syncAgentParticipationCheckbox(
           agentParticipationCheckbox, agentParticipation);
+        inviteCodeDurationMinutes = s.settings
+          ? s.settings.inviteCodeDurationMinutes : null;
+        window.MPShapes.syncInviteCodeDurationInputs(
+          inviteCodeDurationInputs, inviteCodeDurationMinutes);
+        applyInviteCodeDuration();
         renderAcceptance();
         // Another host page may have flipped it off: this page's
         // agent peers must disconnect too, not only the page
@@ -1190,6 +1200,33 @@
             '「エージェントの参加」の設定を保存できませんでした。' +
             '今回のセッションには適用されていますが、次回も同じに' +
             'するにはもう一度切り替えてください。';
+          renderPusherDiagnostic();
+        }
+      } catch (e) { /* background will resync on reconnect */ }
+    });
+  }
+
+  for (const input of inviteCodeDurationInputs) {
+    input.disabled = true;
+    input.addEventListener('change', async () => {
+      if (!input.checked) return;
+      // Optimistic, like the other settings; the background
+      // broadcast confirms it. The issued code's expiry follows
+      // at once (within the server expiry).
+      inviteCodeDurationMinutes = Number(input.value);
+      applyInviteCodeDuration();
+      renderAcceptance();
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: 'set-invite-code-duration',
+          minutes: inviteCodeDurationMinutes,
+        });
+        if (res && !res.ok) {
+          pusherStatusHoldUntil = Date.now() + 10000;
+          pusherStatus.textContent =
+            '「招待コードの持続期間」の設定を保存できませんでした。' +
+            '今回のセッションには適用されていますが、次回も同じに' +
+            'するにはもう一度選び直してください。';
           renderPusherDiagnostic();
         }
       } catch (e) { /* background will resync on reconnect */ }
@@ -1685,7 +1722,8 @@
 
   // --- Pusher acceptance --------------------------------------------------
   // Opening acceptance is the first moment anything talks to Pusher.
-  // The code lives 10 minutes; the host can close acceptance or reissue
+  // The code lives for the configured duration (default 5
+  // minutes); the host can close acceptance or reissue
   // a fresh code at any time (late joiners use the current code). While
   // acceptance is closed there is no Pusher client at all, so a code
   // alone cannot join. The code's short life is the qualification: a
@@ -1818,7 +1856,8 @@
       window.MPShapes.flashCopyResult(copyInviteLinkButton, ok, '招待リンクをコピー', window.MPIcons.setButton);
       inviteStatusHoldUntil = Date.now() + 10000;
       inviteStatus.textContent = ok
-        ? '招待リンクをコピーしました（有効期限10分）'
+        ? '招待リンクをコピーしました（有効期限は設定した' +
+          '持続期間まで）'
         : 'コピーできませんでした（Ctrl+Cでコピーしてください）';
       if (!ok) {
         invitePreview.value = link;
@@ -2867,6 +2906,27 @@
     return client;
   }
 
+  function currentInviteCodeDurationMinutes() {
+    return window.MPInviteCode.normalizeInviteCodeDurationMinutes(
+      inviteCodeDurationMinutes);
+  }
+
+  // A duration change applies to the issued code too, bounded by
+  // the server expiry: shortening makes the auto-reissuer replace
+  // the code sooner; lengthening cannot extend past what the
+  // endpoint issued (the next reissue carries the new duration).
+  function applyInviteCodeDuration() {
+    if (!acceptance || inviteCodeDurationMinutes == null) return;
+    const expiresAt = window.MPInviteCode.effectiveInviteExpiry(
+      acceptance.serverExpiresAt, acceptance.issuedAt,
+      inviteCodeDurationMinutes);
+    if (expiresAt !== acceptance.gate.expiresAt) {
+      acceptance.gate =
+        window.MPPusherSignaling.createJoinGate({ expiresAt });
+      notifyAcceptance();
+    }
+  }
+
   async function openAcceptanceOnce() {
     if (acceptance) return acceptance;
     if (!pusherConfigComplete) {
@@ -2882,7 +2942,9 @@
     try {
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent = 'セッションを開始しています…';
-      meeting = await window.MPPusherSignaling.createMeeting();
+      meeting = await window.MPPusherSignaling.createMeeting({
+        codeTtlMinutes: currentInviteCodeDurationMinutes(),
+      });
     } catch (e) {
       pusherStatusHoldUntil = Date.now() + 60000;
       pusherStatus.textContent = e && e.code === 'rate_limited'
@@ -2896,15 +2958,19 @@
       renderAcceptance();
       return null;
     }
-    const expiresAt = Date.parse(meeting.expiresAt) ||
-      (Date.now() + window.MPPusherSignaling.CODE_TTL_MS);
+    const issuedAt = Date.now();
+    const serverExpiresAt = Date.parse(meeting.expiresAt) || null;
+    const expiresAt = window.MPInviteCode.effectiveInviteExpiry(
+      serverExpiresAt, issuedAt,
+      currentInviteCodeDurationMinutes());
     const gate = window.MPPusherSignaling.createJoinGate({ expiresAt });
     acceptance = {
       meetingId: meeting.meetingId,
       hostToken: meeting.hostToken,
       channel: meeting.channel,
       code: meeting.code, codes: [meeting.code],
-      gate, client: null, joining: new Map(), timer: null,
+      gate, issuedAt, serverExpiresAt,
+      client: null, joining: new Map(), timer: null,
       reconnectAttempts: 0, reconnectTimer: null,
       autoReissueFailed: false,
       openedAt: Date.now(),
@@ -3013,7 +3079,9 @@
     let result;
     try {
       result = await window.MPPusherSignaling.reissueMeetingCode(
-        current.meetingId, current.hostToken);
+        current.meetingId, current.hostToken, {
+          codeTtlMinutes: currentInviteCodeDurationMinutes(),
+        });
     } catch (e) {
       if (acceptance !== current) return false;
       current.autoReissueFailed = true;
@@ -3035,8 +3103,11 @@
       current.codes.push(result.code);
     }
     if (current.client) current.client.addCode(result.code, true);
-    const expiresAt = Date.parse(result.expiresAt) ||
-      (Date.now() + window.MPPusherSignaling.CODE_TTL_MS);
+    current.issuedAt = Date.now();
+    current.serverExpiresAt = Date.parse(result.expiresAt) || null;
+    const expiresAt = window.MPInviteCode.effectiveInviteExpiry(
+      current.serverExpiresAt, current.issuedAt,
+      currentInviteCodeDurationMinutes());
     current.gate = window.MPPusherSignaling.createJoinGate({ expiresAt });
     pusherStatusHoldUntil = 0;
     renderAcceptance();

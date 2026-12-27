@@ -6,8 +6,10 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { inviteCodeUiState, createAutoReissuer } =
-  require('../src/lib/invite-code.js');
+const {
+  inviteCodeUiState, createAutoReissuer,
+  normalizeInviteCodeDurationMinutes, effectiveInviteExpiry,
+} = require('../src/lib/invite-code.js');
 
 let passed = 0;
 async function check(name, fn) {
@@ -99,6 +101,39 @@ async function check(name, fn) {
         'stale');
     });
 
+  await check('duration setting: choices and default', () => {
+    for (const minutes of [5, 10, 30, 60]) {
+      assert.strictEqual(
+        normalizeInviteCodeDurationMinutes(minutes), minutes);
+      assert.strictEqual(
+        normalizeInviteCodeDurationMinutes(String(minutes)), minutes);
+    }
+    // Unset / out-of-range falls back to the 5-minute default.
+    assert.strictEqual(normalizeInviteCodeDurationMinutes(null), 5);
+    assert.strictEqual(normalizeInviteCodeDurationMinutes(7), 5);
+    assert.strictEqual(normalizeInviteCodeDurationMinutes('x'), 5);
+  });
+  await check('effective expiry follows the chosen duration', () => {
+    const issued = 1_000_000;
+    // Server honours the choice (30 min): expiry is 30 min out.
+    assert.strictEqual(
+      effectiveInviteExpiry(issued + 30 * 60000, issued, 30),
+      issued + 30 * 60000);
+    // Older endpoint (10 min) + 5-minute choice: enforced early
+    // client-side, so auto-reissue fires at 5 minutes.
+    assert.strictEqual(
+      effectiveInviteExpiry(issued + 10 * 60000, issued, 5),
+      issued + 5 * 60000);
+    // Older endpoint + 60-minute choice: the server expiry wins
+    // until the endpoint is redeployed (no failure).
+    assert.strictEqual(
+      effectiveInviteExpiry(issued + 10 * 60000, issued, 60),
+      issued + 10 * 60000);
+    // Missing server expiry: chosen duration from issue time.
+    assert.strictEqual(
+      effectiveInviteExpiry(null, issued, 10), issued + 10 * 60000);
+  });
+
   const root = path.join(__dirname, '..');
   const hostHtml = fs.readFileSync(
     path.join(root, 'src/host/host.html'), 'utf8');
@@ -122,6 +157,37 @@ async function check(name, fn) {
     assert.ok(hostJs.includes(
       'if (!acceptance || acceptance.gate.isExpired()) return;'));
     assert.ok(hostJs.includes('inviteCodeUiState'));
+  });
+
+  const popupHtml = fs.readFileSync(
+    path.join(root, 'src/popup/popup.html'), 'utf8');
+  const backgroundJs = fs.readFileSync(
+    path.join(root, 'src/background/background.js'), 'utf8');
+  await check('close-acceptance lives small in session info', () => {
+    const info = hostHtml.match(
+      /セッション情報<\/summary>([\s\S]*?)<\/details>/);
+    assert.ok(info, 'session info details exists');
+    assert.ok(info[1].includes('id="close-acceptance-button"'),
+      'button inside session info');
+    assert.ok(info[1].includes('small-button'), 'small style');
+    const secondary = hostHtml.match(
+      /<div class="row secondary-row">([\s\S]*?)<\/div>/);
+    assert.ok(secondary && !secondary[1].includes(
+      'close-acceptance-button'), 'not in the invite main row');
+  });
+  await check('duration setting on host and popup, persisted', () => {
+    for (const html of [hostHtml, popupHtml]) {
+      assert.ok(html.includes('招待コードの持続期間'));
+      for (const value of ['5', '10', '30', '60']) {
+        assert.ok(html.includes(
+          'name="invite-code-duration" value="' + value + '"'),
+          'choice ' + value);
+      }
+    }
+    assert.ok(backgroundJs.includes('inviteCodeDurationMinutes'));
+    assert.ok(backgroundJs.includes("'set-invite-code-duration'"));
+    assert.ok(hostJs.includes('codeTtlMinutes'));
+    assert.ok(hostJs.includes('effectiveInviteExpiry'));
   });
 
   console.log('invite-code-test: ' + passed + ' passed');

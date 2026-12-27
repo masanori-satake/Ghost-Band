@@ -34,13 +34,33 @@
   <button id="clear-button" class="danger-outlined destructive" data-icon="deleteSweep" title="すべての注釈を消します">注釈を消す</button>
 </div>
 <details id="name-entry-details">
-  <summary>設定（エージェントの参加・参加者名）</summary>
+  <summary>設定（エージェントの参加・招待コード・参加者名）</summary>
   <fieldset class="setting-group">
     <legend>エージェントの参加</legend>
   <label class="check-label"
     title="オンの間、エージェントが招待コードで参加し、共有ページの見える内容をホストへ問い合わせられます。オフにすると参加中のエージェントは切断され、新しいエージェント参加は受け付けません（通常の参加者はそのままです）">
     <input type="checkbox" id="agent-participation-checkbox" checked>
     許可する
+  </label>
+  </fieldset>
+  <fieldset class="setting-group">
+    <legend>招待コードの持続期間</legend>
+    <p class="note">発行した招待コードが使える期間です。期限が切れたら自動で新しい招待コードに替わります。変更は発行中の招待コードにも反映され、次回も保持されます。</p>
+  <label>
+    <input type="radio" name="invite-code-duration" value="5">
+    5分
+  </label>
+  <label>
+    <input type="radio" name="invite-code-duration" value="10">
+    10分
+  </label>
+  <label>
+    <input type="radio" name="invite-code-duration" value="30">
+    30分
+  </label>
+  <label>
+    <input type="radio" name="invite-code-duration" value="60">
+    60分
   </label>
   </fieldset>
   <fieldset id="name-entry-mode-setting" class="setting-group">
@@ -64,6 +84,7 @@
 </details>
 <script src="../lib/material-icons.js"></script>
 <script src="../lib/shapes.js"></script>
+<script src="../lib/invite-code.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

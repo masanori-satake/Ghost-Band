@@ -89,7 +89,7 @@ export default {
     }
 
     if (url.pathname === "/v1/meetings") {
-      return jsonResponse(await service.createMeeting(ip));
+      return jsonResponse(await service.createMeeting(ip, body.codeTtlMinutes));
     }
     const meetingAction = url.pathname.match(
       /^\/v1\/meetings\/([^/]+)\/(reissue|close)$/,
@@ -99,7 +99,7 @@ export default {
       const token = bearerToken(request);
       return jsonResponse(
         action === "reissue"
-          ? await service.reissue(meetingId, token, ip)
+          ? await service.reissue(meetingId, token, ip, body.codeTtlMinutes)
           : await service.close(meetingId, token, ip),
       );
     }

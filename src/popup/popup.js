@@ -26,6 +26,8 @@
     document.querySelectorAll('input[name="name-entry-mode"]'));
   const agentParticipationCheckbox = document.getElementById(
     'agent-participation-checkbox');
+  const inviteCodeDurationInputs = Array.from(
+    document.querySelectorAll('input[name="invite-code-duration"]'));
 
   let activeTab = null;
   let lastState = null;
@@ -214,6 +216,10 @@
     window.MPShapes.syncAgentParticipationCheckbox(
       agentParticipationCheckbox,
       state.settings ? state.settings.agentParticipation : null);
+    window.MPShapes.syncInviteCodeDurationInputs(
+      inviteCodeDurationInputs,
+      state.settings ? state.settings.inviteCodeDurationMinutes
+        : null);
   }
 
   async function call(msg) {
@@ -260,6 +266,17 @@
     input.addEventListener('change', () => {
       if (input.checked) {
         call({ type: 'set-name-entry-mode', mode: input.value });
+      }
+    });
+  }
+  for (const input of inviteCodeDurationInputs) {
+    input.disabled = true;
+    input.addEventListener('change', () => {
+      if (input.checked) {
+        call({
+          type: 'set-invite-code-duration',
+          minutes: Number(input.value),
+        });
       }
     });
   }

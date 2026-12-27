@@ -22,6 +22,8 @@ importScripts('../lib/archive.js');
 importScripts('../lib/agent-protocol.js');
 // Serialized context-menu creation (duplicate-id guard).
 importScripts('../lib/context-menu.js');
+// Invite-code duration setting rules (5/10/30/60 minutes).
+importScripts('../lib/invite-code.js');
 
 const state = {
   sharing: false,
@@ -101,7 +103,12 @@ const state = {
   // unaffected. Persisted like nameEntryMode, so the choice
   // carries to the next meeting, and it can be flipped mid-
   // meeting from the host page.
-  settings: { nameEntryMode: null, agentParticipation: null },
+  settings: {
+    nameEntryMode: null, agentParticipation: null,
+    // 「招待コードの持続期間」 in minutes (5/10/30/60, default
+    // 5; host decision 2026-12-27). Null until storage loads.
+    inviteCodeDurationMinutes: null,
+  },
   // Session archive bookkeeping. startedAt is when sharing first
   // began in this worker's life (or an archive was resumed);
   // unsavedArchive is true while annotations exist that no saved
@@ -139,9 +146,14 @@ function loadSettings() {
         state.settings.agentParticipation =
           MPAgentProtocol.normalizeAgentParticipation(
             settings && settings.agentParticipation);
+        state.settings.inviteCodeDurationMinutes =
+          MPInviteCode.normalizeInviteCodeDurationMinutes(
+            settings && settings.inviteCodeDurationMinutes);
       } catch (e) {
         state.settings.nameEntryMode = 'default';
         state.settings.agentParticipation = true;
+        state.settings.inviteCodeDurationMinutes =
+          MPInviteCode.DEFAULT_INVITE_CODE_DURATION_MINUTES;
       }
       broadcastState();
       return state.settings;
@@ -170,6 +182,15 @@ async function setNameEntryMode(mode) {
   await persistSettings();
   broadcastState();
   return state.settings;
+}
+
+async function setInviteCodeDurationMinutes(minutes) {
+  await loadSettings();
+  state.settings.inviteCodeDurationMinutes =
+    MPInviteCode.normalizeInviteCodeDurationMinutes(minutes);
+  const persisted = await persistSettings();
+  broadcastState();
+  return { settings: state.settings, persisted };
 }
 
 async function setAgentParticipation(enabled) {
@@ -3842,6 +3863,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'set-name-entry-mode') {
         await setNameEntryMode(msg.mode);
         sendResponse({ ok: true, state: publicState() });
+      } else if (msg.type === 'set-invite-code-duration') {
+        const result = await setInviteCodeDurationMinutes(msg.minutes);
+        sendResponse({
+          ok: result.persisted,
+          error: result.persisted ? undefined
+            : '設定を保存できませんでした',
+          state: publicState(),
+        });
       } else if (msg.type === 'set-agent-participation') {
         const result = await setAgentParticipation(msg.enabled);
         sendResponse({

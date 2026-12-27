@@ -834,6 +834,13 @@
     }
   }
 
+  function syncInviteCodeDurationInputs(inputs, minutes) {
+    for (const input of inputs || []) {
+      input.checked = Number(input.value) === Number(minutes);
+      input.disabled = minutes == null;
+    }
+  }
+
   function syncAgentParticipationCheckbox(checkbox, enabled) {
     if (!checkbox) return;
     checkbox.checked = enabled !== false;
@@ -965,6 +972,7 @@
     stopTabButtonLabel, stopTabButtonTitle, createStopArmer,
     copyText, flashCopyResult, viewerGroups,
     syncNameEntryInputs, syncAgentParticipationCheckbox,
+    syncInviteCodeDurationInputs,
     nextStepStage, captureDiagnosticText,
   };
   if (typeof module !== 'undefined' && module.exports) {

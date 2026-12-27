@@ -467,11 +467,18 @@ async function waitFor(label, fn, timeoutMs) {
           disabled: b.disabled,
           label: b.getAttribute('aria-label'),
           h: b.getBoundingClientRect().height,
+          inset: (() => {
+            const r = b.getBoundingClientRect();
+            const w = b.closest('.page-tab-wrap')
+              .getBoundingClientRect();
+            return r.top > w.top && r.bottom < w.bottom &&
+              r.right < w.right;
+          })(),
         })));
     check('copy-URL button on every participant tab',
       copyButtons.length >= 2 &&
         copyButtons.every(b => !b.disabled &&
-          b.title.includes('URLをコピー') && b.h >= 44),
+          b.title.includes('URLをコピー') && b.inset),
       JSON.stringify(copyButtons));
     const viewingBeforeCopy = (await pState()).viewingPageId;
     await part.evaluate(() => {

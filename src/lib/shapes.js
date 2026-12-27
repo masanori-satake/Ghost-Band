@@ -164,6 +164,95 @@
   // filled too; the participant redraw covers the shape itself,
   // so the filled ring only has to look like background.
   const SUBTRACT_DILATE_PX = 6;
+  // Six pixels is not the whole bleed: JPEG chroma subsampling at
+  // quality 60 spreads a saturated pink label's tint 15-25 capture
+  // pixels out, weaker with distance. Neighbour-filling from the
+  // first "known" pixels past the dilation therefore seeded the
+  // fill with that tint and smeared it back over the whole masked
+  // area -- the pink trapezoid above the name label and the blobs
+  // under a dashed line, plainly visible when the participant
+  // zooms to 200% (real device 2026-12-27, Loop share; reproduced
+  // locally, the shared image itself carried the smear, so zooming
+  // back to 100% and in again could not clear it). The mask
+  // therefore also floods outward through pixels tinted like the
+  // annotation colour, up to this radius, so the fill seeds are
+  // past the bleed. The flood only travels through tinted pixels,
+  // so a separate coloured page element near the annotation is
+  // not swallowed unless the bleed actually touches it.
+  const SUBTRACT_BLEED_RADIUS_PX = 28;
+  // Is capture pixel p (RGB array-like) tinted like annotation
+  // colour fg? Compare chroma direction (colour minus its mean):
+  // bleed is the annotation colour diluted toward the background,
+  // so its chroma points the same way, only weaker. Grey/black
+  // text and white background have almost no chroma and never
+  // match; a saturated page colour pointing another way does not
+  // either.
+  function isAnnotationBleed(p, fg) {
+    const pg = (p[0] + p[1] + p[2]) / 3;
+    const fgMean = (fg[0] + fg[1] + fg[2]) / 3;
+    const pv = [p[0] - pg, p[1] - pg, p[2] - pg];
+    const fv = [fg[0] - fgMean, fg[1] - fgMean, fg[2] - fgMean];
+    const pNorm = Math.hypot(pv[0], pv[1], pv[2]);
+    const fNorm = Math.hypot(fv[0], fv[1], fv[2]);
+    if (pNorm < 12 || fNorm < 40) return false;
+    const cos = (pv[0] * fv[0] + pv[1] * fv[1] + pv[2] * fv[2]) /
+      (pNorm * fNorm);
+    return cos > 0.92;
+  }
+  // How to draw the annotation snapshot into capture-sized
+  // coordinates. Normally the snapshot is already capture-sized
+  // (the content script crops it), or wider by a classic scrollbar
+  // the capture excludes -- then top-left alignment with clipping
+  // is exact. But the capture bitmap's scale is not guaranteed to
+  // equal devicePixelRatio (headless/emulated displays return a
+  // CSS-sized bitmap at DPR 1.25, measured 2026-12-27): then the
+  // snapshot is uniformly larger in both dimensions, and drawing
+  // it unscaled puts every mask pixel at 1.25x the baked
+  // annotation's position, so subtraction misses and the baked
+  // copy stays, offset up-left from the participant's redraw.
+  // A uniform scale mismatch (same aspect ratio, different size)
+  // is therefore scaled to fit; anything else keeps top-left
+  // clipping. Returns {width, height} to draw the snapshot at.
+  function snapshotDrawSize(shotW, shotH, annW, annH) {
+    if (annW === shotW && annH === shotH) {
+      return { width: annW, height: annH };
+    }
+    const shotRatio = shotW / Math.max(1, shotH);
+    const annRatio = annW / Math.max(1, annH);
+    // 0.2%: a uniform scale mismatch keeps the aspect ratio
+    // exact up to bitmap rounding, while a scrollbar-width
+    // difference shifts it by roughly 1%.
+    if (Math.abs(annRatio - shotRatio) / shotRatio < 0.002) {
+      return { width: shotW, height: shotH };
+    }
+    return { width: annW, height: annH };
+  }
+
+  // CSS size of the captured area, from the capture bitmap size
+  // and the host viewport. Normally bitmap = CSS area x
+  // devicePixelRatio, and dividing recovers the area (narrower
+  // than innerWidth by a classic scrollbar). But the capture
+  // bitmap's scale is not guaranteed to equal devicePixelRatio
+  // (headless/emulated display at DPR 1.25 returns a CSS-sized
+  // bitmap, measured 2026-12-27): dividing then invents a
+  // capture area 20% narrower than the viewport, host annotations
+  // are drawn at fractions of that invented area, and the baked
+  // copy lands up-left of the participant's redraw with the
+  // subtraction mask missing it entirely. A recovered width far
+  // below innerWidth (more than any scrollbar) therefore means
+  // the bitmap scale is not the DPR; the captured area is the
+  // viewport itself at bitmap scale, so its CSS size is the
+  // bitmap size scaled by innerWidth/bitmapWidth.
+  function captureCssSize(bitmapW, bitmapH, viewport) {
+    const dpr = (viewport && viewport.devicePixelRatio) || 1;
+    const innerW = viewport && viewport.innerWidth;
+    const rawW = bitmapW / dpr;
+    if (innerW && rawW < innerW - 40) {
+      const scale = innerW / Math.max(1, bitmapW);
+      return { width: bitmapW * scale, height: bitmapH * scale };
+    }
+    return { width: rawW, height: bitmapH / dpr };
+  }
 
   // Symbol annotations keep a square on screen:
   // size is one pixel length, converted per axis because relative
@@ -745,6 +834,13 @@
     }
   }
 
+  function syncInviteCodeDurationInputs(inputs, minutes) {
+    for (const input of inputs || []) {
+      input.checked = Number(input.value) === Number(minutes);
+      input.disabled = minutes == null;
+    }
+  }
+
   function syncAgentParticipationCheckbox(checkbox, enabled) {
     if (!checkbox) return;
     checkbox.checked = enabled !== false;
@@ -835,22 +931,40 @@
         addVisible: true,
         addLabel: 'このページも共有する',
         inviteVisible: false,
+        overlayVisible: false,
+        overlayLabel: '注釈を非表示',
+        overlayTitle: '',
         stopLabel: '共有を停止',
         stopTitle: 'このページではなく、このタブで共有中の' +
           'ページの共有を止めます。' + (many
             ? '他のタブの共有は続きます。' : '')
       };
     }
+    // State wording says what is happening now, separately for
+    // showing existing annotations and accepting new ones: the
+    // two toggles are independent, so 「注釈表示・注釈受付停止」
+    // read as one switch (real device 2026-12-27). The button
+    // beside it names the action, not the state.
     const parts = [
-      s.overlayVisible ? '注釈表示' : '注釈を隠しています',
-      s.annotationsEnabled ? '注釈受付中' : '注釈受付停止',
+      s.overlayVisible ? '注釈は表示中' : '注釈は非表示',
+      s.annotationsEnabled
+        ? '新しい注釈を受け付け中' : '新しい注釈は停止中',
     ];
     return {
       label: '● 共有中（' + parts.join('・') + '）',
-      labelTitle: 'クリックで、このタブの注釈受付を切り替えます',
+      labelTitle: 'クリックで、このタブの新しい注釈の受け付けを' +
+        '切り替えます（注釈の表示は右のボタンで切り替えます）',
       addVisible: false,
       addLabel: 'このページも共有する',
       inviteVisible: true,
+      overlayVisible: true,
+      overlayLabel: s.overlayVisible ? '注釈を非表示' : '注釈を表示',
+      overlayTitle: s.overlayVisible
+        ? 'この画面の注釈を隠します（Alt+Shift+H、ポップアップの' +
+          '「注釈表示」と同じ切り替えです。新しい注釈の受け付けは' +
+          '変わりません）'
+        : '隠している注釈を表示します（Alt+Shift+H、ポップアップの' +
+          '「注釈表示」と同じ切り替えです）',
       stopLabel: '共有を停止',
       stopTitle: (many
         ? 'このタブの共有だけを止めます（他のタブの共有は' +
@@ -868,12 +982,15 @@
     SYMBOLS, symbolKind, copyAutoCloseMs, fitStageSize,
     DRAG_SEND_INTERVAL_MS, dragSendDue,
     SUBTRACT_OPAQUE_ALPHA, subtractPixelKind, SUBTRACT_DILATE_PX,
+    SUBTRACT_BLEED_RADIUS_PX, isAnnotationBleed, snapshotDrawSize,
+    captureCssSize,
     indicatorLabels,
     JOIN_REJECT_TEXT, presenceText, rosterStatusLabel,
     sharedTabRows, classifySharedTabs, sharedTabMarks,
     stopTabButtonLabel, stopTabButtonTitle, createStopArmer,
     copyText, flashCopyResult, viewerGroups,
     syncNameEntryInputs, syncAgentParticipationCheckbox,
+    syncInviteCodeDurationInputs,
     nextStepStage, captureDiagnosticText,
   };
   if (typeof module !== 'undefined' && module.exports) {

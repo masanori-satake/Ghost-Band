@@ -7,6 +7,67 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.32] - 2026-12-27
+
+### English
+
+- Fixed the coloured smear around annotations when the
+  participant zooms in (reported on a Loop share at 200%: a pink
+  fringe around a pin and a dashed line that 100% -> 200% did
+  not clear, because the shared image itself carried it). The
+  screenshot subtraction now floods its mask through JPEG chroma
+  bleed tinted like the annotation colour and never seeds the
+  neighbour fill from annotation or bleed pixels, so the fill no
+  longer smears that tint over the label/symbol area. The
+  capture-area size also no longer assumes the capture bitmap
+  scale equals devicePixelRatio, which could offset every baked
+  annotation from the participant's redraw.
+- Moved "新しい参加を締め切る" (stop new joins) out of the
+  invite row into "セッション情報" as a small button; the
+  behaviour and states are unchanged.
+- Added the "招待コードの持続期間" (invite-code lifetime)
+  setting: 5/10/30/60 minutes, default 5, on both the session
+  screen and the popup, persisted across sessions. Automatic
+  replacement follows the chosen lifetime. The auth endpoint
+  accepts the choice on registration/reissue; against an older
+  endpoint a shorter choice is enforced client-side and a
+  longer one takes effect after the endpoint is redeployed
+  (until then codes still rotate every 10 minutes).
+- Added a "注釈を非表示／注釈を表示" (hide/show annotations)
+  button to the sharing bar on the shared tab, sharing the
+  same state as the popup button and Alt+Shift+H. The bar's
+  status wording now separates the two independent toggles:
+  "注釈は表示中・新しい注釈は停止中".
+
+### 日本語
+
+- 参加者が拡大表示したときに注釈の周りに色のにじみが出る
+  問題を直しました（Loop共有・200%でピンと破線の周りに
+  ピンクのにじみが残り、100%→200%でも消えないという報告。
+  共有画像自体に焼き込まれていたためです）。スクリーン
+  ショットの差し引きで、注釈の色に染まったJPEGの色にじみ
+  までマスクを広げ、近傍埋めの種に注釈・にじみのピクセルを
+  使わないようにしたので、名前ラベルや記号の周りへ色が
+  広がらなくなりました。あわせて、撮影画像の寸法換算が
+  devicePixelRatioと一致すると決めつけないようにし、焼き
+  込まれた注釈と参加者側の再描画がずれる経路を塞ぎました。
+- 「新しい参加を締め切る」ボタンを招待の並びから外し、
+  「セッション情報」の中へ小さく移しました。機能と状態は
+  従来どおりです。
+- 設定「招待コードの持続期間」を追加しました。5／10／30／
+  60分から選べ、既定は5分です。セッション画面とポップ
+  アップの設定で変えられ、次回も保持されます。自動再発行は
+  選んだ期間に追随します。認証エンドポイントも登録・再発行
+  時の期間指定を受け付けます。旧エンドポイントに対しては、
+  短い期間はクライアント側で早めに切り替え、長い期間は
+  エンドポイントの再デプロイ後に効きます（それまでは10分
+  ごとに替わります）。
+- 共有タブ上のバーに「注釈を非表示／注釈を表示」ボタンを
+  追加しました。ポップアップ・Alt+Shift+Hと同じ切り替えで、
+  どちらで切り替えても追随します。バーの状態文言も
+  「注釈は表示中・新しい注釈は停止中」のように、表示と
+  受け付けを分けて示す形に整えました。
+
 ## [0.6.31] - 2026-12-27
 
 ### English

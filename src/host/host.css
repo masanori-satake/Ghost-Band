@@ -314,7 +314,11 @@ input[type="checkbox"], input[type="radio"] {
 #archive-section .file-label input[type="file"] { max-width: 180px; }
 .primary-row button.filled { font-size: 15px; padding: 10px 22px; }
 .secondary-row button { min-height: 40px; }
-#close-acceptance-button { margin-left: auto; }
+/* 「新しい参加を締め切る」は招待の主役から外し、セッション
+   情報の中に小さく置く（本人決定 2026-12-27）。 */
+#close-acceptance-button.small-button {
+  min-height: 32px; padding: 4px 12px; font-size: 13px;
+}
 .invite-status { font-size: 13px; font-weight: 600; margin: 8px 0 0; }
 #pusher-status { margin: 4px 0; }
 #join-code-display { margin: 4px 0; }

@@ -22,7 +22,13 @@
   'use strict';
 
   const EVENT_NAME = 'client-mp-signal';
-  const CODE_TTL_MS = 10 * 60 * 1000; // join code lifetime: 10 minutes
+  // Fallback only: the actual invite-code lifetime is the host
+  // setting 「招待コードの持続期間」 (5/10/30/60 minutes,
+  // default 5), sent to the auth endpoint as codeTtlMinutes and
+  // returned as expiresAt. Older endpoints ignore the field and
+  // issue 10-minute codes; the host then enforces a shorter
+  // choice client-side (see invite-code.js).
+  const CODE_TTL_MS = 10 * 60 * 1000;
   const MAX_JOIN_ATTEMPTS = 32; // distinct join requests per code
   const MAX_MESSAGE_AGE_MS = 10 * 60 * 1000;
   const MAX_FUTURE_SKEW_MS = 60 * 1000;
@@ -148,27 +154,44 @@
     }
     throw authError('auth_failed', '認証に失敗しました', response.status);
   }
-  function mockMeeting(code, meetingId) {
+  function mockMeeting(code, meetingId, codeTtlMinutes) {
     const id = meetingId || ('mock-code-' + code);
+    const ttlMs = [5, 10, 30, 60].includes(Number(codeTtlMinutes))
+      ? Number(codeTtlMinutes) * 60000 : CODE_TTL_MS;
     return {
       meetingId: id, code, hostToken: 'mock-host-token',
       participantToken: 'mock-participant-token',
       channel: 'private-ghost-band-' + id,
-      expiresAt: new Date(Date.now() + CODE_TTL_MS).toISOString(),
+      expiresAt: new Date(Date.now() + ttlMs).toISOString(),
     };
   }
   async function createMeeting(options) {
-    if (isMockMode()) return mockMeeting(generateJoinCode());
-    return authRequest('/v1/meetings', options);
+    const opts = options || {};
+    if (isMockMode()) {
+      return mockMeeting(generateJoinCode(), null,
+        opts.codeTtlMinutes);
+    }
+    return authRequest('/v1/meetings', {
+      ...opts,
+      body: { codeTtlMinutes: opts.codeTtlMinutes },
+    });
   }
   async function reissueMeetingCode(meetingId, hostToken, options) {
+    const opts = options || {};
     if (isMockMode()) {
       const code = generateJoinCode();
-      return { code, expiresAt: mockMeeting(code, meetingId).expiresAt };
+      return {
+        code,
+        expiresAt: mockMeeting(code, meetingId,
+          opts.codeTtlMinutes).expiresAt,
+      };
     }
     return authRequest(
       '/v1/meetings/' + encodeURIComponent(meetingId) + '/reissue',
-      { ...(options || {}), token: hostToken });
+      {
+        ...opts, token: hostToken,
+        body: { codeTtlMinutes: opts.codeTtlMinutes },
+      });
   }
   async function closeMeeting(meetingId, hostToken, options) {
     if (isMockMode()) return {};
@@ -290,12 +313,15 @@
   // participant retries until acknowledged) do not consume attempts.
   function createJoinGate(options) {
     const opts = options || {};
-    const expiresAt = opts.expiresAt || (Date.now() + CODE_TTL_MS);
+    let expiresAt = opts.expiresAt || (Date.now() + CODE_TTL_MS);
     const maxAttempts = opts.maxAttempts || MAX_JOIN_ATTEMPTS;
     const seen = new Set();
     let locked = false;
     return {
-      expiresAt,
+      get expiresAt() { return expiresAt; },
+      // Duration setting changed for the same code: move the
+      // expiry without resetting the attempt history / lock.
+      setExpiresAt(next) { expiresAt = next; },
       maxAttempts,
       get attempts() { return seen.size; },
       get locked() { return locked; },

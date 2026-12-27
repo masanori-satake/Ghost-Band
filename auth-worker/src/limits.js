@@ -1,7 +1,11 @@
 // 上限値と期限。設計書 docs/auth-endpoint-design.md §4.1 / §5.2 の数値。
 // 本人承認済み（2026-12-25）。変更する場合は設計書も合わせて直すこと。
 export const LIMITS = Object.freeze({
-  codeTtlMs: 10 * 60 * 1000, // 参加コード有効期限 10分
+  // 招待コード有効期限: ホスト設定「招待コードの持続期間」で
+  // 5/10/30/60分から選ぶ（本人決定 2026-12-27）。指定なし・
+  // 範囲外は従来どおり10分（旧クライアント互換）。
+  codeTtlMs: 10 * 60 * 1000,
+  codeTtlMinutesAllowed: Object.freeze([5, 10, 30, 60]),
   hostTokenTtlMs: 12 * 60 * 60 * 1000, // ホストトークン寿命上限 12時間
   participantTokenTtlMs: 10 * 60 * 1000, // 参加者トークン 10分
   maxActiveMeetings: 50, // 同時に有効な会議

@@ -60,13 +60,27 @@ export class AuthService {
     };
   }
 
-  async createMeeting(ip) {
+  // ホスト設定の持続期間（分）。許可値以外は既定の10分に倒す
+  // （旧クライアントは指定なし、新クライアントの範囲外指定で
+  // 失敗させない）。
+  codeTtlMs(codeTtlMinutes) {
+    // Only numbers / numeric strings convert; anything else
+    // (objects, arrays, booleans) falls back instead of
+    // throwing in Number().
+    const minutes = typeof codeTtlMinutes === "number" ||
+        typeof codeTtlMinutes === "string"
+      ? Number(codeTtlMinutes) : NaN;
+    return this.limits.codeTtlMinutesAllowed.includes(minutes)
+      ? minutes * 60 * 1000 : this.limits.codeTtlMs;
+  }
+
+  async createMeeting(ip, codeTtlMinutes) {
     const now = this.now();
     const meetingId = randomToken(16); // 128ビット、base64url 22文字
     const hostToken = randomToken(32); // 256ビット
     const hostTokenHash = await this.tokenHash(hostToken);
     const hostExpiresAt = now + this.limits.hostTokenTtlMs;
-    const codeExpiresAt = now + this.limits.codeTtlMs;
+    const codeExpiresAt = now + this.codeTtlMs(codeTtlMinutes);
     const ipKey = await this.ipKey(ip);
 
     let code = null;
@@ -120,7 +134,7 @@ export class AuthService {
     };
   }
 
-  async reissue(meetingId, bearerToken, ip) {
+  async reissue(meetingId, bearerToken, ip, codeTtlMinutes) {
     const now = this.now();
     if (!MEETING_ID_PATTERN.test(meetingId ?? "") || !bearerToken) {
       return { status: 403, body: { error: "forbidden" } };
@@ -131,7 +145,7 @@ export class AuthService {
       await this.logEvent("reissue", "forbidden", meetingId, ip);
       return { status: 403, body: { error: "forbidden" } };
     }
-    const codeExpiresAt = now + this.limits.codeTtlMs;
+    const codeExpiresAt = now + this.codeTtlMs(codeTtlMinutes);
     // 同時再発行では世代番号の古い適用が会議DOに拒否される。
     // その場合は新しいコードで取り直し、索引と会議側を一致させる。
     // 同時再発行の件数より十分大きく取る。枯渇すると実際は

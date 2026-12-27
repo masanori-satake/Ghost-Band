@@ -56,7 +56,38 @@
     };
   }
 
-  const api = { inviteCodeUiState, createAutoReissuer };
+  // Host setting 「招待コードの持続期間」 (host decision
+  // 2026-12-27): how long an issued invite code stays valid
+  // before automatic replacement. Default 5 minutes. The auth
+  // endpoint enforces the same choices server-side; against an
+  // older endpoint that only knows 10 minutes, the request field
+  // is ignored there and the returned expiry wins for longer
+  // choices, while a shorter choice is enforced client-side by
+  // treating the code as expired (and auto-reissuing) early.
+  const INVITE_CODE_DURATIONS_MINUTES = [5, 10, 30, 60];
+  const DEFAULT_INVITE_CODE_DURATION_MINUTES = 5;
+  function normalizeInviteCodeDurationMinutes(value) {
+    const minutes = Number(value);
+    return INVITE_CODE_DURATIONS_MINUTES.includes(minutes)
+      ? minutes : DEFAULT_INVITE_CODE_DURATION_MINUTES;
+  }
+  // When the host stops accepting the current code: the earlier
+  // of the server expiry and issuedAt + chosen duration. A
+  // missing server expiry falls back to the chosen duration.
+  function effectiveInviteExpiry(serverExpiresAtMs, issuedAtMs,
+      durationMinutes) {
+    const chosen = issuedAtMs +
+      normalizeInviteCodeDurationMinutes(durationMinutes) * 60000;
+    return serverExpiresAtMs ? Math.min(serverExpiresAtMs, chosen)
+      : chosen;
+  }
+
+  const api = {
+    inviteCodeUiState, createAutoReissuer,
+    INVITE_CODE_DURATIONS_MINUTES,
+    DEFAULT_INVITE_CODE_DURATION_MINUTES,
+    normalizeInviteCodeDurationMinutes, effectiveInviteExpiry,
+  };
   global.MPInviteCode = api;
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

@@ -26,6 +26,8 @@
     document.querySelectorAll('input[name="name-entry-mode"]'));
   const agentParticipationCheckbox = document.getElementById(
     'agent-participation-checkbox');
+  const inviteCodeDurationInputs = Array.from(
+    document.querySelectorAll('input[name="invite-code-duration"]'));
 
   let activeTab = null;
   let lastState = null;
@@ -202,8 +204,13 @@
       : 'セッション終了');
     stopButton.classList.toggle('armed', stopArmer.isArmed('end'));
     toggleButton.disabled = !state.sharing;
+    // Same action wording as the shared tab's bar button, so a
+    // toggle on either surface reads the same on the other.
+    window.MPIcons.setButton(toggleButton, 'visibility',
+      state.overlayVisible ? '注釈を非表示' : '注釈を表示');
     toggleButton.title = state.sharing
-      ? '共有タブ上の注釈を表示／非表示します'
+      ? '共有タブ上の注釈を表示／非表示します' +
+        '（共有タブ上のバー、Alt+Shift+Hと同じ切り替えです）'
       : '共有が始まると、注釈を表示／非表示できます';
     clearButton.disabled = state.objectCount === 0;
     clearButton.title = state.objectCount
@@ -214,6 +221,10 @@
     window.MPShapes.syncAgentParticipationCheckbox(
       agentParticipationCheckbox,
       state.settings ? state.settings.agentParticipation : null);
+    window.MPShapes.syncInviteCodeDurationInputs(
+      inviteCodeDurationInputs,
+      state.settings ? state.settings.inviteCodeDurationMinutes
+        : null);
   }
 
   async function call(msg) {
@@ -260,6 +271,17 @@
     input.addEventListener('change', () => {
       if (input.checked) {
         call({ type: 'set-name-entry-mode', mode: input.value });
+      }
+    });
+  }
+  for (const input of inviteCodeDurationInputs) {
+    input.disabled = true;
+    input.addEventListener('change', () => {
+      if (input.checked) {
+        call({
+          type: 'set-invite-code-duration',
+          minutes: Number(input.value),
+        });
       }
     });
   }

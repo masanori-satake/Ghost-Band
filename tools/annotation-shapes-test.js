@@ -340,6 +340,59 @@ check('subtraction treats near-opaque pixels as opaque', () => {
     'label background is opaque');
 });
 
+check('subtraction bleed flood and capture scale alignment', () => {
+  // Participant 200% zoom smear (real device 2026-12-27, Loop):
+  // JPEG chroma bleed of a saturated pink annotation tinted the
+  // neighbour-fill seeds, and the fill smeared that tint over the
+  // mask as a trapezoid above the name label. The shared image
+  // itself carried it, so 100% -> 200% could not clear it.
+  const pink = [233, 30, 99];
+  assert.strictEqual(
+    MPShapes.isAnnotationBleed([255, 200, 220], pink), true,
+    'diluted pink bleed matches');
+  assert.strictEqual(
+    MPShapes.isAnnotationBleed([255, 255, 255], pink), false,
+    'white background does not');
+  assert.strictEqual(
+    MPShapes.isAnnotationBleed([40, 40, 40], pink), false,
+    'black text does not');
+  assert.strictEqual(
+    MPShapes.isAnnotationBleed([180, 220, 255], pink), false,
+    'blue page colour does not');
+  assert.ok(MPShapes.SUBTRACT_BLEED_RADIUS_PX >= 16,
+    'bleed flood reaches past JPEG chroma spread');
+  // Uniform snapshot/capture scale mismatch scales to fit; a
+  // scrollbar-width difference keeps top-left clipping.
+  assert.deepStrictEqual(
+    MPShapes.snapshotDrawSize(1600, 1000, 2000, 1250),
+    { width: 1600, height: 1000 });
+  assert.deepStrictEqual(
+    MPShapes.snapshotDrawSize(1585, 1000, 1600, 1000),
+    { width: 1600, height: 1000 });
+  assert.deepStrictEqual(
+    MPShapes.snapshotDrawSize(1600, 1000, 1600, 1000),
+    { width: 1600, height: 1000 });
+  // Capture CSS size: normal DPR bitmap divides back (scrollbar
+  // included); a CSS-sized bitmap at DPR 1.25 must not invent a
+  // 20%-narrower capture area.
+  assert.deepStrictEqual(
+    MPShapes.captureCssSize(2000, 1250,
+      { innerWidth: 1600, innerHeight: 1000, devicePixelRatio: 1.25 }),
+    { width: 1600, height: 1000 });
+  assert.deepStrictEqual(
+    MPShapes.captureCssSize(1600, 1000,
+      { innerWidth: 1600, innerHeight: 1000, devicePixelRatio: 1.25 }),
+    { width: 1600, height: 1000 });
+  const bg = fs.readFileSync(
+    path.join(__dirname, '..', 'src/background/background.js'), 'utf8');
+  assert.ok(bg.includes('MPShapes.isAnnotationBleed'),
+    'subtraction floods through bleed');
+  assert.ok(bg.includes('MPShapes.snapshotDrawSize'),
+    'snapshot aligned to capture scale');
+  assert.ok(bg.includes('MPShapes.captureCssSize'),
+    'capture area derived with scale guard');
+});
+
 check('usage help is headings and short bullets', () => {
   // One long paragraph read as a wall of text (2026-12-26).
   const html = fs.readFileSync(
@@ -539,21 +592,43 @@ check('indicator labels name both sharing levels', () => {
     overlayVisible: true, annotationsEnabled: true,
   });
   assert.strictEqual(shared.label,
-    '● 共有中（注釈表示・注釈受付中）');
+    '● 共有中（注釈は表示中・新しい注釈を受け付け中）');
   assert.strictEqual(shared.addVisible, false);
   assert.strictEqual(shared.inviteVisible, true);
+  // Bar overlay toggle names the action, not the state.
+  assert.strictEqual(shared.overlayVisible, true);
+  assert.strictEqual(shared.overlayLabel, '注釈を非表示');
+  assert.match(shared.overlayTitle, /Alt\+Shift\+H/);
   assert.strictEqual(shared.stopLabel, '共有を停止');
   const sharedMany = MPShapes.indicatorLabels({
     suspended: false, sharedTabCount: 2,
     overlayVisible: false, annotationsEnabled: false,
   });
   assert.strictEqual(sharedMany.label,
-    '● 共有中（注釈を隠しています・注釈受付停止）');
+    '● 共有中（注釈は非表示・新しい注釈は停止中）');
+  assert.strictEqual(sharedMany.overlayLabel, '注釈を表示');
+  // Showing-but-not-accepting is its own clear wording: the two
+  // toggles are independent (real device 2026-12-27).
+  const shownStopped = MPShapes.indicatorLabels({
+    suspended: false, sharedTabCount: 1,
+    overlayVisible: true, annotationsEnabled: false,
+  });
+  assert.strictEqual(shownStopped.label,
+    '● 共有中（注釈は表示中・新しい注釈は停止中）');
+  assert.strictEqual(shownStopped.overlayLabel, '注釈を非表示');
+  assert.strictEqual(suspended.overlayVisible, false);
   assert.strictEqual(sharedMany.stopLabel, '共有を停止');
   // content.js actually uses the table.
   const content = fs.readFileSync(
     path.join(__dirname, '..', 'src/content/content.js'), 'utf8');
   assert.ok(content.includes('MPShapes.indicatorLabels'));
+  assert.ok(content.includes('meeting-pointer-overlay-button'));
+  assert.ok(content.includes("{ type: 'toggle-overlay' }"));
+  const background = fs.readFileSync(
+    path.join(__dirname, '..', 'src/background/background.js'),
+    'utf8');
+  assert.ok(background.includes(
+    "msg.type === 'toggle-overlay'"));
   assert.ok(!content.includes("'このページは未共有'"));
   assert.match(suspended.labelTitle, /認証途中/);
   // Participant side of the same transition (auth page, then a

@@ -255,6 +255,73 @@ async function waitFor(label, fn, timeoutMs) {
       !(await pState()).objects.some(o => o.type === 'sticky'));
     check('sticky can be deleted', !!deleted);
 
+    // --- zoomed annotation leaves no smear in the shared image --
+    // Real device 2026-12-27: at participant 200% zoom, a pink
+    // smear surrounded the symbol/line and 100% -> 200% did not
+    // clear it, because the shared image itself carried the
+    // subtraction neighbour-fill tint. Place a symbol zoomed in,
+    // let the host capture/subtract, then count strongly tinted
+    // pixels in the shared image around the symbol: the baked
+    // annotation must be gone, not smeared around the redraw.
+    await part.bringToFront();
+    for (let i = 0; i < 10; i++) {
+      const label = await part.evaluate(() =>
+        document.getElementById('zoom-reset-button').textContent);
+      if (label.includes('200')) break;
+      await part.evaluate(() =>
+        document.getElementById('zoom-in-button').click());
+      await sleep(200);
+    }
+    await part.evaluate(() =>
+      document.querySelector('[data-tool="symbol"]').click());
+    await part.mouse.click(700, 450);
+    const symbolPlaced = await waitFor('symbol placed at 200%', async () => {
+      const obj = (await pState()).objects.find(o => o.type === 'symbol');
+      return obj || null;
+    });
+    check('symbol placed while zoomed to 200%', !!symbolPlaced);
+    await target.bringToFront();
+    // Read an image captured after placement, not whatever was
+    // already on screen: the frame's rects must include the
+    // placed symbol, which only a capture taken with it on the
+    // host canvas carries. (One such frame is enough; static
+    // follow-up frames are suppressed for 10s.)
+    const frameAdvanced = await waitFor(
+      'post-placement frame', async () => {
+        const ids = (await pState()).lastScreenshotRectIds || [];
+        return ids.includes(symbolPlaced.id) ? ids.length : null;
+      });
+    check('shared image refreshed after placement',
+      !!frameAdvanced, 'rects=' + frameAdvanced);
+    await part.bringToFront();
+    const smear = await part.evaluate(async (obj) => {
+      const img = document.getElementById('screenshot');
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const x0 = Math.max(0, Math.floor((obj.x - 0.06) * c.width));
+      const x1 = Math.min(c.width,
+        Math.ceil((obj.x + obj.w + 0.06) * c.width));
+      const y0 = Math.max(0, Math.floor((obj.y - 0.10) * c.height));
+      const y1 = Math.min(c.height,
+        Math.ceil((obj.y + obj.h + 0.06) * c.height));
+      const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+      let tinted = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] - d[i + 1] > 40 && d[i] - d[i + 2] > 20) tinted++;
+      }
+      return { tinted, w: c.width, h: c.height };
+    }, symbolPlaced);
+    check('shared image has no annotation smear at 200% zoom',
+      smear.tinted < 200, JSON.stringify(smear));
+    await part.keyboard.press('Delete');
+    await waitFor('symbol deleted', async () =>
+      !(await pState()).objects.some(o => o.type === 'symbol'));
+    await part.evaluate(() =>
+      document.getElementById('zoom-reset-button').click());
+    await sleep(300);
+
     // --- auth transition to an unshared page --------------------
     await target.bringToFront();
     await target.goto(urlAuth, { waitUntil: 'load' });

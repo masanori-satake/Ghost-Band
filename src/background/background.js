@@ -22,6 +22,8 @@ importScripts('../lib/archive.js');
 importScripts('../lib/agent-protocol.js');
 // Serialized context-menu creation (duplicate-id guard).
 importScripts('../lib/context-menu.js');
+// Invite-code duration setting rules (5/10/30/60 minutes).
+importScripts('../lib/invite-code.js');
 
 const state = {
   sharing: false,
@@ -101,7 +103,12 @@ const state = {
   // unaffected. Persisted like nameEntryMode, so the choice
   // carries to the next meeting, and it can be flipped mid-
   // meeting from the host page.
-  settings: { nameEntryMode: null, agentParticipation: null },
+  settings: {
+    nameEntryMode: null, agentParticipation: null,
+    // 「招待コードの持続期間」 in minutes (5/10/30/60, default
+    // 5; host decision 2026-12-27). Null until storage loads.
+    inviteCodeDurationMinutes: null,
+  },
   // Session archive bookkeeping. startedAt is when sharing first
   // began in this worker's life (or an archive was resumed);
   // unsavedArchive is true while annotations exist that no saved
@@ -139,9 +146,14 @@ function loadSettings() {
         state.settings.agentParticipation =
           MPAgentProtocol.normalizeAgentParticipation(
             settings && settings.agentParticipation);
+        state.settings.inviteCodeDurationMinutes =
+          MPInviteCode.normalizeInviteCodeDurationMinutes(
+            settings && settings.inviteCodeDurationMinutes);
       } catch (e) {
         state.settings.nameEntryMode = 'default';
         state.settings.agentParticipation = true;
+        state.settings.inviteCodeDurationMinutes =
+          MPInviteCode.DEFAULT_INVITE_CODE_DURATION_MINUTES;
       }
       broadcastState();
       return state.settings;
@@ -170,6 +182,15 @@ async function setNameEntryMode(mode) {
   await persistSettings();
   broadcastState();
   return state.settings;
+}
+
+async function setInviteCodeDurationMinutes(minutes) {
+  await loadSettings();
+  state.settings.inviteCodeDurationMinutes =
+    MPInviteCode.normalizeInviteCodeDurationMinutes(minutes);
+  const persisted = await persistSettings();
+  broadcastState();
+  return { settings: state.settings, persisted };
 }
 
 async function setAgentParticipation(enabled) {
@@ -1469,11 +1490,17 @@ async function subtractAnnotations(screenshotDataUrl, annotationDataUrl,
   shotCtx.drawImage(shotBitmap, 0, 0);
   const annCanvas = new OffscreenCanvas(width, height);
   const annCtx = annCanvas.getContext('2d', { willReadFrequently: true });
-  // Top-left alignment, no scaling: annotation coordinates are
-  // capture-area pixels, so a snapshot wider than the capture (a
-  // classic scrollbar in innerWidth but not in the capture) is
-  // clipped on the right exactly like the capture itself.
-  annCtx.drawImage(annBitmap, 0, 0);
+  // Top-left alignment: annotation coordinates are capture-area
+  // pixels, so a snapshot wider than the capture (a classic
+  // scrollbar in innerWidth but not in the capture) is clipped on
+  // the right exactly like the capture itself. The one exception
+  // is a uniform scale mismatch (capture bitmap scale differs
+  // from devicePixelRatio), where the snapshot is scaled to the
+  // capture size so mask pixels land on the baked annotation;
+  // see MPShapes.snapshotDrawSize.
+  const annDraw = MPShapes.snapshotDrawSize(
+    width, height, annBitmap.width, annBitmap.height);
+  annCtx.drawImage(annBitmap, 0, 0, annDraw.width, annDraw.height);
   const shot = shotCtx.getImageData(0, 0, width, height);
   const ann = annCtx.getImageData(0, 0, width, height);
   const px = shot.data;
@@ -1497,12 +1524,14 @@ async function subtractAnnotations(screenshotDataUrl, annotationDataUrl,
     return { dataUrl: screenshotDataUrl, mismatch: false,
       mismatchPixels: 0, translucentPixels: 0 };
   }
-  // Margin for the mask dilation below, so JPEG chroma bleeding
-  // around opaque borders/labels is treated as part of the mask.
+  // Margin for the mask dilation and the bleed flood below, so
+  // JPEG chroma bleeding around opaque borders/labels is treated
+  // as part of the mask.
   const dilate = MPShapes.SUBTRACT_DILATE_PX;
-  minX = Math.max(0, minX - dilate); minY = Math.max(0, minY - dilate);
-  maxX = Math.min(width - 1, maxX + dilate);
-  maxY = Math.min(height - 1, maxY + dilate);
+  const margin = Math.max(dilate, MPShapes.SUBTRACT_BLEED_RADIUS_PX);
+  minX = Math.max(0, minX - margin); minY = Math.max(0, minY - margin);
+  maxX = Math.min(width - 1, maxX + margin);
+  maxY = Math.min(height - 1, maxY + margin);
   const bw = maxX - minX + 1;
   const bh = maxY - minY + 1;
   // Mismatch detection: the snapshot is taken just before capture,
@@ -1527,6 +1556,14 @@ async function subtractAnnotations(screenshotDataUrl, annotationDataUrl,
     y >= r.y * height && y < (r.y + r.h) * height);
   // mask: 0 = keep/un-blended, 1 = opaque, fill from neighbours.
   const mask = new Uint8Array(bw * bh);
+  // Dominant opaque annotation colours, for recognising their
+  // JPEG chroma bleed outside the mask (bleed flood below).
+  const fgCounts = new Map();
+  const noteFg = (i) => {
+    const key = (ax[i] >> 4) << 8 | (ax[i + 1] >> 4) << 4 |
+      (ax[i + 2] >> 4);
+    fgCounts.set(key, (fgCounts.get(key) || 0) + 1);
+  };
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
       const i = (y * width + x) * 4;
@@ -1539,6 +1576,7 @@ async function subtractAnnotations(screenshotDataUrl, annotationDataUrl,
         // more than 2x (10x at the label's old 0.9), leaving a
         // coloured fringe. Neighbour-fill instead; see shapes.js.
         mask[(y - minY) * bw + (x - minX)] = 1;
+        noteFg(i);
         continue;
       }
       // Un-blend: captured = fg*alpha + bg*(1-alpha).
@@ -1607,29 +1645,124 @@ async function subtractAnnotations(screenshotDataUrl, annotationDataUrl,
       }
     }
   }
-  // Fill opaque pixels from the nearest known pixel (multi-source
+  // Bleed flood: the dilation ring is not past the JPEG chroma
+  // bleed of a saturated colour, so fill seeds taken there are
+  // tinted and the neighbour fill smears that tint over the whole
+  // mask (pink trapezoid above the name label at participant
+  // 200% zoom, real device 2026-12-27). Flood outward from the
+  // opaque mask through capture pixels tinted like a dominant
+  // annotation colour, up to SUBTRACT_BLEED_RADIUS_PX, and mask
+  // those too, so seeds sit past the bleed. Only tinted pixels
+  // are traversed; translucent annotation pixels (already
+  // un-blended) and our own UI are never masked.
+  const fgColors = Array.from(fgCounts.entries())
+    .sort((a, b) => b[1] - a[1]).slice(0, 12)
+    .map(([key]) => [((key >> 8) & 15) * 16 + 8,
+      ((key >> 4) & 15) * 16 + 8, (key & 15) * 16 + 8]);
+  {
+    if (fgColors.length) {
+      const radius = MPShapes.SUBTRACT_BLEED_RADIUS_PX;
+      const dist = new Int16Array(bw * bh).fill(-1);
+      const queue = new Int32Array(bw * bh);
+      let qHead = 0, qTail = 0;
+      for (let i = 0; i < bw * bh; i++) {
+        if (mask[i]) { dist[i] = 0; queue[qTail++] = i; }
+      }
+      while (qHead < qTail) {
+        const i = queue[qHead++];
+        if (dist[i] >= radius) continue;
+        const x = i % bw;
+        const y = (i / bw) | 0;
+        const neighbours = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]];
+        for (const [nx, ny] of neighbours) {
+          if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
+          const ni = ny * bw + nx;
+          if (dist[ni] >= 0) continue;
+          const gx = nx + minX;
+          const gy = ny + minY;
+          const gi = (gy * width + gx) * 4;
+          if (ax[gi + 3] / 255 > 0.008) continue;
+          if (occluded(gx, gy)) continue;
+          if (!dilated[ni] && !fgColors.some((fg) =>
+            MPShapes.isAnnotationBleed(
+              [px[gi], px[gi + 1], px[gi + 2]], fg))) continue;
+          dist[ni] = dist[i] + 1;
+          dilated[ni] = 1;
+          queue[qTail++] = ni;
+        }
+      }
+    }
+  }
+  // Fill masked pixels from the nearest known pixel (multi-source
   // BFS over the bounding box). The participant redraws the opaque
   // border/label/sticky at the same place, so this fill only has to
-  // avoid a visible fringe at the edges.
+  // avoid a visible fringe at the edges. Seeds are pixels with no
+  // annotation at all: translucent annotation pixels (shape edges,
+  // marker) were un-blended above, but their residual JPEG tint
+  // made them the nearest "known" colour to the label interior,
+  // and the fill smeared that tint across the mask (the pink
+  // trapezoid, 2026-12-27). Translucent pixels are conduits the
+  // fill colour passes through, never seeds and never overwritten
+  // (the text under a marker stays readable).
   const known = new Uint8Array(bw * bh);
+  const fillColor = new Uint8ClampedArray(bw * bh * 3);
   const queue = new Int32Array(bw * bh);
   let qHead = 0, qTail = 0;
-  for (let i = 0; i < bw * bh; i++) {
-    if (!dilated[i]) { known[i] = 1; queue[qTail++] = i; }
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      const i = y * bw + x;
+      if (dilated[i]) continue;
+      const gi = ((y + minY) * width + (x + minX)) * 4;
+      if (ax[gi + 3] / 255 > 0.008) continue;
+      // Weak bleed past the flood radius is a conduit, not a seed:
+      // seeding from it tints the whole fill again.
+      if (fgColors.some((fg) => MPShapes.isAnnotationBleed(
+        [px[gi], px[gi + 1], px[gi + 2]], fg))) continue;
+      known[i] = 1;
+      fillColor[i * 3] = px[gi];
+      fillColor[i * 3 + 1] = px[gi + 1];
+      fillColor[i * 3 + 2] = px[gi + 2];
+      queue[qTail++] = i;
+    }
+  }
+  if (!qTail) {
+    // The whole bounding box is annotation-tinted (a page whose
+    // background matches the annotation colour): fall back to
+    // seeding from any non-annotation pixel rather than leaving
+    // the baked annotation in place.
+    for (let y = 0; y < bh; y++) {
+      for (let x = 0; x < bw; x++) {
+        const i = y * bw + x;
+        if (dilated[i]) continue;
+        const gi = ((y + minY) * width + (x + minX)) * 4;
+        if (ax[gi + 3] / 255 > 0.008) continue;
+        known[i] = 1;
+        fillColor[i * 3] = px[gi];
+        fillColor[i * 3 + 1] = px[gi + 1];
+        fillColor[i * 3 + 2] = px[gi + 2];
+        queue[qTail++] = i;
+      }
+    }
   }
   while (qHead < qTail) {
     const i = queue[qHead++];
     const x = i % bw;
     const y = (i / bw) | 0;
-    const gi = ((y + minY) * width + (x + minX)) * 4;
     const neighbours = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]];
     for (const [nx, ny] of neighbours) {
       if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
       const ni = ny * bw + nx;
       if (known[ni]) continue;
       known[ni] = 1;
-      const ngi = ((ny + minY) * width + (nx + minX)) * 4;
-      px[ngi] = px[gi]; px[ngi + 1] = px[gi + 1]; px[ngi + 2] = px[gi + 2];
+      fillColor[ni * 3] = fillColor[i * 3];
+      fillColor[ni * 3 + 1] = fillColor[i * 3 + 1];
+      fillColor[ni * 3 + 2] = fillColor[i * 3 + 2];
+      if (dilated[ni]) {
+        const ngi = ((ny + minY) * width + (nx + minX)) * 4;
+        px[ngi] = fillColor[ni * 3];
+        px[ngi + 1] = fillColor[ni * 3 + 1];
+        px[ngi + 2] = fillColor[ni * 3 + 2];
+      }
       queue[qTail++] = ni;
     }
   }
@@ -1856,12 +1989,11 @@ async function captureOnce() {
       ? JSON.parse(JSON.stringify(page.hostViewport)) : null;
     const bitmap = jpegSize(dataUrl);
     if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
-      const dpr = (page.hostViewport &&
-        page.hostViewport.devicePixelRatio) || 1;
-      const captureCssSize = {
-        width: bitmap.width / dpr,
-        height: bitmap.height / dpr,
-      };
+      // Not simply bitmap/DPR: if the capture bitmap's scale is
+      // not the DPR, that invents a too-narrow capture area and
+      // every annotation lands offset (see shapes.js).
+      const captureCssSize = MPShapes.captureCssSize(
+        bitmap.width, bitmap.height, page.hostViewport);
       page.screenshotViewport = {
         ...(page.screenshotViewport || {}),
         captureWidth: bitmap.width,
@@ -2898,6 +3030,10 @@ function handleHostMessage(msg, tabId) {
     const pageId = hostTabPage.get(tabId);
     const page = pageId ? pages.get(pageId) : null;
     if (page) setAnnotationsEnabled(page.pageId, !page.annotationsEnabled);
+  } else if (msg.type === 'toggle-overlay') {
+    // From the shared tab's bar: same state as the popup button
+    // and Alt+Shift+H, broadcast back to every surface.
+    setOverlayVisible(!state.overlayVisible);
   } else if (msg.type === 'stop-sharing-tab') {
     stopSharingTab(tabId);
   } else if (msg.type === 'invite-link-request') {
@@ -3731,6 +3867,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'set-name-entry-mode') {
         await setNameEntryMode(msg.mode);
         sendResponse({ ok: true, state: publicState() });
+      } else if (msg.type === 'set-invite-code-duration') {
+        const result = await setInviteCodeDurationMinutes(msg.minutes);
+        sendResponse({
+          ok: result.persisted,
+          error: result.persisted ? undefined
+            : '設定を保存できませんでした',
+          state: publicState(),
+        });
       } else if (msg.type === 'set-agent-participation') {
         const result = await setAgentParticipation(msg.enabled);
         sendResponse({

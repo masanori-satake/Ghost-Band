@@ -116,6 +116,10 @@
   // host "sent" vs participant "received" splits a frozen image
   // into capture-side vs delivery-side.
   let receivedFrames = 0;
+  // Object ids whose rects rode the latest applied screenshot:
+  // proves that frame was captured with those annotations on
+  // the host canvas (used by automated checks).
+  let lastScreenshotRectIds = [];
   let lastFrameAt = null;
   let lastFrameSeq = null;
   let lastEndedReason = null;
@@ -1443,7 +1447,7 @@
     pusherWaitTimer = setTimeout(() => {
       if (!acknowledged) {
         pusherJoinStatus.textContent =
-          'ホストから応答がありません。招待リンクの期限（10分）が' +
+          'ホストから応答がありません。招待リンクの期限が' +
           '切れていないか、ホストがセッションを開始しているかを確認してください。' +
           '期限切れの場合は、ホストに新しい招待リンクをもらってください。';
         setConnectStatus('未接続');
@@ -2103,6 +2107,7 @@
         return;
       }
       if (typeof msg.frameSeq === 'number') lastFrameSeq = msg.frameSeq;
+      lastScreenshotRectIds = msg.rects ? Object.keys(msg.rects) : [];
       if (msg.pageId) {
         screenshots.set(msg.pageId, msg.dataUrl);
         if (msg.viewport) screenshotViewports.set(msg.pageId, msg.viewport);
@@ -3943,6 +3948,7 @@
       zoomOutDisabled: zoomOutButton.disabled,
       zoomInDisabled: zoomInButton.disabled,
       screenshotBaseSize: screenshotBaseSize(),
+      lastFrameSeq,
       stageSize: stageSize(),
       stageScroll: {
         left: stageWrap.scrollLeft, top: stageWrap.scrollTop,
@@ -3968,6 +3974,7 @@
       assignedDefaultName,
       selectedId,
       receivedFrames,
+      lastScreenshotRectIds,
       lastFrameAt,
       lastFrameSeq,
       tool,

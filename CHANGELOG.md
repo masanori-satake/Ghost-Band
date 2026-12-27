@@ -7,6 +7,35 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.32] - 2026-12-27
+
+### English
+
+- Fixed the coloured smear around annotations when the
+  participant zooms in (reported on a Loop share at 200%: a pink
+  fringe around a pin and a dashed line that 100% -> 200% did
+  not clear, because the shared image itself carried it). The
+  screenshot subtraction now floods its mask through JPEG chroma
+  bleed tinted like the annotation colour and never seeds the
+  neighbour fill from annotation or bleed pixels, so the fill no
+  longer smears that tint over the label/symbol area. The
+  capture-area size also no longer assumes the capture bitmap
+  scale equals devicePixelRatio, which could offset every baked
+  annotation from the participant's redraw.
+
+### 日本語
+
+- 参加者が拡大表示したときに注釈の周りに色のにじみが出る
+  問題を直しました（Loop共有・200%でピンと破線の周りに
+  ピンクのにじみが残り、100%→200%でも消えないという報告。
+  共有画像自体に焼き込まれていたためです）。スクリーン
+  ショットの差し引きで、注釈の色に染まったJPEGの色にじみ
+  までマスクを広げ、近傍埋めの種に注釈・にじみのピクセルを
+  使わないようにしたので、名前ラベルや記号の周りへ色が
+  広がらなくなりました。あわせて、撮影画像の寸法換算が
+  devicePixelRatioと一致すると決めつけないようにし、焼き
+  込まれた注釈と参加者側の再描画がずれる経路を塞ぎました。
+
 ## [0.6.31] - 2026-12-27
 
 ### English

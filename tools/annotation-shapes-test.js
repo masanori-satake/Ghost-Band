@@ -340,6 +340,59 @@ check('subtraction treats near-opaque pixels as opaque', () => {
     'label background is opaque');
 });
 
+check('subtraction bleed flood and capture scale alignment', () => {
+  // Participant 200% zoom smear (real device 2026-12-27, Loop):
+  // JPEG chroma bleed of a saturated pink annotation tinted the
+  // neighbour-fill seeds, and the fill smeared that tint over the
+  // mask as a trapezoid above the name label. The shared image
+  // itself carried it, so 100% -> 200% could not clear it.
+  const pink = [233, 30, 99];
+  assert.strictEqual(
+    MPShapes.isAnnotationBleed([255, 200, 220], pink), true,
+    'diluted pink bleed matches');
+  assert.strictEqual(
+    MPShapes.isAnnotationBleed([255, 255, 255], pink), false,
+    'white background does not');
+  assert.strictEqual(
+    MPShapes.isAnnotationBleed([40, 40, 40], pink), false,
+    'black text does not');
+  assert.strictEqual(
+    MPShapes.isAnnotationBleed([180, 220, 255], pink), false,
+    'blue page colour does not');
+  assert.ok(MPShapes.SUBTRACT_BLEED_RADIUS_PX >= 16,
+    'bleed flood reaches past JPEG chroma spread');
+  // Uniform snapshot/capture scale mismatch scales to fit; a
+  // scrollbar-width difference keeps top-left clipping.
+  assert.deepStrictEqual(
+    MPShapes.snapshotDrawSize(1600, 1000, 2000, 1250),
+    { width: 1600, height: 1000 });
+  assert.deepStrictEqual(
+    MPShapes.snapshotDrawSize(1585, 1000, 1600, 1000),
+    { width: 1600, height: 1000 });
+  assert.deepStrictEqual(
+    MPShapes.snapshotDrawSize(1600, 1000, 1600, 1000),
+    { width: 1600, height: 1000 });
+  // Capture CSS size: normal DPR bitmap divides back (scrollbar
+  // included); a CSS-sized bitmap at DPR 1.25 must not invent a
+  // 20%-narrower capture area.
+  assert.deepStrictEqual(
+    MPShapes.captureCssSize(2000, 1250,
+      { innerWidth: 1600, innerHeight: 1000, devicePixelRatio: 1.25 }),
+    { width: 1600, height: 1000 });
+  assert.deepStrictEqual(
+    MPShapes.captureCssSize(1600, 1000,
+      { innerWidth: 1600, innerHeight: 1000, devicePixelRatio: 1.25 }),
+    { width: 1600, height: 1000 });
+  const bg = fs.readFileSync(
+    path.join(__dirname, '..', 'src/background/background.js'), 'utf8');
+  assert.ok(bg.includes('MPShapes.isAnnotationBleed'),
+    'subtraction floods through bleed');
+  assert.ok(bg.includes('MPShapes.snapshotDrawSize'),
+    'snapshot aligned to capture scale');
+  assert.ok(bg.includes('MPShapes.captureCssSize'),
+    'capture area derived with scale guard');
+});
+
 check('usage help is headings and short bullets', () => {
   // One long paragraph read as a wall of text (2026-12-26).
   const html = fs.readFileSync(

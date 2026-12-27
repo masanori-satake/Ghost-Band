@@ -101,11 +101,6 @@
         <!-- ウィンドウ一覧1つに統一。共有中のタブだけ常に見え、他のタブは折りたたみ -->
         <div id="shareable-tab-list" class="window-list"></div>
         <p class="retained-note">共有を止めたタブの注釈は保持されます。再び共有すると注釈が戻ります。停止したタブを参加者側に残すかどうかは、設定「共有を停止したタブの扱い」で選べます。</p>
-        <details class="fold">
-          <summary title="PWAウィンドウ内での開始方法"><span class="icon-slot" data-icon="info" aria-hidden="true"></span>他の開始方法</summary>
-          <p class="note">PWAウィンドウの中では <strong>Alt+Shift+M</strong>（共有開始／停止）や
-            右クリックメニューも使えます。注釈の表示／非表示はAlt+Shift+Hです。</p>
-        </details>
         <div class="share-foot">
           <div class="grow share-statuses">
             <p id="start-sharing-status" role="status" aria-live="polite"></p>
@@ -223,6 +218,10 @@
               data-icon="block" disabled
               title="新しい参加を締め切ります（参加中の人はそのままです。セッションは続きます）">新しい参加を締め切る</button>
           </div>
+          <h3><span class="icon-slot" data-icon="info" aria-hidden="true"></span>ショートカットと他の開始方法</h3>
+          <p class="note">PWAウィンドウの中では <strong>Alt+Shift+M</strong>（共有開始／停止）や
+            右クリックメニューも使えます。注釈の表示／非表示は
+            <strong>Alt+Shift+H</strong>です。</p>
         </div>
         <section id="manual-section" hidden>
           <h3><span class="icon-slot" data-icon="handshake" aria-hidden="true"></span>手渡し（予備）</h3>

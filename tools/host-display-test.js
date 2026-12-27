@@ -119,8 +119,16 @@ check('session screen layout v13 structure', () => {
   assert.ok(html.includes('終了すると参加者は切断され'));
   // Countdown chip + auto-replace note beside the invite code.
   assert.ok(html.includes('id="join-code-countdown"'));
-  assert.ok(/\.window-list \{[^}]*height: 216px[^}]*overflow-y: auto/
-    .test(css), 'window list capped with inner scroll');
+  assert.ok(/\.window-list \{[^}]*flex: 1 1 auto[^}]*min-height: 216px[^}]*overflow-y: auto/
+    .test(css), 'window list fills spare frame height, inner scroll');
+  // Shortcut help lives in the bottom details fold, not the share
+  // frame, so the window list gets the frame's full height.
+  const shareFrame = html.slice(
+    html.indexOf('id="shared-tabs-section"'),
+    html.indexOf('class="right-col"'));
+  assert.ok(!shareFrame.includes('他の開始方法'));
+  assert.ok(html.indexOf('ショートカットと他の開始方法') >
+    html.indexOf('id="bottom-fold"'));
   assert.ok(/@media \(max-width: 980px\)/.test(css),
     'single column at narrow width');
   // Settings is a drawer; details/hand-off fold at the bottom.

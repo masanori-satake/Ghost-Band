@@ -216,6 +216,9 @@ function stable(name, a, b, ids) {
       fold.open = true; await sleepIn(80);
       const foldText = fold.textContent;
       fold.open = false;
+      const list = document.getElementById('shareable-tab-list');
+      const frame = document.getElementById('shared-tabs-section');
+      const retained = frame.querySelector('.retained-note');
       return {
         orderOk: order.every((v, i) => i === 0 || v > order[i - 1]),
         info,
@@ -223,6 +226,16 @@ function stable(name, a, b, ids) {
         foldHasCloseAcceptance: !!fold.querySelector(
           '#close-acceptance-button'),
         foldTextHasSessionInfo: foldText.includes('セッション情報'),
+        foldHasShortcuts: foldText.includes('ショートカットと他の開始方法') &&
+          foldText.includes('Alt+Shift+M') &&
+          foldText.includes('Alt+Shift+H'),
+        shareFrameHasNoShortcutHelp:
+          !frame.textContent.includes('他の開始方法'),
+        windowListHeight: Math.round(
+          list.getBoundingClientRect().height),
+        blankUnderRetainedNote: Math.round(
+          frame.getBoundingClientRect().bottom -
+          retained.getBoundingClientRect().bottom),
         showResolvedInAnnotationHeading: !!document.querySelector(
           '#annotation-section #show-resolved-checkbox'),
         countdownChip: !!document.getElementById('join-code-countdown'),
@@ -239,6 +252,13 @@ function stable(name, a, b, ids) {
     check('host has no next-step band', hostDom.noNextStep);
     check('details fold holds session info and close-acceptance',
       hostDom.foldHasCloseAcceptance && hostDom.foldTextHasSessionInfo);
+    check('shortcut help moved into details fold',
+      hostDom.foldHasShortcuts && hostDom.shareFrameHasNoShortcutHelp,
+      JSON.stringify(hostDom));
+    check('window list fills share frame spare height',
+      hostDom.windowListHeight > 216 &&
+        hostDom.blankUnderRetainedNote < 80,
+      JSON.stringify(hostDom));
     check('show-resolved checkbox sits in annotation section',
       hostDom.showResolvedInAnnotationHeading);
     check('invite countdown chip exists', hostDom.countdownChip);

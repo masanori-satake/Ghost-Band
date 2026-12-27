@@ -7,6 +7,28 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.36] - 2026-12-27
+
+### English
+
+- Session screen: the window list in the share frame now
+  takes the frame's full spare height instead of stopping at
+  a fixed height and leaving a large blank area under it.
+  The 「他の開始方法」 shortcut help (Alt+Shift+M,
+  Alt+Shift+H, context menu) moved from the share frame into
+  「詳細・予備」 as 「ショートカットと他の開始方法」, so
+  future shortcuts have one place to collect.
+
+### 日本語
+
+- セッション画面: 共有枠のウィンドウ一覧が、固定の高さで
+  止まって下に大きな空白を残すのではなく、枠の余った
+  高さいっぱいに広がるようになりました。「他の開始方法」
+  のショートカット説明（Alt+Shift+M、Alt+Shift+H、
+  右クリックメニュー）は共有枠から「詳細・予備」の
+  「ショートカットと他の開始方法」へ移しました。今後
+  ショートカットが増えても、置き場所はここに集まります。
+
 ## [0.6.35] - 2026-12-27
 
 ### English

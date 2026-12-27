@@ -274,7 +274,6 @@ async function waitFor(label, fn, timeoutMs) {
     }
     await part.evaluate(() =>
       document.querySelector('[data-tool="symbol"]').click());
-    const frameSeqBefore = (await pState()).receivedFrames;
     await part.mouse.click(700, 450);
     const symbolPlaced = await waitFor('symbol placed at 200%', async () => {
       const obj = (await pState()).objects.find(o => o.type === 'symbol');
@@ -283,16 +282,17 @@ async function waitFor(label, fn, timeoutMs) {
     check('symbol placed while zoomed to 200%', !!symbolPlaced);
     await target.bringToFront();
     // Read an image captured after placement, not whatever was
-    // already on screen: wait for frames newer than the click.
+    // already on screen: the frame's rects must include the
+    // placed symbol, which only a capture taken with it on the
+    // host canvas carries. (One such frame is enough; static
+    // follow-up frames are suppressed for 10s.)
     const frameAdvanced = await waitFor(
       'post-placement frame', async () => {
-        const seq = (await pState()).receivedFrames;
-        return seq != null && frameSeqBefore != null &&
-          seq > frameSeqBefore + 1 ? seq : null;
+        const ids = (await pState()).lastScreenshotRectIds || [];
+        return ids.includes(symbolPlaced.id) ? ids.length : null;
       });
     check('shared image refreshed after placement',
-      !!frameAdvanced, 'receivedFrames ' + frameSeqBefore +
-      ' -> ' + frameAdvanced);
+      !!frameAdvanced, 'rects=' + frameAdvanced);
     await part.bringToFront();
     const smear = await part.evaluate(async (obj) => {
       const img = document.getElementById('screenshot');

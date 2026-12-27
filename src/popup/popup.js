@@ -109,7 +109,7 @@
       const marks =
         window.MPShapes.sharedTabMarks(page, isActive);
       text.textContent =
-        (isActive && page.isCurrent ? '▶ ' : '') + page.title +
+        page.title +
         (marks.length ? '（' + marks.join('、') + '）' : '');
       text.title = page.url;
       li.appendChild(text);
@@ -117,7 +117,7 @@
         const button = document.createElement('button');
         button.className = 'stop-one-tab danger-outlined';
         button.dataset.stopTabId = String(page.tabId);
-        window.MPIcons.setButton(button, 'stop',
+        window.MPIcons.setButton(button, 'screenShareOff',
           window.MPShapes.stopTabButtonLabel());
         button.title =
           window.MPShapes.stopTabButtonTitle(active.length);

@@ -103,11 +103,36 @@ check('host page has one stop-all and one end-session button', () => {
   assert.strictEqual(
     (html.match(/id="end-session-button"/g) || []).length, 1);
 });
-check('window summary can ellipsize inside the frame', () => {
+check('window rows can ellipsize inside the frame', () => {
   const css = fs.readFileSync(path.join(root, 'src/host/host.css'), 'utf8');
-  assert.ok(/\.shareable-window summary \{[^}]*min-width: 0/.test(css));
-  assert.ok(/\.shareable-window summary \{[^}]*text-overflow: ellipsis/
-    .test(css) || css.includes('text-overflow: ellipsis'));
+  assert.ok(/\.window-head \{[^}]*min-width: 0/.test(css));
+  assert.ok(/\.window-head \.window-name \{[^}]*text-overflow: ellipsis/
+    .test(css));
+  assert.ok(/\.tab-text[^{]*\{[^}]*min-width: 0/.test(css));
+});
+
+check('session screen layout v12 structure', () => {
+  const html = fs.readFileSync(path.join(root, 'src/host/host.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/host/host.css'), 'utf8');
+  // Start/end are a same-size pair at the frame top corners.
+  assert.strictEqual((html.match(/pair-button/g) || []).length, 2);
+  assert.ok(html.includes('終了すると参加者は切断され'));
+  // Countdown chip + auto-replace note beside the invite code.
+  assert.ok(html.includes('id="join-code-countdown"'));
+  assert.ok(/\.window-list \{[^}]*height: 216px[^}]*overflow-y: auto/
+    .test(css), 'window list capped with inner scroll');
+  assert.ok(/@media \(max-width: 980px\)/.test(css),
+    'single column at narrow width');
+  // Settings is a drawer; details/hand-off fold at the bottom.
+  assert.ok(html.includes('id="settings-panel"'));
+  assert.ok(html.includes('id="bottom-fold"'));
+  assert.ok(html.indexOf('id="bottom-fold"') <
+    html.indexOf('id="close-acceptance-button"'));
+  assert.ok(html.includes('残っている注釈を破棄する'));
+  assert.ok(html.includes('id="annotation-list-title"'));
+  // One unified window list: no separate shared/shareable lists.
+  assert.ok(!html.includes('id="shared-tab-list"'));
+  assert.ok(!html.includes('id="inactive-tab-list"'));
 });
 
 console.log(passed + ' passed, 0 failed');

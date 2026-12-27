@@ -76,13 +76,16 @@ check('invite panel never copies automatically', () => {
   assert.ok(content.includes('MPShapes.copyText(inviteLinkInput.value)'));
 });
 
-check('session screen order: 1 session/invite, 2 sharing', () => {
-  assert.ok(hostHtml.indexOf('id="pusher-section"') <
-    hostHtml.indexOf('id="start-sharing-section"'));
-  assert.ok(hostHtml.includes('<h2>1. セッション開始・招待</h2>'));
-  assert.ok(hostHtml.includes('<h2>2. 共有開始</h2>'));
-  assert.ok(hostJs.includes("text = '次: 1. セッションを開始する'"));
-  assert.ok(hostJs.includes("text = '次: 2. 共有するタブを選ぶ'"));
+check('session screen: session frame wraps sharing, no step numbers', () => {
+  assert.ok(hostHtml.indexOf('class="session-frame"') <
+    hostHtml.indexOf('id="shared-tabs-section"'));
+  assert.ok(hostHtml.indexOf('id="open-acceptance-button"') <
+    hostHtml.indexOf('id="end-session-button"'));
+  assert.ok(!/<h2>[0-9]\./.test(hostHtml), 'no numbered headings');
+  assert.ok(hostJs.includes(
+    "text = '次にすること: セッションを開始する'"));
+  assert.ok(hostJs.includes(
+    "text = '次にすること: 共有するタブを選ぶ'"));
 });
 
 console.log(`launcher-flow-test: ${passed} passed`);

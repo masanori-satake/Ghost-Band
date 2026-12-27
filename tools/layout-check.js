@@ -102,6 +102,52 @@ function stable(name, a, b, ids) {
       leave: document.getElementById('disconnect-button').textContent.trim(),
     }));
     stable('host sharing->ended', hostSharing, hostEnded, HOST_IDS);
+    // Layout v12: fits 1440x1080 without scrolling in the normal
+    // state, falls to one column at narrow width, and the
+    // settings drawer overlays without moving the page.
+    await host.setViewport({ width: 1440, height: 1080 });
+    await sleep(500);
+    const fitHost = await host.evaluate(() => ({
+      docH: document.documentElement.scrollHeight,
+      innerH: window.innerHeight,
+      docW: document.documentElement.scrollWidth,
+      innerW: window.innerWidth,
+    }));
+    check('host fits 1440x1080 without scrolling',
+      fitHost.docH <= fitHost.innerH + 2 &&
+        fitHost.docW <= fitHost.innerW + 2, JSON.stringify(fitHost));
+    await host.setViewport({ width: 900, height: 1000 });
+    await sleep(400);
+    const narrow = await host.evaluate(() => {
+      const cols = getComputedStyle(
+        document.querySelector('.middle')).gridTemplateColumns;
+      return { cols, count: cols.split(' ').length };
+    });
+    check('host single column at 900px', narrow.count === 1,
+      JSON.stringify(narrow));
+    await host.setViewport({ width: 1280, height: 900 });
+    await sleep(400);
+    const drawer = await host.evaluate(async () => {
+      const sleepIn = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.scrollTo(0, 120);
+      const before = window.scrollY;
+      document.getElementById('open-settings').click();
+      await sleepIn(350);
+      const opened = document.getElementById('settings-panel')
+        .classList.contains('open');
+      document.getElementById('close-settings').click();
+      await sleepIn(350);
+      return {
+        opened,
+        closed: !document.getElementById('settings-panel')
+          .classList.contains('open'),
+        scrollKept: Math.abs(window.scrollY - before) <= 2,
+        focusBack: document.activeElement.id === 'open-settings',
+      };
+    });
+    check('settings drawer overlays and restores scroll/focus',
+      drawer.opened && drawer.closed && drawer.scrollKept &&
+        drawer.focusBack, JSON.stringify(drawer));
     stable('popup sharing->ended', popSharing, popEnded, POP_IDS);
     stable('participant sharing->ended', partSharing, partEnded, PART_IDS);
     // 0.6.9: shared screen takes remaining height; the page

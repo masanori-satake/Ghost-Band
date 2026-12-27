@@ -7,6 +7,71 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.33] - 2026-12-27
+
+### English
+
+- Rebuilt the session screen in the layout-mockup v12 shape
+  (host-approved 2026-12-27). The whole screen is the session
+  frame: start at the top left and a same-size end button at
+  the top right (red outline, divider, warning note; the
+  two-press confirm with its 5-second grace is unchanged),
+  the session status beside start, and the invite code with a
+  remaining-time chip (tabular digits, pale yellow under 30
+  seconds, no blinking or red) plus the three copy buttons and
+  the participant guide. Sharing is one window list inside its
+  own frame: shared tabs are always visible outside the fold
+  (showing / annotation-count badges, a short 停止 button),
+  other tabs fold away (開始 button, 注釈は保持 badge on
+  stopped tabs), and 全ての共有を停止 sits at the frame's
+  bottom right. The right column holds participants (info
+  mark for leave/disconnect, capped history) and save/resume
+  split into a save box and a resume box (discard renamed to
+  残っている注釈を破棄する), with the annotation list (count
+  in the heading) below. One 詳細・予備 fold at the bottom
+  holds session info, the small stop-new-joins button, and
+  the hand-off fallback. Settings overlay from the right as a
+  drawer and restore scroll/focus on close. Step numbers are
+  gone in favour of concept headings; the 次にすること band
+  stays at the top. Growing lists are height-capped with
+  inner scroll, state changes do not move the layout, the
+  normal state fits 1440x1080 without scrolling, and narrow
+  widths (<=980px) fall to one column. Behaviour, state
+  transitions, and enable/disable rules are unchanged; the
+  popup's per-tab stop button follows the same short 停止
+  wording, while the shared page's bar keeps 共有を停止
+  where no frame names the scope.
+
+### 日本語
+
+- セッション画面をレイアウト試作第12版の形に組み替えました
+  （2026-12-27に本人が承認）。画面全体がセッションの枠で、
+  左上に「セッションを開始する」、右上に同じ大きさの
+  「セッションを終了する」（赤枠・縦区切り線・注意書き付き。
+  二度押し確認と猶予5秒は従来どおり）、開始ボタンの右隣に
+  状態表示、招待コードの横に残り時間チップ（等幅数字、
+  残り30秒未満で薄黄、点滅・赤なし）とコピー3ボタン＋
+  参加者の手順を置きました。共有は内側の枠でウィンドウ
+  一覧1つに統一し、共有中のタブは折りたたみの外に常に見え
+  （表示中・注釈数バッジ、行ボタンは「停止」）、他のタブは
+  折りたたみの中（「開始」ボタン、止めたタブは「注釈は保持」
+  バッジ）、「全ての共有を停止」は共有枠右下です。右列は
+  参加者（iマークで退席／切断の説明、履歴は高さ上限）と
+  保存・再開（「保存」ボックスと「再開」ボックスに分割、
+  破棄は「残っている注釈を破棄する」に改名）で、注釈一覧
+  （件数を見出しに）がその下です。最下部に「詳細・予備」
+  折りたたみ1つ（セッション情報＋小さな「新しい参加を
+  締め切る」＋手渡し）を置きました。設定は右から重なる
+  ドロワーで、閉じてもスクロール位置とフォーカスが戻ります。
+  手順番号は外して概念の見出しにし、「次にすること」帯は
+  上部に維持しました。伸びる一覧は高さ上限＋内部スクロールで、
+  状態変化でレイアウトは動かず、通常状態は1440×1080で
+  スクロールなしに収まり、狭い幅（980px以下）では1列に
+  落ちます。振る舞い・状態遷移・ボタン有効／無効は従来
+  どおりで、ポップアップのタブ行の停止ボタンも短い「停止」に
+  揃え、共有タブ上のバーは範囲を示す枠が無いため
+  「共有を停止」のままです。
+
 ## [0.6.32] - 2026-12-27
 
 ### English

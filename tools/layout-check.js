@@ -220,8 +220,8 @@ function stable(name, a, b, ids) {
         orderOk: order.every((v, i) => i === 0 || v > order[i - 1]),
         info,
         noNextStep: !document.body.textContent.includes('次にすること'),
-        foldHasCloseAcceptance: !!document.getElementById(
-          'close-acceptance-button'),
+        foldHasCloseAcceptance: !!fold.querySelector(
+          '#close-acceptance-button'),
         foldTextHasSessionInfo: foldText.includes('セッション情報'),
         showResolvedInAnnotationHeading: !!document.querySelector(
           '#annotation-section #show-resolved-checkbox'),

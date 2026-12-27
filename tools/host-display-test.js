@@ -103,11 +103,65 @@ check('host page has one stop-all and one end-session button', () => {
   assert.strictEqual(
     (html.match(/id="end-session-button"/g) || []).length, 1);
 });
-check('window summary can ellipsize inside the frame', () => {
+check('window rows can ellipsize inside the frame', () => {
   const css = fs.readFileSync(path.join(root, 'src/host/host.css'), 'utf8');
-  assert.ok(/\.shareable-window summary \{[^}]*min-width: 0/.test(css));
-  assert.ok(/\.shareable-window summary \{[^}]*text-overflow: ellipsis/
-    .test(css) || css.includes('text-overflow: ellipsis'));
+  assert.ok(/\.window-head \{[^}]*min-width: 0/.test(css));
+  assert.ok(/\.window-head \.window-name \{[^}]*text-overflow: ellipsis/
+    .test(css));
+  assert.ok(/\.tab-text[^{]*\{[^}]*min-width: 0/.test(css));
+});
+
+check('session screen layout v13 structure', () => {
+  const html = fs.readFileSync(path.join(root, 'src/host/host.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/host/host.css'), 'utf8');
+  // Start/end are a same-size pair at the frame top corners.
+  assert.strictEqual((html.match(/pair-button/g) || []).length, 2);
+  assert.ok(html.includes('終了すると参加者は切断され'));
+  // Countdown chip + auto-replace note beside the invite code.
+  assert.ok(html.includes('id="join-code-countdown"'));
+  assert.ok(/\.window-list \{[^}]*height: 216px[^}]*overflow-y: auto/
+    .test(css), 'window list capped with inner scroll');
+  assert.ok(/@media \(max-width: 980px\)/.test(css),
+    'single column at narrow width');
+  // Settings is a drawer; details/hand-off fold at the bottom.
+  assert.ok(html.includes('id="settings-panel"'));
+  assert.ok(html.includes('id="bottom-fold"'));
+  assert.ok(html.indexOf('id="bottom-fold"') <
+    html.indexOf('id="close-acceptance-button"'));
+  assert.ok(html.includes('残っている注釈を破棄する'));
+  // Stop-all sits at the share frame's top right (host note
+  // 2026-12-27, moved from the mockup's bottom right).
+  const shareHead = html.slice(
+    html.indexOf('class="frame-head share-head"'),
+    html.indexOf('id="shareable-tabs-empty"'));
+  assert.ok(shareHead.includes('id="stop-all-sharing-button"'));
+  // Right column: participants -> annotations -> save -> resume,
+  // with no 保存・再開 outer box; the resolved checkbox sits in
+  // the annotation heading row.
+  assert.ok(!html.includes('id="archive-section"'));
+  assert.ok(html.indexOf('id="presence-section"') <
+    html.indexOf('id="annotation-section"'));
+  assert.ok(html.indexOf('id="annotation-section"') <
+    html.indexOf('id="archive-save-box"'));
+  assert.ok(html.indexOf('id="archive-save-box"') <
+    html.indexOf('id="archive-resume-box"'));
+  const annotationHead = html.slice(
+    html.indexOf('class="annotation-head"'),
+    html.indexOf('id="annotation-list"'));
+  assert.ok(annotationHead.includes('id="annotation-list-title"'));
+  assert.ok(annotationHead.includes('id="show-resolved-checkbox"'));
+  // Save/resume explanations are split per box, and the dynamic
+  // save-state note lives inside the save info panel.
+  assert.ok(html.includes('data-info-toggle="archive-save-info"'));
+  assert.ok(html.includes('data-info-toggle="archive-resume-info"'));
+  const saveInfo = html.slice(
+    html.indexOf('id="archive-save-info"'),
+    html.indexOf('id="save-archive-button"'));
+  assert.ok(saveInfo.includes('id="archive-save-note"'));
+  assert.ok(html.includes('id="annotation-list-title"'));
+  // One unified window list: no separate shared/shareable lists.
+  assert.ok(!html.includes('id="shared-tab-list"'));
+  assert.ok(!html.includes('id="inactive-tab-list"'));
 });
 
 console.log(passed + ' passed, 0 failed');

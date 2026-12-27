@@ -717,8 +717,8 @@
   // Marks shown on a shared-tab row, identical on host and popup.
   function sharedTabMarks(page, active) {
     const marks = [];
-    if (active && page.isCurrent) marks.push('ホストが表示中');
-    if (page.objectCount) marks.push('注釈' + page.objectCount);
+    if (active && page.isCurrent) marks.push('表示中');
+    if (page.objectCount) marks.push('注釈 ' + page.objectCount);
     if (active && !page.annotationsEnabled) marks.push('注釈受付停止');
     if (page.tabClosed) marks.push('閉じたタブ');
     else if (!active) marks.push('共有停止済み');
@@ -731,16 +731,20 @@
   }
 
   function stopTabButtonLabel() {
-    // Per-row button: the row names the tab, so no demonstrative.
-    // Scope (other tabs continue / whole sharing ends) is in title.
-    // One press stops (reversible); no confirm step.
-    return '共有を停止';
+    // Per-row button inside the sharing frame / popup tab list:
+    // the row and frame already say what stops, so the short
+    // 停止 (layout v12). Scope is in the title. One press stops
+    // (reversible); no confirm step. The shared page's bar keeps
+    // 共有を停止, where no frame names the scope.
+    return '停止';
   }
 
   function stopTabButtonTitle(activeCount) {
     return activeCount > 1
-      ? '他のタブの共有は続けたまま、このタブだけ止めます'
-      : '最後の共有タブです。止めると共有中のタブが無くなりますが、セッションと参加者の接続は続きます';
+      ? 'このタブの共有を停止します。他のタブの共有は続きます' +
+        '（セッションと参加者の接続は続きます）'
+      : 'このタブの共有を停止します。共有中のタブが無くなりますが、' +
+        'セッションと参加者の接続は続きます';
   }
 
   // Two-step confirm, used only for ending the session (which
@@ -846,20 +850,6 @@
     checkbox.checked = enabled !== false;
     checkbox.disabled = enabled == null;
   }
-
-  // The one next stage, shared by host and popup; wording is
-  // each surface's own (numbered steps vs one line).
-  function nextStepStage(input) {
-    const s = input || {};
-    if (s.sessionActive && !s.sharing) return 'waiting';
-    if (!s.sharing && s.archiveObjectCount > 0 && s.archiveUnsaved) {
-      return 'resume';
-    }
-    if (!s.sharing) return 'start';
-    if (!s.invited) return 'invite';
-    return 'meeting';
-  }
-
 
   // 「セッション情報」の画面取り込み行。ホストと参加者で同じ
   // 項目名を使う（参加者がそのままホストへ伝えられるように）。
@@ -991,7 +981,7 @@
     copyText, flashCopyResult, viewerGroups,
     syncNameEntryInputs, syncAgentParticipationCheckbox,
     syncInviteCodeDurationInputs,
-    nextStepStage, captureDiagnosticText,
+    captureDiagnosticText,
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = global.MPShapes;

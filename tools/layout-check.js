@@ -66,7 +66,8 @@ function stable(name, a, b, ids) {
     }
     const HOST_IDS = ['open-acceptance-button', 'copy-invite-link-button',
       'stop-all-sharing-button', 'end-session-button', 'save-archive-button', 'resume-session-button',
-      'discard-session-button', 'archive-section', 'presence-section'];
+      'discard-session-button', 'annotation-section',
+      'archive-save-box', 'presence-section'];
     const POP_IDS = ['start-button', 'host-button', 'participant-button',
       'annotations-button', 'toggle-button', 'stop-all-button', 'stop-button', 'clear-button'];
     const PART_IDS = ['toolbar', 'disconnect-button', 'export-pdf-button',
@@ -102,6 +103,71 @@ function stable(name, a, b, ids) {
       leave: document.getElementById('disconnect-button').textContent.trim(),
     }));
     stable('host sharing->ended', hostSharing, hostEnded, HOST_IDS);
+    // Layout v12: fits 1440x1080 without scrolling in the normal
+    // state, falls to one column at narrow width, and the
+    // settings drawer overlays without moving the page.
+    await host.setViewport({ width: 1440, height: 1080 });
+    await sleep(500);
+    const fitHost = await host.evaluate(() => ({
+      docH: document.documentElement.scrollHeight,
+      innerH: window.innerHeight,
+      docW: document.documentElement.scrollWidth,
+      innerW: window.innerWidth,
+    }));
+    check('host fits 1440x1080 without scrolling',
+      fitHost.docH <= fitHost.innerH + 2 &&
+        fitHost.docW <= fitHost.innerW + 2, JSON.stringify(fitHost));
+    await host.setViewport({ width: 900, height: 1000 });
+    await sleep(400);
+    const narrow = await host.evaluate(() => {
+      const cols = getComputedStyle(
+        document.querySelector('.middle')).gridTemplateColumns;
+      return { cols, count: cols.split(' ').length };
+    });
+    check('host single column at 900px', narrow.count === 1,
+      JSON.stringify(narrow));
+    await host.setViewport({ width: 1280, height: 900 });
+    await sleep(400);
+    const drawerOpen = await host.evaluate(async () => {
+      const sleepIn = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.scrollTo(0, 120);
+      const before = window.scrollY;
+      document.getElementById('open-settings').click();
+      await sleepIn(350);
+      document.getElementById('close-settings').focus();
+      return {
+        before,
+        opened: document.getElementById('settings-panel')
+          .classList.contains('open'),
+      };
+    });
+    // Real Shift+Tab from the first control must wrap to the
+    // drawer's last control, not reach the background.
+    await host.keyboard.down('Shift');
+    await host.keyboard.press('Tab');
+    await host.keyboard.up('Shift');
+    await sleep(150);
+    const drawer = await host.evaluate(async (before) => {
+      const sleepIn = (ms) => new Promise((r) => setTimeout(r, ms));
+      const panel = document.getElementById('settings-panel');
+      const focusable = Array.from(panel.querySelectorAll(
+        'button, input, select, textarea, a[href], [tabindex]'))
+        .filter((el) => !el.disabled && el.checkVisibility());
+      const trapped = document.activeElement ===
+        focusable[focusable.length - 1];
+      document.getElementById('close-settings').click();
+      await sleepIn(350);
+      return {
+        closed: !panel.classList.contains('open'),
+        scrollKept: Math.abs(window.scrollY - before) <= 2,
+        focusBack: document.activeElement.id === 'open-settings',
+        trapped,
+      };
+    }, drawerOpen.before);
+    drawer.opened = drawerOpen.opened;
+    check('settings drawer overlays and restores scroll/focus',
+      drawer.opened && drawer.closed && drawer.scrollKept &&
+        drawer.focusBack && drawer.trapped, JSON.stringify(drawer));
     stable('popup sharing->ended', popSharing, popEnded, POP_IDS);
     stable('participant sharing->ended', partSharing, partEnded, PART_IDS);
     // 0.6.9: shared screen takes remaining height; the page

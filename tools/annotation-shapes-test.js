@@ -667,13 +667,13 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
   assert.deepStrictEqual(MPShapes.sharedTabMarks({
     isCurrent: true, objectCount: 2, annotationsEnabled: false,
     tabPageCount: 3,
-  }, true), ['ホストが表示中', '注釈2', '注釈受付停止',
+  }, true), ['表示中', '注釈 2', '注釈受付停止',
     '同じタブ内ページ3件']);
   assert.deepStrictEqual(MPShapes.sharedTabMarks(
     { tabClosed: true }, false), ['閉じたタブ']);
   assert.deepStrictEqual(MPShapes.sharedTabMarks({}, false),
     ['共有停止済み']);
-  assert.strictEqual(MPShapes.stopTabButtonLabel(), '共有を停止');
+  assert.strictEqual(MPShapes.stopTabButtonLabel(), '停止');
   assert.match(MPShapes.stopTabButtonTitle(1), /セッションと参加者の接続は続きます/);
   assert.strictEqual(MPShapes.rosterStatusLabel('connected'), '接続中');
   assert.strictEqual(MPShapes.rosterStatusLabel('left', true), '（退席）');
@@ -690,17 +690,6 @@ check('shared UI helpers: tab list, viewers, next step, diagnostics', () => {
   assert.deepStrictEqual(viewers.here.map((v) => v.ownerId), ['x']);
   assert.deepStrictEqual(
     viewers.elsewhere.map((v) => v.ownerId), ['y']);
-  assert.strictEqual(MPShapes.nextStepStage({
-    sharing: false, archiveObjectCount: 1, archiveUnsaved: true,
-  }), 'resume');
-  assert.strictEqual(MPShapes.nextStepStage({ sharing: false }),
-    'start');
-  assert.strictEqual(MPShapes.nextStepStage({
-    sharing: true, invited: false,
-  }), 'invite');
-  assert.strictEqual(MPShapes.nextStepStage({
-    sharing: true, invited: true,
-  }), 'meeting');
   const diag = MPShapes.captureDiagnosticText({
     pausedReason: 'mismatch', sent: 10, droppedMismatch: 2,
     droppedSnapshotTimeout: 1, repairedMismatch: 3,

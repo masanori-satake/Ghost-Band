@@ -82,8 +82,20 @@
       : chosen;
   }
 
+  // Countdown chip next to the invite code (layout v12): whole
+  // seconds remaining, rounded up so 4:32 shows until it really
+  // drops. `soon` (under 30s) only softens the chip colour.
+  function formatInviteRemaining(remainMs) {
+    const remainSec = Math.max(0, Math.ceil(remainMs / 1000));
+    return {
+      text: '残り ' + Math.floor(remainSec / 60) + ':' +
+        String(remainSec % 60).padStart(2, '0'),
+      soon: remainMs < 30000,
+    };
+  }
+
   const api = {
-    inviteCodeUiState, createAutoReissuer,
+    inviteCodeUiState, createAutoReissuer, formatInviteRemaining,
     INVITE_CODE_DURATIONS_MINUTES,
     DEFAULT_INVITE_CODE_DURATION_MINUTES,
     normalizeInviteCodeDurationMinutes, effectiveInviteExpiry,

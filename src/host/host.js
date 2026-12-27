@@ -25,14 +25,6 @@
   const presenceEmpty = document.getElementById('presence-empty');
   const participantRoster =
     document.getElementById('participant-roster');
-  const sharedTabList = document.getElementById('shared-tab-list');
-  const inactiveTabList = document.getElementById('inactive-tab-list');
-  const activeSharedTabsHeading =
-    document.getElementById('active-shared-tabs-heading');
-  const inactiveSharedTabsHeading =
-    document.getElementById('inactive-shared-tabs-heading');
-  const sharedTabsEmpty = document.getElementById('shared-tabs-empty');
-  const inactiveTabsEmpty = document.getElementById('inactive-tabs-empty');
   const stopAllSharingButton =
     document.getElementById('stop-all-sharing-button');
   const endSessionButton =
@@ -68,53 +60,15 @@
   const annotationList = document.getElementById('annotation-list');
   const annotationListEmpty =
     document.getElementById('annotation-list-empty');
+  const annotationListTitle =
+    document.getElementById('annotation-list-title');
+  const importArchiveButton =
+    document.getElementById('import-archive-button');
+  const importArchiveName =
+    document.getElementById('import-archive-name');
   const archiveStatus = document.getElementById('archive-status');
   let archiveUnsaved = false;
   let archiveObjectCount = 0;
-  const nextStepEl = document.getElementById('next-step');
-  // One clear next action per stage, so a first-time host can
-  // follow セッション開始→共有するタブを選ぶ→招待リンクを送る→
-  // 終了→保存 without hunting (the session life wraps the
-  // sharing life, host decision 2026-12-27).
-  function updateNextStep() {
-    if (!nextStepEl) return;
-    const sharing = !!(lastSharedTabsState && lastSharedTabsState.sharing);
-    const stage = window.MPShapes.nextStepStage({
-      sharing, archiveUnsaved, archiveObjectCount,
-      sessionActive: !!(lastSharedTabsState &&
-        lastSharedTabsState.sessionActive),
-      invited: !!acceptance,
-    });
-    let text; let detail;
-    if (stage === 'resume') {
-      text = '次: 4. 再開・保存・破棄のどれか';
-      detail = '4.で「再開する」「保存する」「破棄する」のどれかを' +
-        '選んでください（選ばずに新しい共有を始めても、' +
-        '前回の注釈は引き継がれません）';
-    } else if (stage === 'waiting') {
-      text = '次: 2. 共有するタブを選ぶ';
-      detail = 'セッション中です。2.でタブを選んで共有してください' +
-        '（参加者が接続していれば、そのまま見られます）。' +
-        '招待リンクは 1. のコピーボタンで送れます。' +
-        '終わるときは 3.「セッションを終了する」を押してください';
-    } else if (stage === 'start') {
-      text = '次: 1. セッションを開始する';
-      detail = '1.「セッションを開始する」→ 2. 共有するタブを選ぶ → ' +
-        '1. の「招待リンクをコピー」で送る、の順です。' +
-        '共有したいページのフローティングボタンなら、開始と共有と' +
-        '招待パネル表示まで一気に進みます';
-    } else if (stage === 'invite') {
-      text = '次: 1. 招待リンクを送る';
-      detail = '1.「セッションを開始する」を押してから' +
-        '「招待リンクをコピー」で送ってください' +
-        '（共有中表示の「招待リンク」からでもできます）';
-    } else {
-      text = 'セッション中（終了は 3. セッションを終了する）';
-      detail = 'セッション中です。終わったら 3.「セッションを終了する」を押してください';
-    }
-    nextStepEl.textContent = text;
-    nextStepEl.title = detail;
-  }
   let lastSharedTabsState = null;
   let participantCount = 0;
   const stopArmer = window.MPShapes.createStopArmer(() => {
@@ -178,8 +132,12 @@
       const time = document.createElement('span');
       time.className = 'presence-time';
       time.textContent = new Date(ev.at).toLocaleTimeString('ja-JP', {
-        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour: '2-digit', minute: '2-digit',
       });
+      const icon = ev.kind === 'joined' || ev.kind === 'rejoined'
+        ? 'personAdd' : ev.kind === 'left' ? 'close' : 'disconnect';
+      li.insertAdjacentHTML('afterbegin',
+        window.MPIcons ? window.MPIcons.svg(icon) : '');
       li.append(time, document.createTextNode(
         ev.name + (window.MPShapes.presenceText(ev.kind, false))));
       presenceHistory.appendChild(li);
@@ -204,9 +162,73 @@
     const section = document.getElementById('manual-section');
     if (!section) return;
     section.hidden = false;
-    const details = section.querySelector('details');
-    if (details) details.open = true;
+    const fold = document.getElementById('bottom-fold');
+    if (fold) fold.open = true;
   }
+
+  // Settings drawer: overlays from the right, so the screen and
+  // its scroll position are exactly as they were on close.
+  const settingsPanel = document.getElementById('settings-panel');
+  const settingsScrim = document.getElementById('settings-scrim');
+  const openSettingsButton = document.getElementById('open-settings');
+  const closeSettingsButton = document.getElementById('close-settings');
+  let settingsLastFocus = null;
+  const settingsBackground = [
+    document.querySelector('.topbar'), document.querySelector('main'),
+  ].filter(Boolean);
+  function openSettings() {
+    settingsLastFocus = document.activeElement &&
+        document.activeElement !== document.body
+      ? document.activeElement : openSettingsButton;
+    settingsPanel.classList.add('open');
+    settingsScrim.classList.add('open');
+    settingsPanel.setAttribute('aria-hidden', 'false');
+    settingsPanel.removeAttribute('inert');
+    for (const el of settingsBackground) el.inert = true;
+    closeSettingsButton.focus();
+  }
+  function closeSettings() {
+    settingsPanel.classList.remove('open');
+    settingsScrim.classList.remove('open');
+    settingsPanel.setAttribute('aria-hidden', 'true');
+    settingsPanel.setAttribute('inert', '');
+    for (const el of settingsBackground) el.inert = false;
+    if (settingsLastFocus) settingsLastFocus.focus();
+  }
+  if (openSettingsButton) {
+    openSettingsButton.addEventListener('click', openSettings);
+    closeSettingsButton.addEventListener('click', closeSettings);
+    settingsScrim.addEventListener('click', closeSettings);
+    document.addEventListener('keydown', (event) => {
+      if (!settingsPanel.classList.contains('open')) return;
+      if (event.key === 'Escape') { closeSettings(); return; }
+      if (event.key !== 'Tab') return;
+      // Keep keyboard focus inside the drawer (aria-modal).
+      const focusable = Array.from(settingsPanel.querySelectorAll(
+        'button, input, select, textarea, a[href], [tabindex]'))
+        .filter((el) => !el.disabled && el.checkVisibility());
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey &&
+          document.activeElement === last) {
+        event.preventDefault(); first.focus();
+      }
+    });
+  }
+
+  // Info buttons beside headings open their explanation below.
+  document.querySelectorAll('[data-info-toggle]').forEach((button) => {
+    const panel = document.getElementById(button.dataset.infoToggle);
+    if (!panel) return;
+    button.addEventListener('click', () => {
+      const open = panel.hidden;
+      panel.hidden = !open;
+      button.setAttribute('aria-expanded', String(open));
+    });
+  });
   if (window.MPIcons) window.MPIcons.decorate(document);
 
   const peers = new Map(); // peerId -> peer
@@ -215,7 +237,10 @@
 
   // Pusher acceptance state. `acceptance` is null while closed; opening
   // it is the first moment anything talks to Pusher.
-  const pusherStatus = document.getElementById('pusher-status');
+  const pusherStatus =
+    document.getElementById('pusher-status-text');
+  const pusherStatusIcon =
+    document.getElementById('pusher-status-icon');
   const pusherDiagnostic = document.getElementById('pusher-diagnostic');
   const signalingConfigWarning =
     document.getElementById('signaling-config-warning');
@@ -225,6 +250,10 @@
   const joinCodeDisplay = document.getElementById('join-code-display');
   const joinCodeEl = document.getElementById('join-code');
   const joinCodeExpiry = document.getElementById('join-code-expiry');
+  const joinCodeCountdown =
+    document.getElementById('join-code-countdown');
+  const joinCodeExpiryNote =
+    document.getElementById('join-code-expiry-note');
   const openAcceptanceButton =
     document.getElementById('open-acceptance-button');
   const reissueCodeButton = document.getElementById('reissue-code-button');
@@ -251,9 +280,21 @@
   let openingAcceptance = null;
   let reissuingCode = false;
 
+  // Status line under the share frame. (Calls existed without a
+  // definition, so these messages never showed; define it here.)
+  function setSharedTabsStatus(text, isError) {
+    if (!sharedTabsStatus) return;
+    sharedTabsStatus.textContent = text || '';
+    sharedTabsStatus.classList.toggle('error', !!isError);
+  }
+
   function setHostStatus(text, detail) {
-    hostStatus.textContent = text;
-    hostStatus.title = detail || text;
+    const clean = String(text).replace(/^●\s*/, '');
+    const active = /共有中|セッション中/.test(clean);
+    hostStatus.innerHTML = (active && window.MPIcons
+      ? window.MPIcons.svg('screenShare') : '') + '<span></span>';
+    hostStatus.querySelector('span').textContent = clean;
+    hostStatus.title = detail || clean;
   }
 
   // Shared tabs, one row per tab (the popup shows the same list).
@@ -304,8 +345,8 @@
   }
 
   function sharedTabRow(page, active, activeCount) {
-    const li = document.createElement('li');
-    li.className = 'shared-tab-row' + (active ? '' : ' inactive');
+    const row = document.createElement('div');
+    row.className = 'shared-tab-row' + (active ? '' : ' inactive');
     const button = document.createElement('button');
     button.className = 'shared-tab';
     button.dataset.pageId = page.pageId;
@@ -322,13 +363,17 @@
     button.appendChild(title);
     const badges = window.MPShapes.sharedTabMarks(page, active)
       .map((text) => [text,
-        text === 'ホストが表示中' ? 'host-current'
+        text === '表示中' ? 'host-current'
           : (text === '閉じたタブ' || text === '共有停止済み')
             ? 'inactive-badge' : '']);
     for (const [text, cls] of badges) {
       const badge = document.createElement('span');
-      badge.className = 'shared-tab-badge' + (cls ? ' ' + cls : '');
-      badge.textContent = text;
+      badge.className = 'badge shared-tab-badge' + (cls ? ' ' + cls : '');
+      if (text === '表示中' && window.MPIcons) {
+        badge.insertAdjacentHTML('afterbegin',
+          window.MPIcons.svg('visibility'));
+      }
+      badge.appendChild(document.createTextNode(text));
       button.appendChild(badge);
     }
     // No URL line under the title: Loop URLs are one huge token
@@ -356,21 +401,21 @@
           true);
       }
     });
-    li.appendChild(button);
+    row.appendChild(button);
 
     if (active) {
       const stopButton = document.createElement('button');
       stopButton.className = 'stop-one-tab danger-outlined';
       stopButton.dataset.stopTabId = String(page.tabId);
-      window.MPIcons.setButton(stopButton, 'stop',
+      window.MPIcons.setButton(stopButton, 'screenShareOff',
         window.MPShapes.stopTabButtonLabel());
       stopButton.title =
         window.MPShapes.stopTabButtonTitle(activeCount);
       stopButton.addEventListener('click', () =>
         stopOneSharedTab(page, activeCount));
-      li.appendChild(stopButton);
+      row.appendChild(stopButton);
     }
-    return li;
+    return row;
   }
 
   function renderSharedTabs(state) {
@@ -380,35 +425,16 @@
     // the host is on an unshared page in that tab. Stopped and
     // closed tabs remain known only so their annotations stay
     // visible/exportable; they must not look currently shared.
-    const { active: activeRows, inactive: inactiveRows } =
+    const { active: activeRows } =
       window.MPShapes.classifySharedTabs(state.pages);
     if (!activeRows.length && !state.sessionActive) stopArmer.clear();
-
-    activeSharedTabsHeading.textContent =
-      '共有中（' + activeRows.length + '）';
-    inactiveSharedTabsHeading.textContent =
-      '共有していないタブ（' + inactiveRows.length + '）';
-    sharedTabsEmpty.hidden = activeRows.length > 0;
-    inactiveTabsEmpty.hidden = inactiveRows.length > 0;
-
-    sharedTabList.textContent = '';
-    for (const page of activeRows) {
-      sharedTabList.appendChild(
-        sharedTabRow(page, true, activeRows.length));
-    }
-    inactiveTabList.textContent = '';
-    for (const page of inactiveRows) {
-      inactiveTabList.appendChild(
-        sharedTabRow(page, false, activeRows.length));
-    }
 
     stopAllSharingButton.disabled = activeRows.length === 0;
     stopAllSharingButton.title = activeRows.length
       ? '現在共有中のタブをすべて止めます。セッション・招待コード・' +
         '参加者の接続は維持されます'
       : '共有中のタブが無いため、止めるものはありません';
-    updateNextStep();
-    window.MPIcons.setButton(stopAllSharingButton, 'stop',
+    window.MPIcons.setButton(stopAllSharingButton, 'screenShareOff',
       '全ての共有を停止');
     if (endSessionButton) {
       // Sharing alone is not a started session: nothing to end
@@ -419,128 +445,270 @@
           '無効になります'
         : 'セッションを開始していないため、終了するものは' +
           'ありません（共有だけの状態です）';
-      window.MPIcons.setButton(endSessionButton, 'close',
+      window.MPIcons.setButton(endSessionButton, 'stopCircle',
         stopArmer.isArmed('end')
           ? '本当にセッションを終了する？'
           : 'セッションを終了する');
       endSessionButton.classList.toggle('armed', stopArmer.isArmed('end'));
     }
+    renderWindowList();
     // The invite status depends on sessionActive too (a session
     // whose new joins are closed still reads as in-session).
     renderAcceptance();
   }
 
-  // Window groups the host has opened in the shareable-tab list.
+  // One window list (layout v13): shared tabs are always visible
+  // outside the fold; every other tab sits in that window's fold.
   // The list re-renders on every state broadcast, so the open
-  // state must live outside the DOM or groups would snap shut.
+  // state must live outside the DOM or folds would snap shut.
   const openShareableWindows = new Set();
+  let lastShareableTabs = [];
 
-  function shareableTabRow(tab) {
-    const li = document.createElement('li');
-    li.className = 'shareable-tab-row';
+  function otherTabRow(tab, inactivePage, activePage) {
+    const row = document.createElement('div');
+    row.className = 'tab-row shareable-tab-row';
     const text = document.createElement('span');
-    text.className = 'shareable-tab-text';
+    text.className = 'tab-text shareable-tab-text';
+    const titleText = document.createElement(
+      inactivePage ? 'button' : 'span');
+    titleText.className = 'tab-title-text' +
+      (inactivePage ? ' tab-title-button' : '');
+    titleText.textContent = tab ? tab.title : inactivePage.title;
+    if (inactivePage) {
+      // A stopped tab can be shown again without resuming the
+      // share (the old inactive row's title did this).
+      const focusTabId = tab ? tab.tabId : inactivePage.tabId;
+      const focusWindowId = tab ? tab.windowId : inactivePage.windowId;
+      titleText.disabled = !tab || !!inactivePage.tabClosed;
+      titleText.title = titleText.disabled
+        ? '閉じたタブのため、表示できません（注釈は保持）'
+        : 'このタブを表示します（共有は再開しません）';
+      titleText.addEventListener('click', async () => {
+        setSharedTabsStatus('', false);
+        try {
+          const res = await chrome.runtime.sendMessage({
+            type: 'focus-shared-tab',
+            tabId: focusTabId, windowId: focusWindowId,
+          });
+          if (!res || !res.ok) {
+            setSharedTabsStatus(
+              'タブを表示できませんでした: ' +
+                ((res && res.error) || '不明'), true);
+          }
+        } catch (e) {
+          setSharedTabsStatus(
+            'タブを表示できませんでした: ' +
+              (e && e.message || e), true);
+        }
+      });
+    }
+    text.appendChild(titleText);
     const badges = [];
-    if (tab.windowFocused && tab.active) badges.push('表示中');
-    if (tab.shared) badges.push('共有中');
-    else if (tab.tabHasSharedPage) badges.push('別ページを共有中');
-    text.textContent = tab.title +
-      (badges.length ? '（' + badges.join('、') + '）' : '');
-    text.title = tab.url;
+    if (tab && tab.windowFocused && tab.active) {
+      badges.push(['表示中', 'host-current']);
+    }
+    if (inactivePage) {
+      badges.push(['注釈は保持', 'inactive-badge']);
+      if (inactivePage.objectCount) {
+        badges.push(['注釈 ' + inactivePage.objectCount, '']);
+      }
+      if (inactivePage.tabClosed) badges.push(['閉じたタブ', 'inactive-badge']);
+    } else if (tab && tab.tabHasSharedPage) {
+      badges.push(['別ページを共有中', '']);
+    }
+    for (const [label, cls] of badges) {
+      const badge = document.createElement('span');
+      badge.className = 'badge' + (cls ? ' ' + cls : '');
+      if (label === '表示中' && window.MPIcons) {
+        badge.insertAdjacentHTML('afterbegin',
+          window.MPIcons.svg('visibility'));
+      }
+      badge.appendChild(document.createTextNode(label));
+      text.appendChild(badge);
+    }
+    text.title = tab ? tab.url : inactivePage.url;
     const button = document.createElement('button');
-    button.className = tab.shared ? 'outlined' : 'tonal';
-    button.disabled = !!tab.shared;
-    button.title = tab.shared
-      ? 'このページは既に共有中です'
-      : 'このタブが今表示しているページの共有を開始します';
-    window.MPIcons.setButton(button, 'screenShare',
-      tab.shared ? '共有中です'
-        : tab.tabHasSharedPage ? '共有に追加'
-        : '共有開始');
-    button.addEventListener('click', async () => {
-      // Starting a new meeting clears the ended meeting's
-      // annotations (clean start). If they are still unsaved,
-      // say so before they are gone.
-      if (archiveUnsaved &&
-          !(lastSharedTabsState && lastSharedTabsState.sessionActive) &&
-          !window.confirm(
-        '前回のセッションの注釈が未保存です。新しい共有を始めると' +
-        '前回の注釈は引き継がれず、まっさらな状態で始まります。' +
-        '再開・保存・破棄は 4.「4. 保存・再開」で選べます。続けますか？')) {
-        return;
-      }
+    button.className = 'tonal';
+    if (!tab) {
+      // The tab is gone (closed, or showing a page that cannot be
+      // shared): its annotations stay, but there is nothing to
+      // start from here.
       button.disabled = true;
-      try {
-        const res = await chrome.runtime.sendMessage({
-          type: 'start-sharing', tabId: tab.tabId,
+      button.title = inactivePage.tabClosed
+        ? '閉じたタブのため、共有を再開できません（注釈は保持）'
+        : 'このタブで共有できるページを表示してから開始してください';
+    } else {
+      button.title = activePage
+        ? 'このページも共有に追加します'
+        : inactivePage
+          ? 'このタブの共有を再開します（保持している注釈が戻ります）'
+          : 'このタブの共有を開始します';
+      button.addEventListener('click', async () => {
+        // Starting a new meeting clears the ended meeting's
+        // annotations (clean start). If they are still unsaved,
+        // say so before they are gone.
+        if (archiveUnsaved &&
+            !(lastSharedTabsState && lastSharedTabsState.sessionActive) &&
+            !window.confirm(
+          '前回のセッションの注釈が未保存です。新しい共有を始めると' +
+          '前回の注釈は引き継がれず、まっさらな状態で始まります。' +
+          '再開・保存・破棄は右列の「保存」「再開」ボックスで選べます。続けますか？')) {
+          return;
+        }
+        button.disabled = true;
+        try {
+          const res = await chrome.runtime.sendMessage({
+            type: 'start-sharing', tabId: tab.tabId,
+          });
+          startSharingStatus.textContent = res && res.ok
+            ? '「' + tab.title + '」の共有を開始しました。'
+            : '共有を開始できませんでした: ' +
+              ((res && res.error) || '不明');
+          if (res && res.state) renderSharedTabs(res.state);
+        } catch (e) {
+          startSharingStatus.textContent =
+            '共有を開始できませんでした: ' + (e && e.message || e);
+        }
+        renderShareableTabs();
+      });
+    }
+    window.MPIcons.setButton(button, 'screenShare', '開始');
+    row.append(text, button);
+    return row;
+  }
+
+  function renderWindowList() {
+    if (!shareableTabList) return;
+    const state = lastSharedTabsState;
+    const { active: activeRows, inactive: inactiveRows } = state
+      ? window.MPShapes.classifySharedTabs(state.pages)
+      : { active: [], inactive: [] };
+    const activeByTab = new Map(activeRows.map((p) => [p.tabId, p]));
+    const inactiveByTab = new Map(inactiveRows.map((p) => [p.tabId, p]));
+
+    const windows = new Map();
+    let order = 0;
+    const windowFor = (windowId) => {
+      if (!windows.has(windowId)) {
+        windows.set(windowId, {
+          windowId, order: order++, tabs: [], activePages: [],
+          inactivePages: [], focused: false, type: 'normal',
+          state: 'normal',
         });
-        startSharingStatus.textContent = res && res.ok
-          ? '「' + tab.title + '」の共有を開始しました。'
-          : '共有を開始できませんでした: ' +
-            ((res && res.error) || '不明');
-        if (res && res.state) renderSharedTabs(res.state);
-      } catch (e) {
-        startSharingStatus.textContent =
-          '共有を開始できませんでした: ' + (e && e.message || e);
       }
-      renderShareableTabs();
-    });
-    li.append(text, button);
-    return li;
+      return windows.get(windowId);
+    };
+    for (const tab of lastShareableTabs) {
+      const win = windowFor(tab.windowId);
+      win.tabs.push(tab);
+      win.focused = win.focused || !!tab.windowFocused;
+      win.type = tab.windowType || win.type;
+      win.state = tab.windowState || win.state;
+    }
+    for (const page of activeRows) {
+      windowFor(page.windowId).activePages.push(page);
+    }
+    for (const page of inactiveRows) {
+      windowFor(page.windowId).inactivePages.push(page);
+    }
+    // Windows with a shared tab first, so a shared tab is never
+    // pushed out of sight by many other windows.
+    const sorted = Array.from(windows.values()).sort((a, b) =>
+      Number(b.activePages.length > 0) -
+        Number(a.activePages.length > 0) ||
+      Number(b.focused) - Number(a.focused) ||
+      a.order - b.order);
+
+    shareableTabsEmpty.hidden = sorted.length > 0;
+    shareableTabList.textContent = '';
+    let windowIndex = 0;
+    for (const win of sorted) {
+      windowIndex++;
+      const box = document.createElement('div');
+      box.className = 'window-box shareable-window';
+      const head = document.createElement('div');
+      head.className = 'window-head';
+      head.insertAdjacentHTML('afterbegin',
+        window.MPIcons ? window.MPIcons.svg('window') : '');
+      const name = document.createElement('span');
+      name.className = 'window-name';
+      name.textContent = win.type === 'app'
+        ? 'PWAアプリウィンドウ' : 'ウィンドウ ' + windowIndex;
+      head.appendChild(name);
+      const headBadges = [];
+      if (win.activePages.length) {
+        headBadges.push(['共有中 ' + win.activePages.length, 'host-current']);
+      }
+      if (win.focused) headBadges.push(['表示中', '']);
+      if (win.state === 'minimized') headBadges.push(['最小化中', '']);
+      for (const [label, cls] of headBadges) {
+        const badge = document.createElement('span');
+        badge.className = 'badge' + (cls ? ' ' + cls : '');
+        badge.textContent = label;
+        head.appendChild(badge);
+      }
+      box.appendChild(head);
+
+      for (const page of win.activePages) {
+        box.appendChild(sharedTabRow(page, true, activeRows.length));
+      }
+
+      const otherRows = [];
+      const mergedInactive = new Set();
+      for (const tab of win.tabs) {
+        const activePage = activeByTab.get(tab.tabId);
+        // The shared tab itself is already shown above; a shared
+        // tab showing an unshared page still offers that page here.
+        if (activePage && tab.shared) continue;
+        // Retained annotations belong to the page they were made
+        // on: merge only when the tab still shows that page. A
+        // tab that moved to another URL gets its own plain row,
+        // and the retained page stays as a separate row below.
+        const inactivePage = inactiveByTab.get(tab.tabId);
+        const merged = inactivePage && inactivePage.url === tab.url
+          ? inactivePage : null;
+        if (merged) mergedInactive.add(merged.pageId);
+        otherRows.push(otherTabRow(tab, merged, activePage));
+      }
+      for (const page of win.inactivePages) {
+        if (!mergedInactive.has(page.pageId)) {
+          otherRows.push(otherTabRow(null, page, null));
+        }
+      }
+      if (otherRows.length) {
+        const details = document.createElement('details');
+        details.className = 'other-tabs';
+        details.dataset.windowId = String(win.windowId);
+        details.open = openShareableWindows.has(win.windowId);
+        details.addEventListener('toggle', () => {
+          if (details.open) openShareableWindows.add(win.windowId);
+          else openShareableWindows.delete(win.windowId);
+        });
+        const summary = document.createElement('summary');
+        summary.insertAdjacentHTML('afterbegin',
+          window.MPIcons
+            ? window.MPIcons.svg('chevronRight', 'fold-chevron') : '');
+        summary.appendChild(document.createTextNode(
+          (win.activePages.length ? '他のタブ（' : 'タブ（') +
+          otherRows.length + '）を表示'));
+        summary.title = '開くと、このウィンドウのタブが表示されます';
+        details.appendChild(summary);
+        for (const row of otherRows) details.appendChild(row);
+        box.appendChild(details);
+      }
+      shareableTabList.appendChild(box);
+    }
   }
 
   async function renderShareableTabs() {
     if (!shareableTabList) return;
-    let tabs = [];
     try {
       const res = await chrome.runtime.sendMessage({
         type: 'list-shareable-tabs',
       });
-      tabs = (res && res.tabs) || [];
+      lastShareableTabs = (res && res.tabs) || [];
     } catch (e) { /* background restarting; next state refresh retries */ }
-    shareableTabsEmpty.hidden = tabs.length > 0;
-    shareableTabList.textContent = '';
-    // Group by window, collapsed: with many tabs open the flat
-    // list made the host page scroll for pages (real device
-    // 2026-12-23). Tabs appear only after their window is opened.
-    const byWindow = new Map();
-    for (const tab of tabs) {
-      if (!byWindow.has(tab.windowId)) byWindow.set(tab.windowId, []);
-      byWindow.get(tab.windowId).push(tab);
-    }
-    let windowIndex = 0;
-    for (const [windowId, windowTabs] of byWindow) {
-      windowIndex++;
-      const first = windowTabs[0];
-      const activeTab = windowTabs.find((t) => t.active) || first;
-      const li = document.createElement('li');
-      li.className = 'shareable-window';
-      const details = document.createElement('details');
-      details.dataset.windowId = String(windowId);
-      details.open = openShareableWindows.has(windowId);
-      details.addEventListener('toggle', () => {
-        if (details.open) openShareableWindows.add(windowId);
-        else openShareableWindows.delete(windowId);
-      });
-      const summary = document.createElement('summary');
-      const kind = first.windowType === 'app'
-        ? 'PWAアプリウィンドウ' : 'ウィンドウ' + windowIndex;
-      const marks = [];
-      if (first.windowFocused) marks.push('表示中');
-      if (first.windowState === 'minimized') marks.push('最小化中');
-      if (windowTabs.some((t) => t.shared)) marks.push('共有中あり');
-      summary.textContent = kind + '（' + windowTabs.length + 'タブ' +
-        (marks.length ? '、' + marks.join('、') : '') + '）: ' +
-        activeTab.title;
-      summary.title = summary.textContent +
-        '\n開くと、このウィンドウのタブが表示されます';
-      const ul = document.createElement('ul');
-      ul.className = 'shareable-window-tabs';
-      for (const tab of windowTabs) ul.appendChild(shareableTabRow(tab));
-      details.append(summary, ul);
-      li.appendChild(details);
-      shareableTabList.appendChild(li);
-    }
+    renderWindowList();
   }
 
   // --- session archive: save / record / resume -----------------------
@@ -568,6 +736,10 @@
     const titleByPage = new Map(pages.map((page) => [page.pageId, page.title]));
     annotationList.textContent = '';
     annotationListEmpty.hidden = annotations.length > 0;
+    if (annotationListTitle) {
+      annotationListTitle.textContent =
+        '注釈一覧（' + annotations.length + '件）';
+    }
     for (const obj of annotations) {
       const li = document.createElement('li');
       const label = document.createElement('label');
@@ -630,10 +802,13 @@
             : '保存済み（注釈 ' + archive.objectCount + ' 件）';
     archiveSaveNote.textContent = ended
       ? '再開・保存・破棄を選べます'
-      : state.sessionActive && !state.sharing &&
-          archive.objectCount > 0
-        ? '保存・書き出しができます。再開・破棄はセッション終了後です'
-        : '';
+      : state.sharing
+        ? '共有中は保存できません。全ての共有を停止すると保存できます'
+        : state.sessionActive && archive.objectCount > 0
+          ? '保存・書き出しができます。再開・破棄はセッション終了後です'
+          : archive.objectCount === 0
+            ? '注釈が無いため、保存するものはありません'
+            : '';
     archiveSaveNote.title = archive.interrupted
       ? '共有していたタブやウィンドウが閉じた、または拡張が' +
         '再起動したため、停止の操作なしに終わりました。' +
@@ -668,7 +843,6 @@
     clearCarriedButton.title = archive.carriedCount
       ? '前回以前から引き継いだ注釈をまとめて消します'
       : '引き継いだ注釈が無いため、消すものはありません';
-    updateNextStep();
     showResolvedCheckbox.checked = archive.showResolved !== false;
     renderAnnotationList();
   }
@@ -732,7 +906,7 @@
     if (!armedDiscardSession) {
       armedDiscardSession = true;
       window.MPIcons.setButton(discardSessionButton, 'delete',
-        '本当に保存せずに破棄？');
+        '本当に破棄する？');
       discardSessionButton.classList.add('armed');
       archiveStatus.textContent =
         '残っている注釈を保存せずに消します。もう一度押すと破棄します。';
@@ -740,7 +914,7 @@
       armedDiscardSessionTimer = setTimeout(() => {
         armedDiscardSession = false;
         window.MPIcons.setButton(discardSessionButton, 'delete',
-          '保存せずに破棄する');
+          '残っている注釈を破棄する');
         discardSessionButton.classList.remove('armed');
       }, 3000);
       return;
@@ -748,7 +922,7 @@
     clearTimeout(armedDiscardSessionTimer);
     armedDiscardSession = false;
     window.MPIcons.setButton(discardSessionButton, 'delete',
-      '保存せずに破棄する');
+      '残っている注釈を破棄する');
     discardSessionButton.classList.remove('armed');
     try {
       const res = await chrome.runtime.sendMessage(
@@ -848,10 +1022,16 @@
     }
   });
 
+  if (importArchiveButton) {
+    importArchiveButton.addEventListener('click', () => {
+      importArchiveInput.click();
+    });
+  }
   importArchiveInput.addEventListener('change', async () => {
     const file = importArchiveInput.files && importArchiveInput.files[0];
     importArchiveInput.value = '';
     if (!file) return;
+    if (importArchiveName) importArchiveName.textContent = file.name;
     try {
       const archive = JSON.parse(await file.text());
       const check = window.MPArchive.validateArchive(archive);
@@ -1024,7 +1204,7 @@
             s.archive.objectCount) {
           setHostStatus('前回が途中で終了（注釈 ' +
             s.archive.objectCount + ' 件）',
-            '4.で再開・保存・破棄を選べます。選ばずに新しい共有を' +
+            '右列の「保存」「再開」ボックスで再開・保存・破棄を選べます。選ばずに新しい共有を' +
             '始めても、前回の注釈は引き継がれません');
         } else if (s.pages && s.pages.length) {
           setHostStatus('セッションは終了（注釈 ' + s.objectCount + ' 件）',
@@ -1106,7 +1286,6 @@
         '次回は「セッションを開始する」で新しい招待コードを発行してください。';
       renderAcceptance();
     }
-    updateNextStep();
   }
 
   function endAllPeers(reason) {
@@ -1947,19 +2126,24 @@
       : open
         ? '有効な招待コードが無いためコピーできません'
         : 'セッションを開始すると、招待コードをコピーできます';
-    updateNextStep();
     joinCodeDisplay.hidden = false;
     joinCodeDisplay.classList.toggle('slot-empty', !open);
+    if (pusherStatusIcon) {
+      pusherStatusIcon.hidden = !(open ||
+        (lastSharedTabsState && lastSharedTabsState.sessionStarted));
+    }
     if (!open) {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = !pusherConfigComplete
           ? 'セッションを開始できません（設定未完了）'
-          : lastSharedTabsState && lastSharedTabsState.sessionActive
+          : lastSharedTabsState && lastSharedTabsState.sessionStarted
             ? 'セッション中です（新しい参加は締め切られています）'
             : 'セッションは開始していません';
       }
       joinCodeEl.textContent = '';
-      joinCodeExpiry.textContent = '';
+      joinCodeCountdown.textContent = '';
+      joinCodeCountdown.className = '';
+      joinCodeExpiryNote.textContent = '';
       renderInvite();
       return;
     }
@@ -1976,8 +2160,12 @@
         pusherStatus.title =
           '接続済みの参加者はそのまま使えます';
       }
-      joinCodeExpiry.textContent = acceptance.autoReissueFailed
-        ? '（期限切れ）' : '（自動で新しい招待コードに替わります）';
+      joinCodeCountdown.textContent = acceptance.autoReissueFailed
+        ? '期限切れ' : '再発行中…';
+      joinCodeCountdown.className = 'failed';
+      joinCodeExpiryNote.textContent = acceptance.autoReissueFailed
+        ? '「招待コードを再発行」を押してください'
+        : '自動で新しい招待コードに替わります';
     } else {
       if (Date.now() >= pusherStatusHoldUntil) {
         pusherStatus.textContent = (acceptance.diag.subscribed
@@ -1987,10 +2175,17 @@
           (agentParticipation === false
             ? '（エージェントの参加はオフ）' : '');
       }
-      // No countdown: the code is replaced automatically at
-      // expiry, so a remaining-time display would only read as
-      // "about to become unusable".
-      joinCodeExpiry.textContent = '（期限が切れたら自動で替わります）';
+      // Remaining time from the effective expiry (issuedAt +
+      // the configured duration, capped by the server expiry;
+      // see effectiveInviteExpiry). Tabular digits in a fixed
+      // width chip; under 30s only the colour softens to pale
+      // yellow, no blinking and no red (layout v13).
+      const remaining =
+        window.MPInviteCode.formatInviteRemaining(remainMs);
+      joinCodeCountdown.textContent = remaining.text;
+      joinCodeCountdown.className = remaining.soon ? 'soon' : '';
+      joinCodeExpiryNote.textContent =
+        '期限が切れたら自動で替わります';
     }
     renderPusherDiagnostic();
     renderInvite();
@@ -3185,7 +3380,7 @@
     buildInviteLink,
     getPresenceEvents: () => presenceEvents,
     notifyBackground,
-    getSharedTabsText: () => sharedTabList.textContent,
+    getSharedTabsText: () => shareableTabList.textContent,
     getPresenceText: () => presenceHistory.textContent,
     getPresenceToast: () => presenceToast.hidden ? '' : presenceToast.textContent,
     getPeers: () => Array.from(peers.values()).map((p) => ({

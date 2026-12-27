@@ -116,6 +116,29 @@ async function waitFor(label, fn, timeoutMs) {
     check('sharing-only: stop-all enabled, copy/close disabled',
       !sharingOnly.stopAllDisabled && sharingOnly.copyDisabled &&
         sharingOnly.closeDisabled, JSON.stringify(sharingOnly));
+    // Layout v12: the shared tab is always visible outside the
+    // fold in the one window list, its row button reads 停止, and
+    // the status does not claim a session that never started.
+    const layoutV12 = await host.evaluate(() => {
+      const row = document.querySelector(
+        '#shareable-tab-list .shared-tab-row');
+      const stop = document.querySelector('.stop-one-tab');
+      return {
+        rowVisible: !!(row && row.checkVisibility()),
+        rowInFold: !!(row && row.closest('details')),
+        stopLabel: stop ? stop.textContent.trim() : '',
+        pusher: document.getElementById('pusher-status-text')
+          .textContent,
+        otherSummary: Array.from(document.querySelectorAll(
+          'details.other-tabs > summary'))
+          .map((el) => el.textContent.trim()),
+      };
+    });
+    check('layout v12: shared tab visible outside fold, 停止 button',
+      layoutV12.rowVisible && !layoutV12.rowInFold &&
+        layoutV12.stopLabel === '停止' &&
+        layoutV12.pusher.includes('開始していません'),
+      JSON.stringify(layoutV12));
     await host.evaluate(() =>
       document.getElementById('stop-all-sharing-button').click());
     const stoppedOnce = await waitFor('one-press stop-all', async () => {

@@ -9,6 +9,7 @@ const path = require('path');
 const {
   inviteCodeUiState, createAutoReissuer,
   normalizeInviteCodeDurationMinutes, effectiveInviteExpiry,
+  formatInviteRemaining,
 } = require('../src/lib/invite-code.js');
 
 let passed = 0;
@@ -139,10 +140,22 @@ async function check(name, fn) {
     path.join(root, 'src/host/host.html'), 'utf8');
   const hostJs = fs.readFileSync(
     path.join(root, 'src/host/host.js'), 'utf8');
+  await check('countdown chip text and soon threshold', () => {
+    assert.deepStrictEqual(formatInviteRemaining(272000),
+      { text: '残り 4:32', soon: false });
+    assert.deepStrictEqual(formatInviteRemaining(30000),
+      { text: '残り 0:30', soon: false });
+    assert.deepStrictEqual(formatInviteRemaining(29999),
+      { text: '残り 0:30', soon: true });
+    assert.deepStrictEqual(formatInviteRemaining(9000),
+      { text: '残り 0:09', soon: true });
+    assert.deepStrictEqual(formatInviteRemaining(3600000),
+      { text: '残り 60:00', soon: false });
+  });
   await check('three copy buttons share one row and style', () => {
     const row = hostHtml.match(
-      /<div class="row copy-row">([\s\S]*?)<\/div>/);
-    assert.ok(row, 'copy row exists');
+      /<div class="invite-actions">([\s\S]*?)<details/);
+    assert.ok(row, 'invite actions row exists');
     for (const id of ['copy-invite-link-button', 'copy-invite-button',
       'copy-join-code-button']) {
       assert.ok(row[1].includes('id="' + id + '"'), id + ' in row');
@@ -163,17 +176,27 @@ async function check(name, fn) {
     path.join(root, 'src/popup/popup.html'), 'utf8');
   const backgroundJs = fs.readFileSync(
     path.join(root, 'src/background/background.js'), 'utf8');
-  await check('close-acceptance lives small in session info', () => {
-    const info = hostHtml.match(
-      /セッション情報<\/summary>([\s\S]*?)<\/details>/);
-    assert.ok(info, 'session info details exists');
-    assert.ok(info[1].includes('id="close-acceptance-button"'),
-      'button inside session info');
-    assert.ok(info[1].includes('small-button'), 'small style');
-    const secondary = hostHtml.match(
-      /<div class="row secondary-row">([\s\S]*?)<\/div>/);
-    assert.ok(secondary && !secondary[1].includes(
-      'close-acceptance-button'), 'not in the invite main row');
+  await check('close-acceptance lives small in 詳細・予備', () => {
+    const fold = hostHtml.slice(
+      hostHtml.indexOf('id="bottom-fold"'),
+      hostHtml.indexOf('id="settings-scrim"'));
+    assert.ok(fold.includes('セッション情報'), 'session info inside');
+    const button = /<button[^>]*id="close-acceptance-button"[^>]*>/
+      .exec(fold);
+    assert.ok(button, 'button inside the bottom fold');
+    assert.ok(button[0].includes('small-button'),
+      'small style on the button itself');
+    assert.ok(fold.indexOf('セッション情報') <
+      fold.indexOf('id="close-acceptance-button"'),
+      'button under the session-info heading');
+    const invite = hostHtml.slice(
+      hostHtml.indexOf('class="invite-actions"'),
+      hostHtml.indexOf('class="middle"'));
+    assert.ok(!invite.includes('close-acceptance-button'),
+      'not in the invite main row');
+    assert.ok(hostHtml.includes('id="join-code-countdown"'),
+      'countdown chip beside the code');
+    assert.ok(hostJs.includes('formatInviteRemaining'));
   });
   await check('duration setting on host and popup, persisted', () => {
     for (const html of [hostHtml, popupHtml]) {

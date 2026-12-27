@@ -626,21 +626,26 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // carry no URL line.
     await host.bringToFront(); await sleep(800);
     const grouping = await host.evaluate(() => {
-      const details = Array.from(
-        document.querySelectorAll('#shareable-tab-list details'));
+      const details = Array.from(document.querySelectorAll(
+        '#shareable-tab-list details.other-tabs'));
       const rows = document.querySelectorAll(
         '#shareable-tab-list .shareable-tab-row');
       const visibleRows = Array.from(rows).filter(
         (r) => r.checkVisibility()).length;
+      const sharedRow = document.querySelector(
+        '#shareable-tab-list .shared-tab-row');
       return { groups: details.length,
         open: details.filter((d) => d.open).length,
         rows: rows.length, visibleRows,
+        sharedVisible: !!(sharedRow && sharedRow.checkVisibility() &&
+          !sharedRow.closest('details')),
         summary: details.length
           ? details[0].querySelector('summary').textContent : '' };
     });
-    check('shareable tabs grouped by window and collapsed',
+    check('other tabs folded per window, shared tab always visible',
       grouping.groups >= 1 && grouping.open === 0 &&
       grouping.rows >= 1 && grouping.visibleRows === 0 &&
+      grouping.sharedVisible &&
       grouping.summary.includes('タブ'),
       JSON.stringify(grouping));
     const sharedText = await host.evaluate(() =>

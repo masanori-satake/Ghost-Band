@@ -125,29 +125,15 @@ input[type="radio"] { width: 20px; height: 20px; vertical-align: -4px; }
 #name-entry-mode-setting label {
   display: flex; align-items: center; gap: 8px; min-height: 40px;
 }
-#next-step {
-  margin: 0 0 8px; font-size: 13px; font-weight: 700;
-  color: var(--md-on-secondary-container);
-  background: var(--md-secondary-container);
-  border-radius: 12px; padding: 8px 12px;
-}
-#next-step:empty { display: none; }
-
 /* 0.5.5: button-centric, layout-stable fixed slots. */
 .note:empty, p:empty { display: none; }
-#status, #remote-status, #next-step { min-height: 1.5em; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status, #remote-status { min-height: 1.5em; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #capture-warning { min-height: 1.5em; }
 #capture-warning:empty { display: block; }
 #page-list, #inactive-page-list { min-height: 44px; }
 
 /* 0.6.29 popup compaction: guidance is not a button, paired
    actions share a row, summaries show they open. */
-#next-step {
-  background: transparent; border-radius: 0; cursor: default;
-  border-left: 3px solid var(--md-primary);
-  padding: 2px 0 2px 8px; font-weight: 600;
-  color: var(--md-on-surface-variant);
-}
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .button-row > button {
   flex: 1 1 30%; width: auto; min-width: fit-content;

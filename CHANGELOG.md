@@ -7,6 +7,26 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.34] - 2026-12-27
+
+### English
+
+- Renamed the save/resume box headings to match the approved
+  layout mockup: 「セッション状態の保存」 and
+  「以前のセッションを再開」, so it is clear what is saved
+  and what is resumed. The info marks' labels and the
+  references in prompts and docs follow the new headings.
+  No behaviour change.
+
+### 日本語
+
+- 保存・再開ボックスの見出しを、承認済みレイアウト試作の
+  形に合わせて「セッション状態の保存」と
+  「以前のセッションを再開」に変えました。何を保存し、
+  何を再開するのかが分かる見出しです。iマークの説明名と、
+  確認文・資料内の参照も新しい見出しに合わせました。
+  動作の変更はありません。
+
 ## [0.6.33] - 2026-12-27
 
 ### English

@@ -225,11 +225,13 @@ details.fold > summary::-webkit-details-marker { display: none; }
 /* One window list: shared tabs always visible, other tabs folded.
    The list takes the share frame's spare height (the frame stretches
    to the right column), so no blank area is left under it; the
-   minimum keeps the old height when the columns stack. Inner scroll
-   keeps window/tab counts from moving what is below the list. */
+   minimum keeps the old height when the columns stack, and the
+   maximum caps growth when many windows stack in one column.
+   Inner scroll keeps window/tab counts from moving what is
+   below the list. */
 .window-list {
   display: grid; gap: 8px; margin-top: 4px; align-content: start;
-  flex: 1 1 auto; min-height: 216px;
+  flex: 1 1 auto; min-height: 216px; max-height: 640px;
   overflow-y: auto; padding-right: 6px; scrollbar-width: thin;
 }
 .window-box {

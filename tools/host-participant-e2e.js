@@ -433,6 +433,20 @@ async function waitFor(label, fn, timeoutMs) {
     check('agent-kind participant is admitted (setting on)',
       !!agentRes.assignment, JSON.stringify(agentRes));
 
+    // Place a symbol on page B so the stop/reshare check below
+    // compares a non-empty annotation set (0 -> 0 would pass
+    // vacuously).
+    await part.bringToFront();
+    await part.evaluate(() =>
+      document.querySelector('[data-tool="symbol"]').click());
+    const boxB = await overlayBox();
+    await part.mouse.click(boxB.x + boxB.w * 0.4, boxB.y + boxB.h * 0.4);
+    const symbolOnB = await waitFor('symbol placed on page B', async () => {
+      const st = await pState();
+      return st.objects.some(o => o.type === 'symbol') && st;
+    });
+    check('symbol placed on page B before stop', !!symbolOnB);
+
     // --- stop the tab, then end everything ----------------------
     const stBefore = await bgState();
     const tabId = stBefore.pages.find(p => p.url === urlB).tabId;
@@ -458,7 +472,8 @@ async function waitFor(label, fn, timeoutMs) {
     check('background session stays active with no shared tab',
       bgWaiting.sessionActive && !bgWaiting.sharing &&
       bgWaiting.phase === 'waiting');
-    const objectsBefore = (await pState()).objects.length;
+    const objectIdsBefore = (await pState()).objects
+      .map(o => o.id).sort();
     // Sharing again resumes for the same participant, no new code,
     // annotations preserved.
     const reshare = await bg({ type: 'start-sharing', tabId });
@@ -469,8 +484,13 @@ async function waitFor(label, fn, timeoutMs) {
     });
     check('reshare reaches the same participant, annotate resumes',
       !!resumed);
+    const objectIdsAfter = (await pState()).objects
+      .map(o => o.id).sort();
     check('annotations survive stop-all and reshare',
-      (await pState()).objects.length === objectsBefore);
+      objectIdsBefore.length > 0 &&
+        JSON.stringify(objectIdsAfter) ===
+          JSON.stringify(objectIdsBefore),
+      JSON.stringify({ objectIdsBefore, objectIdsAfter }));
     // Stop all sharing: still waiting, still connected.
     await bg({ type: 'stop-all-sharing' });
     const waiting2 = await waitFor('participant waits again', async () => {

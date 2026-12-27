@@ -564,14 +564,23 @@ button.icon-only .material-symbol { width: 24px; height: 24px; }
 #page-list .page-tab-wrap .page-tab.viewing,
 #page-list .page-tab-wrap .page-tab.viewing:hover {
   background: transparent; color: inherit; box-shadow: none;
-  height: 44px; min-height: 44px; padding-right: 2px;
+  border: none; border-radius: 14px 0 0 0;
+  height: 44px; min-height: 44px; padding-right: 8px;
 }
+/* No tab-like frame or rounding on the copy button itself:
+   the outer contour is the wrap's alone, continuous across
+   title and copy symbol, with only a thin vertical divider
+   between them (real-device feedback 2026-12-27). */
 #page-list .tab-copy-url {
   flex: none; width: 40px; min-width: 40px; height: 44px;
-  min-height: 44px; padding: 0; margin: 0 4px 0 0;
+  min-height: 44px; padding: 0; margin: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  background: transparent; border: none; color: inherit;
-  border-radius: 999px;
+  background: transparent; color: inherit;
+  border: none; border-left: 1px solid rgba(255,255,255,0.18);
+  border-radius: 0 14px 0 0;
+}
+#page-list .page-tab-wrap.viewing .tab-copy-url {
+  border-left-color: rgba(38,50,56,0.18);
 }
 #page-list .tab-copy-url:not(:disabled):hover {
   background: rgba(255,255,255,0.14);

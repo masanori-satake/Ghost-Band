@@ -129,6 +129,12 @@ check('session screen layout v12 structure', () => {
   assert.ok(html.indexOf('id="bottom-fold"') <
     html.indexOf('id="close-acceptance-button"'));
   assert.ok(html.includes('残っている注釈を破棄する'));
+  // Stop-all sits at the share frame's top right (host note
+  // 2026-12-27, moved from the mockup's bottom right).
+  const shareHead = html.slice(
+    html.indexOf('class="frame-head share-head"'),
+    html.indexOf('id="shareable-tabs-empty"'));
+  assert.ok(shareHead.includes('id="stop-all-sharing-button"'));
   assert.ok(html.includes('id="annotation-list-title"'));
   // One unified window list: no separate shared/shareable lists.
   assert.ok(!html.includes('id="shared-tab-list"'));

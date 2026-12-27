@@ -24,7 +24,8 @@ All notable changes to Ghost-Band are documented here.
   (showing / annotation-count badges, a short 停止 button),
   other tabs fold away (開始 button, 注釈は保持 badge on
   stopped tabs), and 全ての共有を停止 sits at the frame's
-  bottom right. The right column holds participants (info
+  top right, at the end of the 共有 heading row (moved from
+  the mockup's bottom right on the host's 2026-12-27 note). The right column holds participants (info
   mark for leave/disconnect, capped history) and save/resume
   split into a save box and a resume box (discard renamed to
   残っている注釈を破棄する), with the annotation list (count
@@ -55,7 +56,9 @@ All notable changes to Ghost-Band are documented here.
   一覧1つに統一し、共有中のタブは折りたたみの外に常に見え
   （表示中・注釈数バッジ、行ボタンは「停止」）、他のタブは
   折りたたみの中（「開始」ボタン、止めたタブは「注釈は保持」
-  バッジ）、「全ての共有を停止」は共有枠右下です。右列は
+  バッジ）、「全ての共有を停止」は共有枠右上（「共有」
+  ラベルと添え文の行の右端。試作では右下でしたが、本人の
+  追加指示で移しました）です。右列は
   参加者（iマークで退席／切断の説明、履歴は高さ上限）と
   保存・再開（「保存」ボックスと「再開」ボックスに分割、
   破棄は「残っている注釈を破棄する」に改名）で、注釈一覧

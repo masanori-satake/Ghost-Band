@@ -323,7 +323,7 @@ details[open] > summary .fold-chevron { transform: rotate(90deg); }
 }
 .share-statuses p:empty { display: block; }
 #shared-tabs-status.error { color: var(--md-error); }
-#stop-all-sharing-button { flex: none; }
+#stop-all-sharing-button { flex: none; margin-left: auto; }
 
 /* ===== right column cards ===== */
 .right-col { display: grid; gap: 10px; min-width: 0; align-content: start; }

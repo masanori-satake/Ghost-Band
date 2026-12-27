@@ -91,9 +91,12 @@
     <div class="middle">
       <!-- 内側の枠: 共有（何を共有するか） -->
       <section id="shared-tabs-section" class="share-frame" aria-label="共有">
-        <div class="frame-head">
+        <div class="frame-head share-head">
           <span class="frame-label"><span class="icon-slot" data-icon="screenShare" aria-hidden="true"></span>共有</span>
           <span class="frame-life">何を共有するか。止めてもセッションと参加者は続きます</span>
+          <button id="stop-all-sharing-button" class="danger-outlined"
+            data-icon="screenShareOff" disabled
+            title="現在共有中のタブをすべて止めます。セッション・招待コード・参加者の接続は維持され、共有し直せば同じ参加者が見られます">全ての共有を停止</button>
         </div>
         <p class="note slot-note" id="shareable-tabs-empty">共有できるタブがありません（http/httpsのページを開いてください）</p>
         <!-- ウィンドウ一覧1つに統一。共有中のタブだけ常に見え、他のタブは折りたたみ -->
@@ -109,9 +112,6 @@
             <p id="start-sharing-status" role="status" aria-live="polite"></p>
             <p id="shared-tabs-status" role="status" aria-live="polite"></p>
           </div>
-          <button id="stop-all-sharing-button" class="danger-outlined"
-            data-icon="screenShareOff" disabled
-            title="現在共有中のタブをすべて止めます。セッション・招待コード・参加者の接続は維持され、共有し直せば同じ参加者が見られます">全ての共有を停止</button>
         </div>
       </section>
 

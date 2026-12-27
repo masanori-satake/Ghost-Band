@@ -2858,11 +2858,6 @@ function handleRelayMessage(msg, relayPort) {
       if (state.joinAcceptance.open) {
         state.sessionActive = true;
         state.sessionStarted = true;
-        // A session started before any tab is shared is the
-        // same waiting state as sharing stopped: participants
-        // who joined show 共有待ち, not the invite-code prompt
-        // (real device 2026-12-27).
-        if (!state.sharing) state.phase = 'waiting';
       }
     }
     broadcastState();

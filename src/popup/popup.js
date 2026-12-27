@@ -114,8 +114,15 @@
       li.className = 'tab-row' + (isActive ? '' : ' inactive');
       const text = document.createElement('span');
       text.className = 'tab-row-text';
-      const marks =
-        window.MPShapes.sharedTabMarks(page, isActive);
+      // 「参加者側では非表示」 only when every page of the tab
+      // is hidden; a visible sibling page means the tab is
+      // still on the participant side.
+      const anyVisiblePage = (state.pages || []).some(
+        (p) => p.tabId === page.tabId &&
+          !p.hiddenFromParticipants);
+      const marks = window.MPShapes.sharedTabMarks(page, isActive)
+        .filter((mark) =>
+          mark !== '参加者側では非表示' || !anyVisiblePage);
       text.textContent =
         page.title +
         (marks.length ? '（' + marks.join('、') + '）' : '');

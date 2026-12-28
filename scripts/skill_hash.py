@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent / "skills/ghost-band-agent/SKILL.md"
-LINE = re.compile(r"^(\s*skill-hash:\s*).*$", re.M)
+LINE = re.compile(r"^([ \t]*skill-hash:[ \t]*).*$", re.M)
 
 
 def normalized(text: str) -> str:

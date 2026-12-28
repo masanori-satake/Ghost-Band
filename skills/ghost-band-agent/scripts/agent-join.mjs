@@ -199,7 +199,8 @@ const SKILL_SOURCE_URL =
   'main/skills/ghost-band-agent/SKILL.md';
 
 function skillHashOf(text) {
-  const normalized = text.replace(/^(\s*skill-hash:\s*).*$/m, '$1');
+  const normalized = text.replace(/\r\n?/g, '\n')
+    .replace(/^([ \t]*skill-hash:[ \t]*).*$/m, '$1');
   return 'sha256:' +
     createHash('sha256').update(normalized).digest('hex');
 }

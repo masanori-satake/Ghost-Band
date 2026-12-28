@@ -21,6 +21,7 @@ CHECKS = [
     ("バージョン整合性 (Version Consistency)", ["python3", "scripts/check_version.py"]),
     ("ルート整合性 (Root Files)", ["python3", "scripts/check_root_files.py"]),
     ("secret混入検査 (No Secret)", ["python3", "scripts/check_no_secret.py"]),
+    ("スキル版ハッシュ (Skill Hash)", ["python3", "scripts/skill_hash.py"]),
     ("本番依存なし (No Production Dependencies)",
      ["python3", "scripts/audit_production_dependencies.py"]),
 ]

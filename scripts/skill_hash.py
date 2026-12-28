@@ -25,7 +25,7 @@ def digest(text: str) -> str:
 
 
 def main() -> int:
-    text = SKILL.read_text()
+    text = SKILL.read_text(encoding="utf-8")
     m = LINE.search(text)
     if not m:
         print("SKILL.md に skill-hash 行がありません")
@@ -33,7 +33,8 @@ def main() -> int:
     current = m.group(0).split(":", 1)[1].strip()
     expected = "sha256:" + digest(text)
     if "--update" in sys.argv:
-        SKILL.write_text(LINE.sub(r"\g<1>" + expected, text, count=1))
+        SKILL.write_text(LINE.sub(r"\g<1>" + expected, text, count=1),
+                         encoding="utf-8")
         print("skill-hash を更新しました:", expected)
         return 0
     if current != expected:

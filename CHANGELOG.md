@@ -7,6 +7,28 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.39] - 2026-12-28
+
+### English
+
+- The agent skill now carries a body hash as its version
+  (`metadata.skill-hash` in SKILL.md). The join script compares
+  the saved copy against the fixed distribution source on each
+  run and reports `skillNotice` only when they differ — never
+  claiming one is newer, so a rollback is noticeable too.
+  Replacing the saved copy needs a diff summary and consent.
+  CI checks the hash matches the body.
+
+### 日本語
+
+- エージェント参加スキルに、本文ハッシュを版として入れた
+  （SKILL.md の `metadata.skill-hash`）。参加スクリプトは
+  実行のたびに固定した配布元と手元の保存コピーを比べ、
+  違うときだけ `skillNotice` で知らせる。「新しい」とは
+  言わないため、配布元が巻き戻った場合も気づける。
+  保存コピーの置き換えは差分要約と承諾の上で行う。
+  ハッシュと本文の一致はCIで検査する。
+
 ## [0.6.38] - 2026-12-27
 
 ### English

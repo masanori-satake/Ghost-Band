@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..', '..', '..');
@@ -190,6 +190,38 @@ function buildObjects(args) {
   }));
 }
 
+// Version-hash check (see ../SKILL.md 版の確認): compare the
+// saved copy's body hash with the fixed distribution source.
+// Best-effort and silent on failure; says only that they differ,
+// never that one is newer (a rollback must be noticeable too).
+const SKILL_SOURCE_URL =
+  'https://raw.githubusercontent.com/masanori-satake/Ghost-Band/' +
+  'main/skills/ghost-band-agent/SKILL.md';
+
+function skillHashOf(text) {
+  const normalized = text.replace(/^(\s*skill-hash:\s*).*$/m, '$1');
+  return 'sha256:' +
+    createHash('sha256').update(normalized).digest('hex');
+}
+
+async function checkSkillVersion() {
+  try {
+    const local = readFileSync(join(here, '..', 'SKILL.md'), 'utf8');
+    const localHash = skillHashOf(local);
+    const res = await fetch(SKILL_SOURCE_URL, {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return null;
+    const remoteHash = skillHashOf(await res.text());
+    if (remoteHash === localHash) return null;
+    return '手元のSKILL.mdの版ハッシュが配布元と違います' +
+      '（手元 ' + localHash.slice(0, 19) + '… / 配布元 ' +
+      remoteHash.slice(0, 19) + '…）。配布元: ' + SKILL_SOURCE_URL;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!/^\d{6}$/.test(args.code || '')) {
@@ -203,6 +235,7 @@ async function main() {
       '--annotations / --page-info の' +
       'どれかで注釈かページ情報取得を指定してください');
   }
+  const skillNotice = await checkSkillVersion();
   const timeoutMs = (args.timeoutSec || 45) * 1000;
   const deadline = Date.now() + timeoutMs;
 
@@ -506,6 +539,7 @@ async function main() {
         via: picked.via,
       },
       pageInfo: pageInfo || undefined,
+      skillNotice: skillNotice || undefined,
       annotations: objects.map((o) => ({
         id: o.id, type: o.type,
         symbol: o.symbol || undefined,

@@ -68,7 +68,7 @@ Ghost-Band（Band系列）のChrome拡張試作。ホストが選んだタブを
   拡張を読み込めるChromiumが必要。各ファイル冒頭を参照）。
   `tools/host-participant-e2e.js` は疑似ホスト・参加者で
   共有〜認証遷移〜セッション終了を通す。CIの `e2e.yml` では
-  host-participant・archive・layout-check が回る
+  host-participant・archive・layout-check・functional が回る
   （必須チェックではない。本人の決定で、機能追加による
   デグレードが懸念される当面は必要に応じてこちらで実行する）。
 - 画面変更時は `tools/ui-audit.js`（標的サイズ・表示文字数等）と

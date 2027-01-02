@@ -49,6 +49,12 @@ jobs:
         run: |
           export CHROME="$(awk '{print $2}' "$RUNNER_TEMP/chrome-path.txt" | tail -1)"
           timeout 420 node tools/archive-e2e.js
+      - name: Run functional toggle E2E
+        env:
+          PUPPETEER_CORE: ${{ runner.temp }}/gb-e2e/node_modules/puppeteer-core
+        run: |
+          export CHROME="$(awk '{print $2}' "$RUNNER_TEMP/chrome-path.txt" | tail -1)"
+          timeout 240 node tools/functional-e2e.js
       - name: Run layout check
         env:
           PUPPETEER_CORE: ${{ runner.temp }}/gb-e2e/node_modules/puppeteer-core

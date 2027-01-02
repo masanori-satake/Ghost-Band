@@ -1384,7 +1384,8 @@
       // shared page must not resurrect the sharing form here.
       // Only a sync/state carrying a page (this page was added, or
       // the host returned to a shared page) resumes the overlay.
-      if ((msg.type === 'sync' || msg.type === 'state') && msg.page) {
+      if (((msg.type === 'sync' || msg.type === 'state') && msg.page) ||
+          msg.type === 'invite-link-result') {
         suspended = false;
       } else {
         return;

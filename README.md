@@ -30,7 +30,7 @@ unzip it and load the folder as an unpacked extension (step 2 below).
 Prerequisites: Chrome (or another Chromium browser). Host and
 participants must be on the same LAN; STUN is used so both sides
 start outbound checks, but there is no TURN relay, so NAT
-traversal does not work.
+traversal is not guaranteed.
 
 1. Clone this repository (or unzip the latest release).
 2. Open `chrome://extensions`, enable Developer mode, choose "Load
@@ -68,7 +68,8 @@ credentials are ever handed to the agent.
 
 ## Limitations
 
-- Same LAN only (direct WebRTC with STUN, no TURN relay).
+- Same LAN assumed (direct WebRTC with STUN, no TURN relay;
+  NAT traversal is not guaranteed).
 - Joining uses Pusher for the initial rendezvous; screen images and
   annotations travel over the direct WebRTC connection, not Pusher.
 - The participant sees the host's viewport as still images, not video.
@@ -112,8 +113,8 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 ## 試し方
 
 前提: Chrome（またはChromium系ブラウザ）。ホストと参加者は
-同じLANにいる必要があります。STUNは使いますがTURN（中継）は使わないため、NAT越えは
-できません。
+同じLANにいることが前提です。STUNは使いますがTURN（中継）は
+使わないため、NAT越えは保証しません。
 
 1. このリポジトリをcloneする（または最新Releaseのzipを展開する）。
 2. `chrome://extensions` を開き、デベロッパーモードをONにして
@@ -149,7 +150,8 @@ AIエージェントがブラウザを介さず参加者として入り、共有
 
 ## 制限
 
-- 同じLAN内のみ（WebRTC直接接続、STUNあり・TURNなし）。
+- 同じLAN内が前提（WebRTC直接接続、STUNあり・TURNなし。
+  NAT越えは保証しない）。
 - 参加時の接続にPusherを使います。画面と注釈はPusherを通らず、
   WebRTC直接接続で運ばれます。
 - 参加者が見るのはホスト表示範囲の静止画で、動画ではありません。

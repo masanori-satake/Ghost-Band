@@ -263,7 +263,7 @@
       status.title = 'chrome:// などは共有できません。通常のウェブページで試してください';
       return;
     }
-    await call({ type: 'start-sharing', tabId: tab.id });
+    await call({ type: 'start-sharing', tabId: tab.id, withSession: true });
   });
   annotationsButton.addEventListener('click', async () => {
     const page = pageForActiveTab(lastState);

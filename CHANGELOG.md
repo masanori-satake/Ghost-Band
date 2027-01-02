@@ -17,6 +17,10 @@ All notable changes to Ghost-Band are documented here.
   blocked, no candidate pair formed and participants could
   not connect at all. No TURN relay is used; screen and
   annotation data still flow directly between the two sides.
+- Starting sharing from the toolbar popup, the context menu,
+  or the shortcut now also starts the session, like the
+  floating button. Share-only remains only when starting
+  from the session screen's tab list.
 
 ### 日本語
 
@@ -26,6 +30,11 @@ All notable changes to Ghost-Band are documented here.
   ペアが作れず、参加者がまったく接続できなかった。
   TURN（中継）は使わず、画面・注釈は従来どおり両側の
   直接通信で流れる。
+- 拡張アイコンのポップアップ、右クリックメニュー、
+  ショートカットから共有を始めた場合も、フローティング
+  ボタンと同じくセッションを開始するようにした。共有だけ
+  の状態はセッション画面のタブ一覧から始めた場合だけに
+  なる。
 
 ## [0.6.39] - 2026-12-28
 

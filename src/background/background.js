@@ -3939,7 +3939,11 @@ async function toggleSharingForTab(tab) {
       error: 'このページは共有できません（http/httpsのページで使ってください）',
     };
   }
-  return addSharedTab(tab.id);
+  // Starting from a page (floating button, popup, context menu,
+  // shortcut) always starts the session too, so every entry point
+  // behaves the same. Share-only (H1) remains reachable from the
+  // session screen's tab list.
+  return launcherStartOnce(tab);
 }
 
 async function listShareableTabs() {
@@ -4060,7 +4064,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'list-shareable-tabs') {
         sendResponse({ ok: true, tabs: await listShareableTabs() });
       } else if (msg.type === 'start-sharing') {
-        const result = await addSharedTab(msg.tabId);
+        // The popup asks withSession so it behaves like the
+        // floating button; the session screen's tab list keeps
+        // share-only.
+        const result = msg.withSession
+          ? await launcherStartOnce(
+            await chrome.tabs.get(msg.tabId).catch(() => null))
+          : await addSharedTab(msg.tabId);
         sendResponse({ ...result, state: publicState() });
       } else if (msg.type === 'stop-all-sharing') {
         stopAllSharing({

@@ -479,6 +479,43 @@ async function waitFor(label, fn, timeoutMs) {
       });
     check('selected line style change reaches host by id', !!solid);
 
+    // Changing the selected line's arrow also reaches the host.
+    await part.evaluate(() => {
+      const sel = document.getElementById('line-arrow-select');
+      sel.value = 'end';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const arrowChanged = await waitFor('arrow change reaches host',
+      async () => {
+        const anns = await bg({ type: 'list-annotations' });
+        const o = (anns.annotations || [])
+          .find(x => x.id === selectedLineId);
+        return o && o.arrow === 'end' && o;
+      });
+    check('selected line arrow change reaches host', !!arrowChanged);
+    // Changing a placed symbol via the palette reaches the host.
+    const symToChange = (await pState()).objects
+      .find(o => o.type === 'symbol' && o.symbol === 'heart');
+    await part.evaluate(() =>
+      document.querySelector('[data-tool="select"]').click());
+    await part.mouse.click(
+      box.x + box.w * (symToChange.x + symToChange.w / 2),
+      box.y + box.h * (symToChange.y + symToChange.h / 2));
+    await sleep(300);
+    await part.evaluate(() => {
+      document.getElementById('symbol-picker-button').click();
+      document.querySelector(
+        '#symbol-palette [data-symbol="star"]').click();
+    });
+    const symChanged = await waitFor('symbol change reaches host',
+      async () => {
+        const anns = await bg({ type: 'list-annotations' });
+        const o = (anns.annotations || [])
+          .find(x => x.id === symToChange.id);
+        return o && o.symbol === 'star' && o;
+      });
+    check('placed symbol change reaches host', !!symChanged);
+
     // Remaining line style/arrow choices also place (5-3), and an
     // endpoint drag changes the selected line.
     const drawPresetLine = async (style, arrow, y) => {
@@ -602,16 +639,16 @@ async function waitFor(label, fn, timeoutMs) {
       });
     check('host displays other page B before agent annotates A',
       !!displayedB);
-    await host.bringToFront();
-    const agentRun = (withObject) => host.evaluate(
-      async (obj) => new Promise((resolve) => {
+    const agentRun = (withObject, keepOpen) => host.evaluate(
+      async (obj, keep) => new Promise((resolve) => {
         const port = chrome.runtime.connect({ name: 'participant' });
         const identity = {
           ownerId: 'agent-func-1', name: '佐竹のエージェント',
           color: '#00838f', nameCustom: true, kind: 'agent',
         };
         const done = (extra) => {
-          try { port.disconnect(); } catch (e) {}
+          if (keep) window.__agentFirstPort = port;
+          else try { port.disconnect(); } catch (e) {}
           resolve(extra);
         };
         port.onMessage.addListener((msg) => {
@@ -636,7 +673,7 @@ async function waitFor(label, fn, timeoutMs) {
         port.postMessage({ type: 'identity-claim', identity });
         setTimeout(() => done({ assignment: false, timeout: true }),
           6000);
-      }), withObject);
+      }), withObject, keepOpen);
     const agentObj = {
       id: 'agent-func-obj-1', pageId: pageA,
       ownerId: 'agent-func-1', ownerName: '佐竹のエージェント',
@@ -644,9 +681,13 @@ async function waitFor(label, fn, timeoutMs) {
       w: 0.2, h: 0.1, text: 'エージェント再依頼の注釈',
       createdAt: Date.now(), generation,
     };
-    const agentFirst = await agentRun(null);
+    await targetB.bringToFront(); await sleep(400);
+    const agentFirst = await agentRun(null, true);
     const agentSecond = await agentRun(agentObj);
-    check('agent re-claim is admitted again, not silence',
+    await host.evaluate(() => {
+      try { window.__agentFirstPort.disconnect(); } catch (e) {}
+    });
+    check('agent re-claim while first peer open is admitted',
       !!(agentFirst.assignment && agentSecond.assignment),
       JSON.stringify({ agentFirst, agentSecond }));
     const agentSeen = await waitFor(
@@ -690,6 +731,38 @@ async function waitFor(label, fn, timeoutMs) {
       return r && r.checked;
     });
     check('stopped-tab setting survives host reload', !!hostHide);
+    await host.evaluate(() => {
+      document.querySelector(
+        'input[name="stopped-tab-visibility"][value="keep"]')
+        .click();
+    });
+    await sleep(400);
+    // Reverse direction: change in the popup, host follows.
+    await popup.reload({ waitUntil: 'load' }); await sleep(600);
+    await popup.evaluate(() => {
+      document.querySelector(
+        'input[name="stopped-tab-visibility"][value="hide"]')
+        .click();
+    });
+    const popupSetHide = await waitFor('popup-set hide stored',
+      async () => {
+        const got = await host.evaluate(async () => {
+          const g = await chrome.storage.local.get(
+            'meetingPointerSettings');
+          return g.meetingPointerSettings;
+        });
+        return got && got.stoppedTabVisibility === 'hide' && got;
+      });
+    check('popup change persists stopped-tab setting', !!popupSetHide);
+    await host.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
+    await sleep(800);
+    await installStub();
+    const hostFollowsPopup = await host.evaluate(() => {
+      const r = document.querySelector(
+        'input[name="stopped-tab-visibility"][value="hide"]');
+      return r && r.checked;
+    });
+    check('host follows popup stopped-tab change', !!hostFollowsPopup);
     await host.evaluate(() => {
       document.querySelector(
         'input[name="stopped-tab-visibility"][value="keep"]')

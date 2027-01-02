@@ -385,10 +385,12 @@ async function waitFor(label, fn, timeoutMs) {
       const o = (await pState()).objects.find(x => x.id === symBefore.id);
       return o && o.w > symBefore.w * 1.2 && o;
     });
-    check('se corner drag resizes symbol keeping aspect',
+    check('se corner drag resizes keeping aspect and anchor',
       !!resized &&
         Math.abs((resized.w / resized.h) -
-          (symBefore.w / symBefore.h)) < 0.05,
+          (symBefore.w / symBefore.h)) < 0.05 &&
+        Math.abs(resized.x - symBefore.x) < 0.01 &&
+        Math.abs(resized.y - symBefore.y) < 0.01,
       JSON.stringify({ before: symBefore, after: resized }));
     // The other three corners too (5-3 claims four corners):
     // drag each outward and require growth, the same aspect,
@@ -634,14 +636,22 @@ async function waitFor(label, fn, timeoutMs) {
       return o && (Math.abs(o.w - lineBefore.w) > 0.01 ||
         Math.abs(o.h - lineBefore.h) > 0.01) && o;
     });
-    check('endpoint drag changes the selected line', !!lineMoved,
+    // Both end drags must keep the opposite end put (5-3).
+    const frac = (o, key, fallback) =>
+      typeof o[key] === 'number' ? o[key] : fallback;
+    const startAt = (o) => ({
+      x: o.x + frac(o, 'fx1', 0) * o.w,
+      y: o.y + frac(o, 'fy1', 0) * o.h,
+    });
+    check('endpoint drag changes line keeping its start',
+      !!lineMoved &&
+        Math.abs(startAt(lineMoved).x - startAt(lineBefore).x) < 0.01 &&
+        Math.abs(startAt(lineMoved).y - startAt(lineBefore).y) < 0.01,
       JSON.stringify({ before: lineBefore, after: lineMoved }));
     // The start point too (5-3 claims both ends): drag it and
     // require the geometry to change while the end stays put.
     const startBefore = (await pState()).objects
       .find(o => o.id === lineBefore.id);
-    const frac = (o, key, fallback) =>
-      typeof o[key] === 'number' ? o[key] : fallback;
     const fixedEnd = {
       x: startBefore.x + frac(startBefore, 'fx2', 1) * startBefore.w,
       y: startBefore.y + frac(startBefore, 'fy2', 1) * startBefore.h,

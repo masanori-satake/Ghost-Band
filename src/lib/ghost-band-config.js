@@ -7,5 +7,6 @@ window.GHOST_BAND_CONFIG = {
   "pusherKey": "306e125cc8dd1348f3f6",
   "pusherCluster": "ap3",
   "authEndpoint": "https://ghost-band-auth.masanori-satake.workers.dev",
-  "participantPageUrl": "https://masanori-satake.github.io/Ghost-Band/"
+  "participantPageUrl": "https://masanori-satake.github.io/Ghost-Band/",
+  "stunUrls": ["stun:stun.cloudflare.com:3478"]
 };

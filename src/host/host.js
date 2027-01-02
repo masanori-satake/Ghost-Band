@@ -1817,7 +1817,7 @@
     // messages, so ownership/colour/page rules stay in one place.
     const signalOnly = !!(options && options.signalOnly);
     const pc = signalOnly
-      ? null : new RTCPeerConnection({ iceServers: [] });
+      ? null : new RTCPeerConnection({ iceServers: window.MPWebRTC.iceServers() });
     // The participant creates the offer and the data channel. A public
     // https participant page only gets mDNS (.local) candidates, while
     // this extension page gets real IP candidates. The ICE controlling

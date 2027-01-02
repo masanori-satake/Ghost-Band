@@ -7,6 +7,26 @@ All notable changes to Ghost-Band are documented here.
 
 ## [Unreleased]
 
+## [0.6.40] - 2027-01-02
+
+### English
+
+- WebRTC now uses a STUN server (`stunUrls` in the public
+  config, default Cloudflare) so both sides start outbound
+  checks. On a real LAN where inbound UDP to the host was
+  blocked, no candidate pair formed and participants could
+  not connect at all. No TURN relay is used; screen and
+  annotation data still flow directly between the two sides.
+
+### 日本語
+
+- WebRTCでSTUNサーバー（公開設定の `stunUrls`、既定は
+  Cloudflare）を使うようにし、両側が外向きに通信を始める
+  形にした。ホストへの着信UDPが止められる実LANでは候補
+  ペアが作れず、参加者がまったく接続できなかった。
+  TURN（中継）は使わず、画面・注釈は従来どおり両側の
+  直接通信で流れる。
+
 ## [0.6.39] - 2026-12-28
 
 ### English

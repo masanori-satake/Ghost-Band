@@ -1,6 +1,6 @@
 # Ghost-Band
 
-[![version](https://img.shields.io/badge/version-0.6.39-blue)](manifest.json)
+[![version](https://img.shields.io/badge/version-0.6.40-blue)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 <p align="center">
@@ -28,7 +28,8 @@ unzip it and load the folder as an unpacked extension (step 2 below).
 ## Try it
 
 Prerequisites: Chrome (or another Chromium browser). Host and
-participants must be on the same LAN; there is no STUN/TURN, so NAT
+participants must be on the same LAN; STUN is used so both sides
+start outbound checks, but there is no TURN relay, so NAT
 traversal does not work.
 
 1. Clone this repository (or unzip the latest release).
@@ -67,7 +68,7 @@ credentials are ever handed to the agent.
 
 ## Limitations
 
-- Same LAN only (direct WebRTC, no STUN/TURN).
+- Same LAN only (direct WebRTC with STUN, no TURN relay).
 - Joining uses Pusher for the initial rendezvous; screen images and
   annotations travel over the direct WebRTC connection, not Pusher.
 - The participant sees the host's viewport as still images, not video.
@@ -111,7 +112,7 @@ Chrome拡張の試作です。ホストが選んだタブを共有し、参加�
 ## 試し方
 
 前提: Chrome（またはChromium系ブラウザ）。ホストと参加者は
-同じLANにいる必要があります。STUN/TURNは使わないため、NAT越えは
+同じLANにいる必要があります。STUNは使いますがTURN（中継）は使わないため、NAT越えは
 できません。
 
 1. このリポジトリをcloneする（または最新Releaseのzipを展開する）。
@@ -148,7 +149,7 @@ AIエージェントがブラウザを介さず参加者として入り、共有
 
 ## 制限
 
-- 同じLAN内のみ（WebRTC直接接続、STUN/TURNなし）。
+- 同じLAN内のみ（WebRTC直接接続、STUNあり・TURNなし）。
 - 参加時の接続にPusherを使います。画面と注釈はPusherを通らず、
   WebRTC直接接続で運ばれます。
 - 参加者が見るのはホスト表示範囲の静止画で、動画ではありません。

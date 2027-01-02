@@ -12,8 +12,11 @@
 // 1 KB before compression for a data-channel-only session), so there
 // is no reason to rebuild it. Only the current form (GB1., v3) is
 // accepted; older handed-out codes must be reissued.
-// STUN/TURN are intentionally not used, so only host candidates appear;
-// this works on the same LAN and does not cross NAT. The participant
+// A STUN server (config stunUrls) adds server-reflexive candidates so
+// both sides start outbound checks; without it, a host whose inbound
+// UDP is blocked by the OS or router never forms a candidate pair
+// (seen on a real LAN 2027-01-02). TURN is not used, so media still
+// flows directly between the two sides and never through a relay. The participant
 // creates the offer: a public https page only gets mDNS (.local)
 // candidates, while the host extension page gets real IP candidates.
 // The ICE controlling side nominates the pair, so the side that can
@@ -228,7 +231,13 @@
     };
   }
 
+  function iceServers() {
+    const urls = (window.GHOST_BAND_CONFIG || {}).stunUrls;
+    return Array.isArray(urls) && urls.length ? [{ urls }] : [];
+  }
+
   window.MPWebRTC = {
+    iceServers,
     encodeCode,
     decodeCode,
     waitIceComplete,

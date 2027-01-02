@@ -6,17 +6,25 @@
 //   annotation visibility toggle (bar -> popup -> back) ->
 //   symbol/line preset menus (open, Escape, outside click,
 //   choose, place twice) -> selection options geometry (5-4) ->
-//   invite-panel copy auto-close / failure stays open (5-4) ->
-//   invite-code duration setting sync + persistence (4-2) ->
-//   acceptance open with a stubbed signaling layer (countdown
+//   agent rejoin through the real signal path (same code, first
+//   client left open, existing peer replaced, stale attempt can
+//   no longer annotate) -> invite-panel copy auto-close /
+//   failure stays open (5-4) -> invite-code duration setting
+//   sync + persistence (4-2) -> acceptance open (countdown
 //   chip, duration shortening, close-acceptance button while a
 //   participant stays connected) -> end-session two-press
-//   confirm with the 5s grace expiring once (4-5).
+//   confirm with the 5s grace expiring once (4-5) ->
+//   stopped-tab setting restored by a fresh service worker
+//   after the worker is killed (9-1).
 // What stays human: looks, feel, real Pusher/auth endpoint,
-// real network. The signaling stub below replaces
-// MPPusherSignaling.createMeeting/createClient/closeMeeting in
-// the host page only, so no production endpoint is touched and
-// no real code/token exists in this run.
+// real network. The stub below replaces only meeting issuance
+// (createMeeting/closeMeeting/reissueMeetingCode) in the host
+// page with fixed mock values; createClient is the real one,
+// running on the ?pusherMock=1 BroadcastChannel transport with
+// the real encryption, so join-request -> host onSignal ->
+// peer replacement is the production code path. No production
+// endpoint is touched and no real code/token exists in this
+// run.
 //   PUPPETEER_CORE=/path/to/puppeteer-core CHROME=/path/to/chrome \
 //     node tools/functional-e2e.js
 'use strict';
@@ -91,9 +99,12 @@ async function waitFor(label, fn, timeoutMs) {
     const bg = (msg) => host.evaluate(
       async (m) => chrome.runtime.sendMessage(m), msg);
     const bgState = async () => (await bg({ type: 'get-state' })).state;
-    // Replace only the network-facing functions in the host page
-    // before any invite operation: no production endpoint, no
-    // Pusher, no real code/token. Re-install after host reload.
+    // Replace only meeting issuance in the host page before any
+    // invite operation: no production endpoint, no Pusher, no
+    // real code/token. createClient stays the real one; with
+    // ?pusherMock=1 it runs on the BroadcastChannel transport,
+    // so signals really travel (encrypted) between pages.
+    // Re-install after host reload.
     const installStub = () => host.evaluate(() => {
       const sig = window.MPPusherSignaling;
       sig.createMeeting = async (opts) => ({
@@ -104,16 +115,6 @@ async function waitFor(label, fn, timeoutMs) {
         expiresAt: new Date(Date.now() +
           (opts.codeTtlMinutes || 5) * 60000).toISOString(),
       });
-      sig.createClient = async (opts) => {
-        setTimeout(() => opts.onStatus &&
-          opts.onStatus({ type: 'subscribed' }), 50);
-        return {
-          channel: opts.channel,
-          addCode: () => {},
-          send: async () => {},
-          close: () => {},
-        };
-      };
       sig.closeMeeting = async () => {};
       sig.reissueMeetingCode = async (id, token, opts) => ({
         code: '000001',
@@ -610,12 +611,17 @@ async function waitFor(label, fn, timeoutMs) {
     await target.bringToFront(); await sleep(600);
     await part.bringToFront();
 
-    // --- agent rejoin + annotation to a non-displayed page -----
-    // (8-1 local half, 8-5): same agent identity claims twice;
-    // the second claim is admitted (not silence) and can annotate
-    // page A while the host page, not page A, is in front.
+    // --- agent rejoin via the signal path + annotation to a
+    // non-displayed page (8-1, 8-5): the agent joins exactly
+    // like skills/ghost-band-agent/scripts/agent-join.mjs --
+    // joinMeeting code check, createClient, join-request with
+    // transport:'signal' -- from a separate extension page, so
+    // host onSignal -> existing-peer replacement really runs.
+    // The first client stays open (its leave never arrives);
+    // the second run with the same code and identity must
+    // replace the existing peer, not be rejected or ignored,
+    // and the stale first attempt must no longer annotate.
     const pageA = (await pState()).objects[0].pageId;
-    const generation = (await pState()).objects[0].generation;
     // Host displays a different shared page (B) while the agent
     // annotates page A (8-5).
     const targetB = await browser.newPage();
@@ -639,57 +645,136 @@ async function waitFor(label, fn, timeoutMs) {
       });
     check('host displays other page B before agent annotates A',
       !!displayedB);
-    const agentRun = (withObject, keepOpen) => host.evaluate(
-      async (obj, keep) => new Promise((resolve) => {
-        const port = chrome.runtime.connect({ name: 'participant' });
-        const identity = {
-          ownerId: 'agent-func-1', name: '佐竹のエージェント',
-          color: '#00838f', nameCustom: true, kind: 'agent',
-        };
-        const done = (extra) => {
-          if (keep) window.__agentFirstPort = port;
-          else try { port.disconnect(); } catch (e) {}
-          resolve(extra);
-        };
-        port.onMessage.addListener((msg) => {
-          if (msg.type === 'identity-assignment') {
-            const settled = { ...identity };
-            if (msg.assignment && msg.assignment.color) {
-              settled.color = msg.assignment.color;
-            }
-            port.postMessage({ type: 'hello', identity: settled });
-            if (obj) {
-              setTimeout(() => {
-                port.postMessage({ type: 'object-upsert', object: obj });
-                setTimeout(() => done({ assignment: true }), 700);
-              }, 300);
-            } else {
-              setTimeout(() => done({ assignment: true }), 400);
-            }
-          } else if (msg.type === 'join-rejected') {
-            done({ assignment: false, reason: msg.reason });
-          }
-        });
-        port.postMessage({ type: 'identity-claim', identity });
-        setTimeout(() => done({ assignment: false, timeout: true }),
-          6000);
-      }), withObject, keepOpen);
-    const agentObj = {
-      id: 'agent-func-obj-1', pageId: pageA,
-      ownerId: 'agent-func-1', ownerName: '佐竹のエージェント',
-      color: '#00838f', type: 'sticky', x: 0.5, y: 0.5,
-      w: 0.2, h: 0.1, text: 'エージェント再依頼の注釈',
-      createdAt: Date.now(), generation,
-    };
-    await targetB.bringToFront(); await sleep(400);
-    const agentFirst = await agentRun(null, true);
-    const agentSecond = await agentRun(agentObj);
-    await host.evaluate(() => {
-      try { window.__agentFirstPort.disconnect(); } catch (e) {}
+    await host.bringToFront();
+    await host.evaluate(() =>
+      document.getElementById('open-acceptance-button').click());
+    const acceptanceOpen = await waitFor(
+      'acceptance open for agent joins', () => host.evaluate(() => {
+        const a = window.MPHost.getAcceptance();
+        return a.open && a;
+      }));
+    check('acceptance opens for agent signal joins',
+      !!acceptanceOpen);
+    // Separate page for the agent clients (popup page plus the
+    // signaling library; ?pusherMock=1 selects the
+    // BroadcastChannel transport and the mock join check, so
+    // no production endpoint is touched).
+    const agentPage = await browser.newPage();
+    await agentPage.goto(
+      `chrome-extension://${extId}/src/popup/popup.html?pusherMock=1`,
+      { waitUntil: 'load' });
+    await agentPage.evaluate(async () => {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = chrome.runtime.getURL('src/lib/pusher-signaling.js');
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
     });
-    check('agent re-claim while first peer open is admitted',
-      !!(agentFirst.assignment && agentSecond.assignment),
-      JSON.stringify({ agentFirst, agentSecond }));
+    const agentSignalRun = (attemptId, objects) =>
+      agentPage.evaluate(async (attempt, objs) => {
+        const sig = window.MPPusherSignaling;
+        const joined = await sig.joinMeeting('000000', 'e2e-meeting');
+        let accepted = null;
+        let rejected = null;
+        const events = [];
+        const client = await sig.createClient({
+          // Channel of the stubbed meeting (installStub); the
+          // mock joinMeeting derives a different name, while the
+          // real endpoint hands both sides the same channel.
+          meetingId: joined.meetingId,
+          channel: 'private-ghost-band-e2e',
+          code: '000000', token: joined.participantToken,
+          selfId: 'agent-e2e-' + attempt,
+          onMessage(payload) {
+            if (payload.to !== 'agent-func-1') return;
+            if (payload.attemptId !== attempt) return;
+            if (payload.kind === 'join-accepted') accepted = payload;
+            else if (payload.kind === 'join-rejected') {
+              rejected = payload;
+            } else if (payload.kind === 'agent-event') {
+              events.push(payload);
+            }
+          },
+        });
+        window.__agentClients = window.__agentClients || {};
+        window.__agentClients[attempt] = client;
+        const joinPayload = {
+          kind: 'join-request', participantId: 'agent-func-1',
+          attemptId: attempt, name: '佐竹のエージェント',
+          nameCustom: true, preferredName: '佐竹のエージェント',
+          participantKind: 'agent', transport: 'signal',
+        };
+        await client.send(joinPayload);
+        let lastSend = Date.now();
+        const joinDeadline = Date.now() + 10000;
+        while (!accepted && !rejected &&
+            Date.now() < joinDeadline) {
+          await new Promise(r => setTimeout(r, 200));
+          // Same-attempt retry, like the real client; the host
+          // gate dedupes by attemptId.
+          if (!accepted && !rejected &&
+              Date.now() - lastSend > 1500) {
+            lastSend = Date.now();
+            await client.send(joinPayload).catch(() => {});
+          }
+        }
+        let acked = [];
+        if (accepted && objs && objs.length) {
+          await client.send({
+            kind: 'agent-annotations',
+            participantId: 'agent-func-1', attemptId: attempt,
+            objects: objs,
+          });
+          const ackDeadline = Date.now() + 8000;
+          while (Date.now() < ackDeadline) {
+            acked = events
+              .filter(e => e.event === 'object-accepted')
+              .map(e => e.id);
+            if (objs.every(o => acked.includes(o.id))) break;
+            await new Promise(r => setTimeout(r, 200));
+          }
+        }
+        return {
+          accepted: !!accepted,
+          rejected: rejected && rejected.reason,
+          acked,
+          pageIds: accepted && accepted.pages
+            ? accepted.pages.map(pg => pg.pageId) : null,
+        };
+      }, attemptId, objects);
+    const agentPeers = () => host.evaluate(() =>
+      window.MPHost.getPeers()
+        .filter(p => p.participantId === 'agent-func-1'));
+    const agentObj = (id, text) => ({
+      id, pageId: pageA, type: 'sticky', x: 0.5, y: 0.5,
+      w: 0.2, h: 0.1, text,
+    });
+    await targetB.bringToFront(); await sleep(400);
+    const agentFirst = await agentSignalRun('attempt-func-1',
+      [agentObj('agent-func-obj-0', 'エージェント初回の注釈')]);
+    const peersFirst = await agentPeers();
+    check('agent first signal join accepted and annotates',
+      agentFirst.accepted &&
+        agentFirst.acked.includes('agent-func-obj-0') &&
+        peersFirst.length === 1 &&
+        peersFirst[0].method === 'pusher' &&
+        peersFirst[0].status === 'connected',
+      JSON.stringify({ agentFirst, peersFirst }));
+    // Re-request with the same code while the first client is
+    // still open: a new attempt, so the host must delete the
+    // existing peer and create a new one.
+    const agentSecond = await agentSignalRun('attempt-func-2',
+      [agentObj('agent-func-obj-1', 'エージェント再依頼の注釈')]);
+    const peersSecond = await agentPeers();
+    check('agent rejoin with same code replaces the existing peer',
+      agentSecond.accepted &&
+        agentSecond.acked.includes('agent-func-obj-1') &&
+        peersSecond.length === 1 &&
+        peersSecond[0].id !== peersFirst[0].id &&
+        peersSecond[0].status === 'connected',
+      JSON.stringify({ agentSecond, peersFirst, peersSecond }));
     const agentSeen = await waitFor(
       'participant sees agent annotation on page A', async () => {
         const o = (await pState()).objects
@@ -697,6 +782,30 @@ async function waitFor(label, fn, timeoutMs) {
         return o && o.pageId === pageA && o;
       });
     check('agent annotation lands on its target page', !!agentSeen);
+    // The replaced first attempt is gone: annotations sent on
+    // it must not land (handleAgentSignal finds no peer).
+    await agentPage.evaluate(async (obj) => {
+      const client = window.__agentClients['attempt-func-1'];
+      await client.send({
+        kind: 'agent-annotations',
+        participantId: 'agent-func-1',
+        attemptId: 'attempt-func-1', objects: [obj],
+      });
+    }, agentObj('agent-func-obj-stale', '古い試行の注釈'));
+    await sleep(1500);
+    const staleLanded = await bg({ type: 'list-annotations' })
+      .then(r => (r.annotations || [])
+        .some(o => o.id === 'agent-func-obj-stale'));
+    check('stale first attempt can no longer annotate after replace',
+      !staleLanded);
+    // Close acceptance again so the duration segment below
+    // opens a fresh one at the chosen duration.
+    await host.evaluate(() => window.MPHost.closeAcceptance('closed'));
+    await waitFor('acceptance closed after agent joins', async () => {
+      const st = await bgState();
+      return !(st.joinAcceptance && st.joinAcceptance.open) && st;
+    });
+    await sleep(500);
     await targetB.close().catch(() => {});
     await target.bringToFront(); await sleep(500);
 
@@ -984,6 +1093,80 @@ async function waitFor(label, fn, timeoutMs) {
     });
     check('second end press within grace ends the session',
       !!ended);
+
+    // --- stopped-tab setting after worker restart (9-1) -------
+    // Host reload alone cannot prove restoration: the worker
+    // keeps the setting in memory. Set 'hide', mark the live
+    // worker, kill it (the worker.close() pattern from
+    // abnormal-e2e), then wake a fresh worker with get-state.
+    // A fresh worker starts from null, so 'hide' can only come
+    // from chrome.storage via loadSettings(); the missing mark
+    // proves the worker really is a new instance.
+    await host.bringToFront();
+    await host.evaluate(() => {
+      document.querySelector(
+        'input[name="stopped-tab-visibility"][value="hide"]')
+        .click();
+    });
+    const hideBeforeRestart = await waitFor(
+      'hide set before worker restart', async () => {
+        const st = await bgState();
+        return st.settings &&
+          st.settings.stoppedTabVisibility === 'hide' && st;
+      });
+    check('stopped-tab hide set before worker restart',
+      !!hideBeforeRestart);
+    let workerKilled = false;
+    for (const t of browser.targets()) {
+      if (t.type() === 'service_worker' &&
+          t.url().includes(extId)) {
+        const worker = await t.worker().catch(() => null);
+        if (worker) {
+          await worker.evaluate(() => {
+            globalThis.__e2eWorkerMark = 'before-restart';
+          }).catch(() => {});
+          await worker.close().catch(() => {});
+          workerKilled = true;
+        }
+      }
+    }
+    await sleep(1200);
+    const afterRestart = await waitFor(
+      'fresh worker restores hide setting', async () => {
+        const st = await bgState().catch(() => null);
+        return st && st.settings &&
+          st.settings.stoppedTabVisibility === 'hide' && st;
+      });
+    let freshMark = 'unread';
+    for (const t of browser.targets()) {
+      if (t.type() === 'service_worker' &&
+          t.url().includes(extId)) {
+        const worker = await t.worker().catch(() => null);
+        if (worker) {
+          freshMark = await Promise.race([
+            worker.evaluate(
+              () => globalThis.__e2eWorkerMark || null),
+            sleep(4000).then(() => 'timeout'),
+          ]).catch(() => 'error');
+        }
+      }
+    }
+    check('fresh service worker restores stopped-tab setting',
+      workerKilled && !!afterRestart && freshMark === null,
+      JSON.stringify({
+        workerKilled, freshMark,
+        settings: afterRestart && afterRestart.settings,
+      }));
+    await host.reload(
+      { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await sleep(800);
+    const radioAfterRestart = await host.evaluate(() => {
+      const r = document.querySelector(
+        'input[name="stopped-tab-visibility"][value="hide"]');
+      return r && r.checked;
+    });
+    check('host radio shows restored hide after worker restart',
+      !!radioAfterRestart);
   } finally {
     await browser.close().catch(() => {});
     server.close();

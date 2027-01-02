@@ -3840,7 +3840,13 @@ async function launcherStart(tab) {
       error: 'このページは共有できません（http/httpsのページで使ってください）',
     };
   }
-  const sessionRunning = state.sessionStarted || state.joinAcceptance.open;
+  // Handed-off (manual) participants can be connected while no
+  // invite code could be issued; sharing must not demand a code
+  // again in that state.
+  const sessionRunning = state.sessionStarted ||
+    state.joinAcceptance.open ||
+    Array.from(remotePeerInfo.values())
+      .some((info) => info.status === 'connected');
   if (sessionRunning) {
     const result = await addSharedTab(tab.id);
     return { ...result, sessionStarted: false };
@@ -3939,7 +3945,19 @@ async function toggleSharingForTab(tab) {
       error: 'このページは共有できません（http/httpsのページで使ってください）',
     };
   }
-  return addSharedTab(tab.id);
+  // Starting from a page (floating button, popup, context menu,
+  // shortcut) always starts the session too, so every entry point
+  // behaves the same. Share-only (H1) remains reachable from the
+  // session screen's tab list.
+  const result = await launcherStartOnce(tab);
+  if (!result.ok && result.error) {
+    // Context menu / shortcut callers discard the result, so show
+    // the reason on the page itself.
+    chrome.tabs.sendMessage(tab.id, {
+      type: 'invite-link-result', link: null, error: result.error,
+    }).catch(() => {});
+  }
+  return result;
 }
 
 async function listShareableTabs() {
@@ -4060,7 +4078,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg.type === 'list-shareable-tabs') {
         sendResponse({ ok: true, tabs: await listShareableTabs() });
       } else if (msg.type === 'start-sharing') {
-        const result = await addSharedTab(msg.tabId);
+        // The popup asks withSession so it behaves like the
+        // floating button; the session screen's tab list keeps
+        // share-only.
+        const result = msg.withSession
+          ? await launcherStartOnce(
+            await chrome.tabs.get(msg.tabId).catch(() => null))
+          : await addSharedTab(msg.tabId);
         sendResponse({ ...result, state: publicState() });
       } else if (msg.type === 'stop-all-sharing') {
         stopAllSharing({

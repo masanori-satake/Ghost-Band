@@ -800,7 +800,7 @@
     if (peerConnection) {
       try { peerConnection.close(); } catch (e) { /* already closed */ }
     }
-    peerConnection = new RTCPeerConnection({ iceServers: [] });
+    peerConnection = new RTCPeerConnection({ iceServers: window.MPWebRTC.iceServers() });
     const pc = peerConnection;
     const receive = window.MPWebRTC.createReceiver(handleMessage);
     {

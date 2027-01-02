@@ -5,7 +5,8 @@
 //   viewer-panel toggle (participant + shared-tab bar) ->
 //   annotation visibility toggle (bar -> popup -> back) ->
 //   symbol/line preset menus (open, Escape, outside click,
-//   choose, place twice) -> selection options geometry (5-4) ->
+//   choose, place twice with two presets each, four-corner and
+//   both-end drags) -> selection options geometry (5-4) ->
 //   agent rejoin through the real signal path (same code, first
 //   client left open, existing peer replaced, stale attempt can
 //   no longer annotate) -> invite-panel copy auto-close /
@@ -325,6 +326,22 @@ async function waitFor(label, fn, timeoutMs) {
       return objs.length === 2 && objs;
     });
     check('preset symbol places twice in a row', !!hearts);
+    // Continuous placement is not specific to the heart preset:
+    // a different preset also stays chosen for the second click.
+    await part.evaluate(() => {
+      document.getElementById('symbol-tool-menu-button').click();
+      document.querySelector(
+        '#symbol-tool-menu [data-symbol="circle"]').click();
+    });
+    await part.mouse.click(box.x + box.w * 0.88, box.y + box.h * 0.18);
+    await part.mouse.click(box.x + box.w * 0.88, box.y + box.h * 0.34);
+    const circles = await waitFor('two circles placed', async () => {
+      const objs = (await pState()).objects
+        .filter(o => o.type === 'symbol' && o.symbol === 'circle');
+      return objs.length === 2 && objs;
+    });
+    check('another preset symbol also places twice in a row',
+      !!circles);
 
     // Every symbol in the menu can be chosen and placed (5-3).
     const symbolIds = await part.evaluate(() =>
@@ -368,11 +385,43 @@ async function waitFor(label, fn, timeoutMs) {
       const o = (await pState()).objects.find(x => x.id === symBefore.id);
       return o && o.w > symBefore.w * 1.2 && o;
     });
-    check('corner drag resizes symbol keeping aspect',
+    check('se corner drag resizes symbol keeping aspect',
       !!resized &&
         Math.abs((resized.w / resized.h) -
           (symBefore.w / symBefore.h)) < 0.05,
       JSON.stringify({ before: symBefore, after: resized }));
+    // The other three corners too (5-3 claims four corners):
+    // drag each outward and require growth, the same aspect,
+    // and the opposite corner staying anchored.
+    for (const [name, fx, fy, dx, dy] of [
+      ['nw', 0, 0, -45, -35],
+      ['ne', 1, 0, 45, -35],
+      ['sw', 0, 1, -45, 35],
+    ]) {
+      const before = (await pState()).objects
+        .find(o => o.id === symBefore.id);
+      const anchor = {
+        x: before.x + (1 - fx) * before.w,
+        y: before.y + (1 - fy) * before.h,
+      };
+      const cx = box.x + box.w * (before.x + fx * before.w);
+      const cy = box.y + box.h * (before.y + fy * before.h);
+      await part.mouse.move(cx, cy);
+      await part.mouse.down();
+      await part.mouse.move(cx + dx, cy + dy, { steps: 8 });
+      await part.mouse.up();
+      const after = await waitFor(name + ' corner resized', async () => {
+        const o = (await pState()).objects
+          .find(x => x.id === symBefore.id);
+        return o && o.w > before.w * 1.1 && o;
+      });
+      check(name + ' corner drag resizes keeping aspect and anchor',
+        !!after &&
+          Math.abs((after.w / after.h) - (before.w / before.h)) < 0.05 &&
+          Math.abs((after.x + (1 - fx) * after.w) - anchor.x) < 0.01 &&
+          Math.abs((after.y + (1 - fy) * after.h) - anchor.y) < 0.01,
+        JSON.stringify({ before, after, anchor }));
+    }
 
     // --- selection options geometry (5-4) ----------------------
     const geom = await part.evaluate(() => {
@@ -412,6 +461,16 @@ async function waitFor(label, fn, timeoutMs) {
       document.getElementById('line-tool-menu').hidden);
     check('line preset menu stays open while choosing', !lineMenu);
     await part.keyboard.press('Escape');
+    const lineMenuEsc = await part.evaluate(() =>
+      document.getElementById('line-tool-menu').hidden);
+    check('line menu closes on Escape', !!lineMenuEsc);
+    await part.evaluate(() =>
+      document.getElementById('line-tool-menu-button').click());
+    await part.evaluate(() =>
+      document.getElementById('roster-bar').click());
+    const lineMenuOutside = await part.evaluate(() =>
+      document.getElementById('line-tool-menu').hidden);
+    check('line menu closes on outside click', !!lineMenuOutside);
     const boxL = await overlayBox();
     const dragLine = async (x1, y1, x2, y2) => {
       await part.mouse.move(boxL.x + boxL.w * x1,
@@ -533,6 +592,17 @@ async function waitFor(label, fn, timeoutMs) {
       await dragLine(0.55, y, 0.8, y);
     };
     await drawPresetLine('dotted', 'end', 0.55);
+    // Continuous placement is not specific to the dashed/both
+    // preset: draw again without re-choosing from the menu.
+    await dragLine(0.55, 0.70, 0.8, 0.70);
+    const dottedTwice = await waitFor('two dotted lines', async () => {
+      const objs = (await pState()).objects
+        .filter(o => o.type === 'line' &&
+          o.lineStyle === 'dotted' && o.arrow === 'end');
+      return objs.length === 2 && objs;
+    });
+    check('another preset line also places twice in a row',
+      !!dottedTwice);
     await drawPresetLine('solid', 'none', 0.92);
     await sleep(800);
     const allLines = (await pState()).objects
@@ -566,6 +636,37 @@ async function waitFor(label, fn, timeoutMs) {
     });
     check('endpoint drag changes the selected line', !!lineMoved,
       JSON.stringify({ before: lineBefore, after: lineMoved }));
+    // The start point too (5-3 claims both ends): drag it and
+    // require the geometry to change while the end stays put.
+    const startBefore = (await pState()).objects
+      .find(o => o.id === lineBefore.id);
+    const frac = (o, key, fallback) =>
+      typeof o[key] === 'number' ? o[key] : fallback;
+    const fixedEnd = {
+      x: startBefore.x + frac(startBefore, 'fx2', 1) * startBefore.w,
+      y: startBefore.y + frac(startBefore, 'fy2', 1) * startBefore.h,
+    };
+    const startX = boxL.x + boxL.w *
+      (startBefore.x + frac(startBefore, 'fx1', 0) * startBefore.w);
+    const startY = boxL.y + boxL.h *
+      (startBefore.y + frac(startBefore, 'fy1', 0) * startBefore.h);
+    await part.mouse.move(startX, startY);
+    await part.mouse.down();
+    await part.mouse.move(startX - 45, startY - 35, { steps: 8 });
+    await part.mouse.up();
+    const startMoved = await waitFor('line start dragged', async () => {
+      const o = (await pState()).objects
+        .find(x => x.id === lineBefore.id);
+      return o && (Math.abs(o.x - startBefore.x) > 0.01 ||
+        Math.abs(o.y - startBefore.y) > 0.01) && o;
+    });
+    check('start-point drag changes line keeping its end',
+      !!startMoved &&
+        Math.abs((startMoved.x +
+          frac(startMoved, 'fx2', 1) * startMoved.w) - fixedEnd.x) < 0.01 &&
+        Math.abs((startMoved.y +
+          frac(startMoved, 'fy2', 1) * startMoved.h) - fixedEnd.y) < 0.01,
+      JSON.stringify({ before: startBefore, after: startMoved }));
 
 
     // --- copy URL content, also after sharing stops (5-6) -----

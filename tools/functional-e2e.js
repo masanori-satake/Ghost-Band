@@ -74,17 +74,52 @@ async function waitFor(label, fn, timeoutMs) {
     await ctx.overridePermissions(
       `http://127.0.0.1:${port}`,
       ['clipboard-read', 'clipboard-write']).catch(() => {});
+    await ctx.overridePermissions(
+      `chrome-extension://${extId}`,
+      ['clipboard-read', 'clipboard-write']).catch(() => {});
 
     const target = await browser.newPage();
     await target.goto(urlA, { waitUntil: 'load' });
     const host = await browser.newPage();
     host.on('dialog', (d) => d.accept().catch(() => {}));
-    await host.goto(`chrome-extension://${extId}/src/host/host.html`,
+    await host.goto(
+      `chrome-extension://${extId}/src/host/host.html?pusherMock=1`,
       { waitUntil: 'load' });
     await sleep(700);
     const bg = (msg) => host.evaluate(
       async (m) => chrome.runtime.sendMessage(m), msg);
     const bgState = async () => (await bg({ type: 'get-state' })).state;
+    // Replace only the network-facing functions in the host page
+    // before any invite operation: no production endpoint, no
+    // Pusher, no real code/token. Re-install after host reload.
+    const installStub = () => host.evaluate(() => {
+      const sig = window.MPPusherSignaling;
+      sig.createMeeting = async (opts) => ({
+        meetingId: 'e2e-meeting',
+        hostToken: 'e2e-host-token',
+        channel: 'private-ghost-band-e2e',
+        code: '000000',
+        expiresAt: new Date(Date.now() +
+          (opts.codeTtlMinutes || 5) * 60000).toISOString(),
+      });
+      sig.createClient = async (opts) => {
+        setTimeout(() => opts.onStatus &&
+          opts.onStatus({ type: 'subscribed' }), 50);
+        return {
+          channel: opts.channel,
+          addCode: () => {},
+          send: async () => {},
+          close: () => {},
+        };
+      };
+      sig.closeMeeting = async () => {};
+      sig.reissueMeetingCode = async (id, token, opts) => ({
+        code: '000001',
+        expiresAt: new Date(Date.now() +
+          (opts.codeTtlMinutes || 5) * 60000).toISOString(),
+      });
+    });
+    await installStub();
 
     const startRes = await host.evaluate(async (u) => {
       const list = await chrome.runtime.sendMessage(
@@ -288,6 +323,54 @@ async function waitFor(label, fn, timeoutMs) {
     });
     check('preset symbol places twice in a row', !!hearts);
 
+    // Every symbol in the menu can be chosen and placed (5-3).
+    const symbolIds = await part.evaluate(() =>
+      [...document.querySelectorAll('#symbol-tool-menu [data-symbol]')]
+        .map(el => el.dataset.symbol));
+    for (let i = 0; i < symbolIds.length; i++) {
+      await part.evaluate((id) => {
+        document.getElementById('symbol-tool-menu-button').click();
+        document.querySelector(
+          `#symbol-tool-menu [data-symbol="${id}"]`).click();
+      }, symbolIds[i]);
+      const gx = 0.12 + (i % 4) * 0.22;
+      const gy = 0.12 + Math.floor(i / 4) * 0.16;
+      await part.mouse.click(box.x + box.w * gx, box.y + box.h * gy);
+      await sleep(150);
+    }
+    const placedSymbols = await waitFor('all symbols placed', async () => {
+      const kinds = new Set((await pState()).objects
+        .filter(o => o.type === 'symbol').map(o => o.symbol));
+      return symbolIds.every(id => kinds.has(id)) && [...kinds];
+    });
+    check('all 11 menu symbols can be chosen and placed',
+      !!placedSymbols && symbolIds.length === 11,
+      JSON.stringify({ symbolIds, placedSymbols }));
+    // Corner drag resizes the selected symbol, keeping its aspect.
+    const symBefore = (await pState()).objects
+      .filter(o => o.type === 'symbol').slice(-1)[0];
+    await part.evaluate(() =>
+      document.querySelector('[data-tool="select"]').click());
+    await part.mouse.click(
+      box.x + box.w * (symBefore.x + symBefore.w / 2),
+      box.y + box.h * (symBefore.y + symBefore.h / 2));
+    await sleep(300);
+    const cornerX = box.x + box.w * (symBefore.x + symBefore.w);
+    const cornerY = box.y + box.h * (symBefore.y + symBefore.h);
+    await part.mouse.move(cornerX, cornerY);
+    await part.mouse.down();
+    await part.mouse.move(cornerX + 60, cornerY + 45, { steps: 8 });
+    await part.mouse.up();
+    const resized = await waitFor('symbol resized', async () => {
+      const o = (await pState()).objects.find(x => x.id === symBefore.id);
+      return o && o.w > symBefore.w * 1.2 && o;
+    });
+    check('corner drag resizes symbol keeping aspect',
+      !!resized &&
+        Math.abs((resized.w / resized.h) -
+          (symBefore.w / symBefore.h)) < 0.05,
+      JSON.stringify({ before: symBefore, after: resized }));
+
     // --- selection options geometry (5-4) ----------------------
     const geom = await part.evaluate(() => {
       const opts = document.getElementById('annotation-options');
@@ -349,12 +432,32 @@ async function waitFor(label, fn, timeoutMs) {
       JSON.stringify(lines && lines.map(
         o => [o.lineStyle, o.arrow])));
     // Selected line: options switch to line, change reaches host.
-    const lineGeom = await part.evaluate(() => ({
-      symHidden: document.getElementById('symbol-options').hidden,
-      lineHidden: document.getElementById('line-options').hidden,
-    }));
-    check('line options shown, symbol options hidden',
-      lineGeom.symHidden && !lineGeom.lineHidden,
+    const lineGeom = await part.evaluate(() => {
+      const hitOf = (id) => {
+        const el = document.getElementById(id);
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.x + r.width / 2, r.y + r.height / 2);
+        return hit === el || el.contains(hit);
+      };
+      const opts = document.getElementById('annotation-options')
+        .getBoundingClientRect();
+      const zoom = document.querySelector('.zoom-controls')
+        .getBoundingClientRect();
+      const overlap = !(opts.right <= zoom.left ||
+        zoom.right <= opts.left || opts.bottom <= zoom.top ||
+        zoom.bottom <= opts.top);
+      return {
+        symHidden: document.getElementById('symbol-options').hidden,
+        lineHidden: document.getElementById('line-options').hidden,
+        overlap,
+        styleHit: hitOf('line-style-select'),
+        arrowHit: hitOf('line-arrow-select'),
+      };
+    });
+    check('line options shown, clickable, no zoom overlap',
+      lineGeom.symHidden && !lineGeom.lineHidden &&
+        !lineGeom.overlap && lineGeom.styleHit && lineGeom.arrowHit,
       JSON.stringify(lineGeom));
     await part.evaluate(() => {
       const sel = document.getElementById('line-style-select');
@@ -370,6 +473,193 @@ async function waitFor(label, fn, timeoutMs) {
       });
     check('selected line style change reaches host', !!solid);
 
+    // Remaining line style/arrow choices also place (5-3), and an
+    // endpoint drag changes the selected line.
+    const drawPresetLine = async (style, arrow, y) => {
+      await part.evaluate((st, ar) => {
+        document.getElementById('line-tool-menu-button').click();
+        const sEl = document.getElementById('line-tool-style-select');
+        sEl.value = st;
+        sEl.dispatchEvent(new Event('change', { bubbles: true }));
+        const aEl = document.getElementById('line-tool-arrow-select');
+        aEl.value = ar;
+        aEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }, style, arrow);
+      await part.keyboard.press('Escape');
+      await dragLine(0.55, y, 0.8, y);
+    };
+    await drawPresetLine('dotted', 'end', 0.55);
+    await drawPresetLine('solid', 'none', 0.92);
+    await sleep(800);
+    const allLines = (await pState()).objects
+      .filter(o => o.type === 'line')
+      .map(o => o.lineStyle + '/' + o.arrow);
+    check('line styles and arrows can each be chosen and placed',
+      ['dashed/both', 'dotted/end', 'solid/none']
+        .every(c => allLines.includes(c)),
+      JSON.stringify(allLines));
+    const lineBefore = (await pState()).objects
+      .filter(o => o.type === 'line').slice(-1)[0];
+    await part.evaluate(() =>
+      document.querySelector('[data-tool="select"]').click());
+    await part.mouse.click(
+      boxL.x + boxL.w * (lineBefore.x + lineBefore.w / 2),
+      boxL.y + boxL.h * (lineBefore.y + lineBefore.h / 2));
+    await sleep(300);
+    const endX = boxL.x + boxL.w *
+      (lineBefore.x + (lineBefore.fx2 || 0) * lineBefore.w);
+    const endY = boxL.y + boxL.h *
+      (lineBefore.y + (lineBefore.fy2 || 0) * lineBefore.h);
+    await part.mouse.move(endX, endY);
+    await part.mouse.down();
+    await part.mouse.move(endX + 50, endY + 40, { steps: 8 });
+    await part.mouse.up();
+    const lineMoved = await waitFor('line endpoint dragged', async () => {
+      const o = (await pState()).objects
+        .find(x => x.id === lineBefore.id);
+      return o && (Math.abs(o.w - lineBefore.w) > 0.01 ||
+        Math.abs(o.h - lineBefore.h) > 0.01) && o;
+    });
+    check('endpoint drag changes the selected line', !!lineMoved,
+      JSON.stringify({ before: lineBefore, after: lineMoved }));
+
+
+    // --- copy URL content, also after sharing stops (5-6) -----
+    await part.bringToFront();
+    const readClipboard = () => part.evaluate(async () => {
+      try { return await navigator.clipboard.readText(); }
+      catch (e) { return null; }
+    });
+    await part.evaluate(() =>
+      document.querySelector('.tab-copy-url').click());
+    await sleep(500);
+    const copiedUrl = await readClipboard();
+    check('copy-url puts the page URL on the clipboard',
+      copiedUrl === urlA, JSON.stringify(copiedUrl));
+    const tabIdA = await host.evaluate(async (u) => {
+      const list = await chrome.runtime.sendMessage(
+        { type: 'list-shareable-tabs' });
+      const tab = list.tabs.find(t => t.url === u);
+      return tab && tab.tabId;
+    }, urlA);
+    await bg({ type: 'stop-sharing-tab', tabId: tabIdA });
+    const stoppedTab = await waitFor('tab stopped, kept for participant',
+      async () => {
+        const st = await pState();
+        const page = (st.pages || []).find(pg => pg.url === urlA);
+        return page && !page.sharing && page;
+      });
+    check('stopped tab stays listed for the participant',
+      !!stoppedTab, JSON.stringify(stoppedTab));
+    await part.evaluate(() =>
+      document.querySelector('.tab-copy-url').click());
+    await sleep(500);
+    const copiedAfterStop = await readClipboard();
+    check('copy-url still works after sharing stops',
+      copiedAfterStop === urlA, JSON.stringify(copiedAfterStop));
+    await bg({ type: 'start-sharing', tabId: tabIdA });
+    await target.bringToFront(); await sleep(600);
+    await part.bringToFront();
+
+    // --- agent rejoin + annotation to a non-displayed page -----
+    // (8-1 local half, 8-5): same agent identity claims twice;
+    // the second claim is admitted (not silence) and can annotate
+    // page A while the host page, not page A, is in front.
+    const pageA = (await pState()).objects[0].pageId;
+    const generation = (await pState()).objects[0].generation;
+    await host.bringToFront();
+    const agentRun = (withObject) => host.evaluate(
+      async (obj) => new Promise((resolve) => {
+        const port = chrome.runtime.connect({ name: 'participant' });
+        const identity = {
+          ownerId: 'agent-func-1', name: '佐竹のエージェント',
+          color: '#00838f', nameCustom: true, kind: 'agent',
+        };
+        const done = (extra) => {
+          try { port.disconnect(); } catch (e) {}
+          resolve(extra);
+        };
+        port.onMessage.addListener((msg) => {
+          if (msg.type === 'identity-assignment') {
+            const settled = { ...identity };
+            if (msg.assignment && msg.assignment.color) {
+              settled.color = msg.assignment.color;
+            }
+            port.postMessage({ type: 'hello', identity: settled });
+            if (obj) {
+              setTimeout(() => {
+                port.postMessage({ type: 'object-upsert', object: obj });
+                setTimeout(() => done({ assignment: true }), 700);
+              }, 300);
+            } else {
+              setTimeout(() => done({ assignment: true }), 400);
+            }
+          } else if (msg.type === 'join-rejected') {
+            done({ assignment: false, reason: msg.reason });
+          }
+        });
+        port.postMessage({ type: 'identity-claim', identity });
+        setTimeout(() => done({ assignment: false, timeout: true }),
+          6000);
+      }), withObject);
+    const agentObj = {
+      id: 'agent-func-obj-1', pageId: pageA,
+      ownerId: 'agent-func-1', ownerName: '佐竹のエージェント',
+      color: '#00838f', type: 'sticky', x: 0.5, y: 0.5,
+      w: 0.2, h: 0.1, text: 'エージェント再依頼の注釈',
+      createdAt: Date.now(), generation,
+    };
+    const agentFirst = await agentRun(null);
+    const agentSecond = await agentRun(agentObj);
+    check('agent re-claim is admitted again, not silence',
+      !!(agentFirst.assignment && agentSecond.assignment),
+      JSON.stringify({ agentFirst, agentSecond }));
+    const agentSeen = await waitFor(
+      'participant sees agent annotation on page A', async () => {
+        const o = (await pState()).objects
+          .find(x => x.id === 'agent-func-obj-1');
+        return o && o.pageId === pageA && o;
+      });
+    check('agent annotation lands on its target page', !!agentSeen);
+
+    // --- stopped-tab setting: both screens + persistence (9-1) -
+    await host.evaluate(() => {
+      document.querySelector(
+        'input[name="stopped-tab-visibility"][value="hide"]')
+        .click();
+    });
+    const hideStored = await waitFor('hide setting stored', async () => {
+      const got = await host.evaluate(async () => {
+        const g = await chrome.storage.local.get(
+          'meetingPointerSettings');
+        return g.meetingPointerSettings;
+      });
+      return got && got.stoppedTabVisibility === 'hide' && got;
+    });
+    check('stopped-tab hide setting persists in storage', !!hideStored);
+    await popup.reload({ waitUntil: 'load' }); await sleep(600);
+    const popupHide = await popup.evaluate(() => {
+      const r = document.querySelector(
+        'input[name="stopped-tab-visibility"][value="hide"]');
+      return r && r.checked;
+    });
+    check('popup stopped-tab radio syncs with host', !!popupHide);
+    await host.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
+    await sleep(800);
+    await installStub();
+    const hostHide = await host.evaluate(() => {
+      const r = document.querySelector(
+        'input[name="stopped-tab-visibility"][value="hide"]');
+      return r && r.checked;
+    });
+    check('stopped-tab setting survives host reload', !!hostHide);
+    await host.evaluate(() => {
+      document.querySelector(
+        'input[name="stopped-tab-visibility"][value="keep"]')
+        .click();
+    });
+    await sleep(400);
+
     // --- invite panel copy: success auto-closes, failure stays -
     await target.bringToFront();
     await target.evaluate(() => document.getElementById(
@@ -381,8 +671,9 @@ async function waitFor(label, fn, timeoutMs) {
         return p && getComputedStyle(p).display !== 'none';
       }));
     check('invite panel opens from the bar', !!panelShown);
-    // The link-issuing path needs the real endpoint; inject a
-    // value to verify copy feedback + auto-close only.
+    // Signaling is stubbed and the host page is in mock mode, so
+    // opening the panel never reaches the production endpoint.
+    // Inject a value to verify copy feedback + auto-close only.
     await target.evaluate(() => {
       document.getElementById('meeting-pointer-invite-link').value =
         'https://example.invalid/invite';
@@ -469,35 +760,7 @@ async function waitFor(label, fn, timeoutMs) {
     check('duration setting survives host reload', !!afterReload);
 
     // --- acceptance with stubbed signaling ---------------------
-    // Replace only the network-facing functions in the host page:
-    // no production endpoint, no Pusher, no real code/token.
-    await host.evaluate(() => {
-      const sig = window.MPPusherSignaling;
-      sig.createMeeting = async (opts) => ({
-        meetingId: 'e2e-meeting',
-        hostToken: 'e2e-host-token',
-        channel: 'private-ghost-band-e2e',
-        code: '000000',
-        expiresAt: new Date(Date.now() +
-          (opts.codeTtlMinutes || 5) * 60000).toISOString(),
-      });
-      sig.createClient = async (opts) => {
-        setTimeout(() => opts.onStatus &&
-          opts.onStatus({ type: 'subscribed' }), 50);
-        return {
-          channel: opts.channel,
-          addCode: () => {},
-          send: async () => {},
-          close: () => {},
-        };
-      };
-      sig.closeMeeting = async () => {};
-      sig.reissueMeetingCode = async (id, token, opts) => ({
-        code: '000001',
-        expiresAt: new Date(Date.now() +
-          (opts.codeTtlMinutes || 5) * 60000).toISOString(),
-      });
-    });
+    await installStub();
     await host.evaluate(() =>
       document.getElementById('open-acceptance-button').click());
     const chip30 = await waitFor('countdown chip near 30min', () =>
@@ -567,10 +830,11 @@ async function waitFor(label, fn, timeoutMs) {
     await host.bringToFront();
     await host.evaluate(() =>
       document.getElementById('open-acceptance-button').click());
-    await waitFor('acceptance reopened', async () => {
+    const reopened = await waitFor('acceptance reopened', async () => {
       const st = await bgState();
       return st.joinAcceptance && st.joinAcceptance.open && st;
     });
+    check('acceptance reopens after closing', !!reopened);
     const endEnabled = await waitFor('end button enabled', () =>
       host.evaluate(() =>
         !document.getElementById('end-session-button').disabled));

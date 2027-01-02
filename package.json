@@ -13,7 +13,8 @@
     "e2e:abnormal": "node tools/abnormal-e2e.js",
     "e2e:archive": "node tools/archive-e2e.js",
     "e2e:layout-check": "node tools/layout-check.js",
-    "e2e:ui-audit": "node tools/ui-audit.js"
+    "e2e:ui-audit": "node tools/ui-audit.js",
+    "e2e:functional": "node tools/functional-e2e.js"
   },
   "version": "0.6.40",
   "engines": {

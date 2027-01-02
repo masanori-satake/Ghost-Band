@@ -45,14 +45,16 @@ async function waitFor(label, fn, timeoutMs) {
 (async () => {
   const server = http.createServer((req, res) => {
     res.setHeader('content-type', 'text/html; charset=utf-8');
-    res.end('<!DOCTYPE html><title>会議ページA</title>' +
+    const label = req.url.startsWith('/b') ? '会議ページB' : '会議ページA';
+    res.end(`<!DOCTYPE html><title>${label}</title>` +
       '<body style="background:#fff;color:#111;margin:0">' +
-      '<div style="height:900px"><h1>会議ページA</h1>' +
+      `<div style="height:900px"><h1>${label}</h1>` +
       '<p>本文テキストです。</p></div></body>');
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   const urlA = `http://127.0.0.1:${port}/a`;
+  const urlB = `http://127.0.0.1:${port}/b`;
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROME || undefined,
     headless: 'new',
@@ -459,6 +461,7 @@ async function waitFor(label, fn, timeoutMs) {
       lineGeom.symHidden && !lineGeom.lineHidden &&
         !lineGeom.overlap && lineGeom.styleHit && lineGeom.arrowHit,
       JSON.stringify(lineGeom));
+    const selectedLineId = lines[lines.length - 1].id;
     await part.evaluate(() => {
       const sel = document.getElementById('line-style-select');
       sel.value = 'solid';
@@ -469,9 +472,12 @@ async function waitFor(label, fn, timeoutMs) {
         const anns = await bg({ type: 'list-annotations' });
         const ls = (anns.annotations || [])
           .filter(o => o.type === 'line');
-        return ls.some(o => o.lineStyle === 'solid') && ls;
+        const changed = ls.find(o => o.id === selectedLineId);
+        const other = ls.find(o => o.id !== selectedLineId);
+        return changed && changed.lineStyle === 'solid' &&
+          other && other.lineStyle === 'dashed' && ls;
       });
-    check('selected line style change reaches host', !!solid);
+    check('selected line style change reaches host by id', !!solid);
 
     // Remaining line style/arrow choices also place (5-3), and an
     // endpoint drag changes the selected line.
@@ -551,10 +557,16 @@ async function waitFor(label, fn, timeoutMs) {
       });
     check('stopped tab stays listed for the participant',
       !!stoppedTab, JSON.stringify(stoppedTab));
+    await part.evaluate(async () => {
+      await navigator.clipboard.writeText('sentinel-before-copy');
+    });
+    const sentinel = await readClipboard();
     await part.evaluate(() =>
       document.querySelector('.tab-copy-url').click());
     await sleep(500);
     const copiedAfterStop = await readClipboard();
+    check('clipboard sentinel was in place before second copy',
+      sentinel === 'sentinel-before-copy', JSON.stringify(sentinel));
     check('copy-url still works after sharing stops',
       copiedAfterStop === urlA, JSON.stringify(copiedAfterStop));
     await bg({ type: 'start-sharing', tabId: tabIdA });
@@ -567,6 +579,29 @@ async function waitFor(label, fn, timeoutMs) {
     // page A while the host page, not page A, is in front.
     const pageA = (await pState()).objects[0].pageId;
     const generation = (await pState()).objects[0].generation;
+    // Host displays a different shared page (B) while the agent
+    // annotates page A (8-5).
+    const targetB = await browser.newPage();
+    await targetB.goto(urlB, { waitUntil: 'load' });
+    const startB = await host.evaluate(async (u) => {
+      const list = await chrome.runtime.sendMessage(
+        { type: 'list-shareable-tabs' });
+      const tab = list.tabs.find(t => t.url === u);
+      if (!tab) return { ok: false };
+      return chrome.runtime.sendMessage(
+        { type: 'start-sharing', tabId: tab.tabId });
+    }, urlB);
+    check('host also shares page B', !!(startB && startB.ok));
+    await targetB.bringToFront(); await sleep(800);
+    const displayedB = await waitFor('page B displayed by host',
+      async () => {
+        const st = await pState();
+        const pg = (st.pages || []).find(x => x.url === urlB);
+        return pg && st.effectiveHostPageId === pg.pageId &&
+          pg.pageId !== pageA && pg;
+      });
+    check('host displays other page B before agent annotates A',
+      !!displayedB);
     await host.bringToFront();
     const agentRun = (withObject) => host.evaluate(
       async (obj) => new Promise((resolve) => {
@@ -621,6 +656,8 @@ async function waitFor(label, fn, timeoutMs) {
         return o && o.pageId === pageA && o;
       });
     check('agent annotation lands on its target page', !!agentSeen);
+    await targetB.close().catch(() => {});
+    await target.bringToFront(); await sleep(500);
 
     // --- stopped-tab setting: both screens + persistence (9-1) -
     await host.evaluate(() => {
